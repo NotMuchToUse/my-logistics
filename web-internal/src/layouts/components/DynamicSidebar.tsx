@@ -208,7 +208,7 @@ const menuGroups: MenuGroup[] = [
         to: "/compensations",
         label: "Hồ sơ đền bù",
         icon: FileText,
-        permissionCode: null,
+        permissionCode: "compensation.read",
       },
     ],
   },
