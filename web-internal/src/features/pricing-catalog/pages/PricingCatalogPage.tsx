@@ -135,8 +135,8 @@ function TariffsAndRulesTab({ canManage }: { canManage: boolean }) {
 }
 
 export function PricingCatalogPage() {
-  const roles = useAuthStore((state) => state.roles);
-  const canManage = roles.includes("system_admin") || roles.includes("system_dev");
+  const hasRole = useAuthStore((state) => state.hasRole);
+  const canManage = hasRole("system_admin") || hasRole("system_dev");
 
   return (
     <section className="min-w-0 space-y-6">

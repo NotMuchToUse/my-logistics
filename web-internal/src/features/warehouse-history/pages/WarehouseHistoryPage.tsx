@@ -17,7 +17,8 @@ export function WarehouseHistoryPage() {
   const auth = useAuthStore();
   const scope = useBranchScopeStore();
   const valid = scope.activeScope && scope.activeScope.branch_id === scope.activeBranchId && scope.activeScope.warehouse_id === scope.activeWarehouseId && scope.scopes.some((s) => getScopeKey(s) === getScopeKey(scope.activeScope!));
-  const context: HistoryContext = { authenticated: auth.isAuthenticated && !!auth.token && !!auth.user, can_read: auth.hasPermission("warehouse.read"), roles: auth.roles, branch_id: valid ? scope.activeBranchId : null, warehouse_id: scope.activeWarehouseId, demo_scope: !!valid && ["hq_all", "branch", "post_office", "warehouse"].includes(scope.activeScope!.scope_type), unlock_capability: false, scope_type: valid ? scope.activeScope!.scope_type : undefined };
+  const isAdminPreview = auth.isAdminPreview();
+  const context: HistoryContext = { authenticated: auth.isAuthenticated && !!auth.token && !!auth.user, can_read: auth.hasPermission("warehouse.read"), roles: isAdminPreview ? [...auth.roles, "branch_manager"] : auth.roles, branch_id: valid ? scope.activeBranchId : null, warehouse_id: scope.activeWarehouseId, demo_scope: !!valid && ["hq_all", "branch", "post_office", "warehouse"].includes(scope.activeScope!.scope_type), unlock_capability: isAdminPreview, scope_type: valid ? scope.activeScope!.scope_type : undefined };
   return <WarehouseHistoryScreen key={JSON.stringify([auth.token, auth.user?.public_id, context, scope.activeScope])} context={context} />;
 }
 

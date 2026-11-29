@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { USE_MOCK } from "@/core/api/axiosClient";
 import { MOCK_LOGIN_CREDENTIALS } from "@/features/auth/constants/auth.constants";
+import authMock from "@/mocks/auth.mock.json";
 import { useLogin } from "@/features/auth/hooks/useLogin";
 import {
   loginSchema,
@@ -198,6 +199,9 @@ export function LoginForm() {
               <p className="font-medium">Tài khoản dùng thử</p>
               <p className="mt-1 break-all text-muted-foreground">
                 Email: {MOCK_LOGIN_CREDENTIALS.identifier}
+              </p>
+              <p className="break-all text-muted-foreground">
+                Admin Mock: {authMock.admin_response.data.user.email}
               </p>
               <p className="break-all text-muted-foreground">
                 Mật khẩu: {MOCK_LOGIN_CREDENTIALS.password}

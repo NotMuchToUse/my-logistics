@@ -95,6 +95,60 @@
           "branch_public_id": "01JDC9X8K2M4N6P8Q0R2S4T6W3",
           "branch_code": "VS-DNG-SONTRA",
           "branch_name": "Bưu cục Sơn Trà"
+        },
+        {
+          "scope_type": "region_center",
+          "branch_id": 2,
+          "warehouse_id": null,
+          "is_primary": false,
+          "branch_public_id": "01JDC9X8K2M4N6P8Q0R2S4T6W1",
+          "branch_code": "VS-RH-DNG",
+          "branch_name": "Trung tâm vùng Đà Nẵng"
+        },
+        {
+          "scope_type": "branch",
+          "branch_id": 5,
+          "warehouse_id": null,
+          "is_primary": false,
+          "branch_public_id": "01JDC9X8K2M4N6P8Q0R2S4T6W4",
+          "branch_code": "VS-HN",
+          "branch_name": "Chi nhánh Hà Nội"
+        },
+        {
+          "scope_type": "warehouse",
+          "branch_id": 2,
+          "warehouse_id": 1,
+          "is_primary": false,
+          "branch_public_id": "01JDC9X8K2M4N6P8Q0R2S4T6W1",
+          "branch_code": "VS-RH-DNG",
+          "branch_name": "Trung tâm vùng Đà Nẵng",
+          "warehouse_public_id": "01JDC9X8K2M4N6P8Q0R2S4T6X0",
+          "warehouse_code": "VS-DNG-HUB-WH",
+          "warehouse_name": "Kho khai thác Đà Nẵng"
+        },
+        {
+          "scope_type": "warehouse",
+          "branch_id": 3,
+          "warehouse_id": 2,
+          "is_primary": false,
+          "branch_public_id": "01JDC9X8K2M4N6P8Q0R2S4T6W2",
+          "branch_code": "VS-DNG",
+          "branch_name": "Chi nhánh Đà Nẵng",
+          "warehouse_public_id": "01JDC9X8K2M4N6P8Q0R2S4T6X1",
+          "warehouse_code": "VS-DNG-BR-WH",
+          "warehouse_name": "Kho chi nhánh Đà Nẵng"
+        },
+        {
+          "scope_type": "warehouse",
+          "branch_id": 4,
+          "warehouse_id": 3,
+          "is_primary": false,
+          "branch_public_id": "01JDC9X8K2M4N6P8Q0R2S4T6W3",
+          "branch_code": "VS-DNG-SONTRA",
+          "branch_name": "Bưu cục Sơn Trà",
+          "warehouse_public_id": "01JDC9X8K2M4N6P8Q0R2S4T6X2",
+          "warehouse_code": "VS-DNG-SONTRA-ST",
+          "warehouse_name": "Kho lưu trữ Sơn Trà"
         }
       ]
     },
