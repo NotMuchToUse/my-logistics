@@ -1624,6 +1624,22 @@ final class WarehouseRepository
      * @param array<string, mixed>|null $oldValues
      * @param array<string, mixed>|null $newValues
      */
+    public function updateVehicleStatus(int $vehicleId, string $status, int $updatedBy): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE vehicles
+             SET status = :status,
+                 updated_by = :updated_by,
+                 updated_at = NOW()
+             WHERE id = :id AND deleted_at IS NULL'
+        );
+        $stmt->execute([
+            ':status' => $status,
+            ':updated_by' => $updatedBy,
+            ':id' => $vehicleId,
+        ]);
+    }
+
     public function insertAuditLog(
         int $userId,
         ?int $branchId,

@@ -270,6 +270,27 @@ final class WarehouseService
             );
             $this->repository->recalculateReceiptTotals($receiptId, $userId);
 
+            if (!empty($receipt['vehicle_id'])) {
+                $vehicleId = (int) $receipt['vehicle_id'];
+                $vehicle = $this->repository->findVehicleById($vehicleId);
+                if ($vehicle !== null) {
+                    $totalWeightGram = 0;
+                    foreach ($activeItems as $it) {
+                        $totalWeightGram += $it['shipment_id'] !== null
+                            ? (int) ($it['chargeable_weight_gram'] ?? 0)
+                            : (int) ($it['bag_weight_gram'] ?? 0);
+                    }
+                    $maxPayloadGram = (int) round(((float) $vehicle['max_payload_kg']) * 1000);
+                    if ($maxPayloadGram > 0 && $totalWeightGram > $maxPayloadGram) {
+                        throw new ApiException(
+                            '422_VALIDATION_ERROR',
+                            "Tổng trọng lượng xuất ({$totalWeightGram}g) vượt quá tải trọng tối đa của xe {$vehicle['plate_number']} ({$maxPayloadGram}g).",
+                        );
+                    }
+                    $this->repository->updateVehicleStatus($vehicleId, 'in_transit', $userId);
+                }
+            }
+
             $updatedReceipt = $this->repository->findReceiptByPublicId($publicId, false);
             $items = $this->repository->listReceiptItems($receiptId);
             $wrongRouteCount = count(array_filter(
