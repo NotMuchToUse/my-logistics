@@ -43,15 +43,15 @@ const INITIAL_FILTERS: BranchApprovalFilters = {
 };
 
 export function BranchApprovalsPage() {
-  const roles = useAuthStore((state) => state.roles); 
+  const hasRole = useAuthStore((state) => state.hasRole);
   const reviewerName = useAuthStore(
     (state) => state.user?.full_name ?? "Quản lý chi nhánh",
   );
   const scopes = useBranchScopeStore((state) => state.scopes);
   const activeBranchId = useBranchScopeStore((state) => state.activeBranchId);
-  const canCreate = roles.includes("coordinator");
-  const canReview = roles.includes("branch_manager");
-  const canInspectAll = roles.includes("system_admin");
+  const canCreate = hasRole("coordinator");
+  const canReview = hasRole("branch_manager");
+  const canInspectAll = hasRole("system_admin");
   const canAccess = canCreate || canReview || canInspectAll;
   const [approvals, setApprovals] = useState<BranchApproval[]>([]);
   const [filters, setFilters] =

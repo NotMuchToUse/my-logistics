@@ -17,11 +17,11 @@ type PageTab = "print" | "ranges";
 export function WaybillPrintPage() {
   const session = useWaybillSession();
   const mayPrint = session.authenticated
-    && session.roles.some((role) => role === "receptionist" || role === "coordinator")
+    && (session.adminPreview || session.roles.some((role) => role === "receptionist" || role === "coordinator"))
     && session.branchId !== null
     && (session.allBranches || session.allowedBranchIds.includes(session.branchId));
   const mayManageRanges = session.authenticated
-    && session.roles.includes("system_admin")
+    && (session.adminPreview || session.roles.includes("system_admin"))
     && (session.branchId === null
       ? session.allBranches
       : session.allBranches || session.allowedBranchIds.includes(session.branchId));

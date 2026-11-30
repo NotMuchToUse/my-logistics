@@ -9,6 +9,7 @@ export function useWaybillSession(): WaybillSession {
   const roles = useAuthStore((state) => state.roles);
   const permissions = useAuthStore((state) => state.permissions);
   const authenticated = useAuthStore((state) => state.isAuthenticated);
+  const adminPreview = useAuthStore((state) => state.isAdminPreview());
   const scopes = useBranchScopeStore((state) => state.scopes);
   const activeScope = useBranchScopeStore((state) => state.activeScope);
   const activeBranchId = useBranchScopeStore((state) => state.activeBranchId);
@@ -19,12 +20,14 @@ export function useWaybillSession(): WaybillSession {
       token,
       roles,
       permissions,
+      adminPreview,
       activeScope,
       activeBranchId,
       scopes,
     ]),
     branchId: activeBranchId === null ? null : String(activeBranchId),
     authenticated: authenticated && Boolean(token),
+    adminPreview,
     roles,
     allowedBranchIds: scopes.flatMap((scope) =>
       scope.branch_id === null ? [] : [String(scope.branch_id)],
@@ -42,6 +45,7 @@ export function useWaybillSession(): WaybillSession {
     activeBranchId,
     activeScope,
     authenticated,
+    adminPreview,
     permissions,
     roles,
     scopes,

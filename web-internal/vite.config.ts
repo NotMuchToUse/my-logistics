@@ -17,6 +17,7 @@ export default defineConfig({
       "src/features/warehouse-outbound-linehaul/tests/**/*.test.{ts,tsx}",
       "src/features/branch-cod-collection/tests/**/*.test.ts",
       "src/core/stores/__tests__/**/*.test.{ts,tsx}",
+      "src/core/auth/__tests__/**/*.test.{ts,tsx}",
     ],
     setupFiles: ["./src/test/setup.ts"],
   },

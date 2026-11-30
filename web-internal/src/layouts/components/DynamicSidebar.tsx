@@ -29,12 +29,14 @@ import {
 import { NavLink } from "react-router-dom";
 import { USE_MOCK } from "@/core/api/axiosClient";
 import { useAuthStore } from "@/core/stores/useAuthStore";
+import { canAccessDriverGpsMock } from "@/features/driver-gps-monitor/driverGpsMonitor.access";
 
 interface MenuItem {
   to: string;
   label: string;
   icon: LucideIcon;
   permissionCode: string | null;
+  mockAdminPreview?: boolean;
 }
 
 interface MenuGroup {
@@ -226,6 +228,7 @@ const menuGroups: MenuGroup[] = [
         label: "Giám sát GPS tài xế",
         icon: MapPinned,
         permissionCode: null,
+        mockAdminPreview: true,
       },
       {
         to: "/reports-analytics",
@@ -249,6 +252,17 @@ export interface DynamicSidebarProps {
 
 export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
   const hasPermission = useAuthStore((state) => state.hasPermission);
+  const isAdminPreview = useAuthStore((state) => state.isAdminPreview());
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const roles = useAuthStore((state) => state.roles);
+  const permissions = useAuthStore((state) => state.permissions);
+  const canPreviewDriverGps = isAdminPreview || canAccessDriverGpsMock({
+    isDevelopment: import.meta.env.DEV,
+    isMock: USE_MOCK,
+    isAuthenticated,
+    roles,
+    permissions,
+  });
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -265,8 +279,10 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
         {menuGroups.map((group) => {
           const visibleItems = group.items.filter(
             (item) =>
-              item.permissionCode === null
-                ? USE_MOCK || hasPermission("*")
+              item.mockAdminPreview
+                ? canPreviewDriverGps
+                : item.permissionCode === null
+                ? isAdminPreview || USE_MOCK || hasPermission("*")
                 : hasPermission("*") || hasPermission(item.permissionCode),
           );
 

@@ -59,6 +59,7 @@ export interface WaybillSession {
   key: string;
   branchId: string | null;
   authenticated: boolean;
+  adminPreview: boolean;
   roles: readonly string[];
   allowedBranchIds: readonly string[];
   branchOptions: readonly { id: string; name: string }[];
