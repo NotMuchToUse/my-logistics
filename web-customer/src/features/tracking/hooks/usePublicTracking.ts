@@ -1,26 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchPublicTrackingApi } from "@/features/tracking/api/tracking.api";
+import { searchPublicTracking } from "@/features/tracking/api/tracking.api";
 import type { TrackingSearchResult } from "@/features/tracking/types/tracking.types";
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "object" &&
-    error.error !== null &&
-    "message" in error.error &&
-    typeof error.error.message === "string"
-  ) {
-    return error.error.message;
-  }
-
-  return "Không thể tra cứu vận đơn. Vui lòng thử lại.";
-}
 
 export function usePublicTracking() {
   const [results, setResults] = useState<TrackingSearchResult[]>([]);
@@ -41,23 +21,7 @@ export function usePublicTracking() {
     setIsError(false);
 
     try {
-      const uniqueCodes = [
-        ...new Set(
-          codes
-            .map((code) => code.trim().toUpperCase())
-            .filter((code) => code.length > 0),
-        ),
-      ];
-      const trackingResults = await Promise.all(
-        uniqueCodes.map(async (tracking_code) => {
-          try {
-            const shipment = await fetchPublicTrackingApi(tracking_code);
-            return { tracking_code, shipment };
-          } catch (error: unknown) {
-            return { tracking_code, error: getErrorMessage(error) };
-          }
-        }),
-      );
+      const trackingResults = await searchPublicTracking(codes);
 
       if (generation === requestGeneration.current) {
         setResults(trackingResults);

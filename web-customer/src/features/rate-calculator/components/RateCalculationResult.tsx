@@ -1,5 +1,6 @@
 import { AlertCircle, LoaderCircle, Weight } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { USE_MOCK } from "@/core/api/axiosClient";
 import {
   Card,
   CardContent,
@@ -302,7 +303,11 @@ export function RateCalculationResult({
         ) : (
           <EmptyState
             title="Chưa có kết quả tính cước"
-            description="Nhập thông tin kiện hàng và chọn Tính cước vận chuyển để xem kết quả minh họa"
+            description={
+              USE_MOCK
+                ? "Nhập thông tin kiện hàng và chọn Tính cước vận chuyển để xem kết quả minh họa."
+                : "Tính cước qua Backend chưa khả dụng; hệ thống chưa tạo báo giá."
+            }
             icon={Weight}
           />
         )}

@@ -73,6 +73,19 @@ test("real shipment requests no longer fall back to mock records", async () => {
   assert.doesNotMatch(cancelMethod ?? "", /catch\s*\(/);
 });
 
+test("real branch requests surface API and directory errors without Mock fallback", async () => {
+  const api = await readSource(
+    "src/features/branch-locator/api/branch-locator.api.ts",
+  );
+  const realPath = api.split("const response = await axiosClient.get")[1];
+
+  assert.ok(realPath);
+  assert.doesNotMatch(realPath, /catch\s*\(/);
+  assert.doesNotMatch(realPath, /mockDirectory/);
+  assert.match(realPath, /Array\.isArray\(payload\)/);
+  assert.match(realPath, /throw new Error\(/);
+});
+
 test("public tracking summary never renders sender or recipient names", async () => {
   const summary = await readSource("src/features/tracking/components/ShipmentSummaryCard.tsx");
   assert.doesNotMatch(summary, /shipment\.(sender_name|recipient_name)/);

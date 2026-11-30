@@ -34,7 +34,7 @@ export interface MockRateCalculationOutcome {
 function assertMockEnabled(): void {
   if (!USE_MOCK) {
     throw new Error(
-      "Rate calculator chưa kết nối Backend; hãy bật chế độ mock để dùng dữ liệu minh họa.",
+      "Tính cước qua Backend chưa khả dụng; danh mục và báo giá chưa được tải.",
     );
   }
 }
