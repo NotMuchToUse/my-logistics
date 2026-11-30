@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
+import { isAdminPreviewEnabled } from "@/core/auth/adminPreview";
 import type { InternalUser, RoleCode } from "@/types/rbac.types";
 
 export interface AuthSession {
@@ -16,6 +17,8 @@ export interface AuthState {
   roles: RoleCode[];
   permissions: string[];
   isAuthenticated: boolean;
+  isAdminPreview: () => boolean;
+  hasRole: (role: RoleCode) => boolean;
   hasPermission: (code: string) => boolean;
   login: (session: AuthSession) => void;
   logout: () => void;
@@ -30,7 +33,18 @@ export const useAuthStore = create<AuthState>()(
       roles: [],
       permissions: [],
       isAuthenticated: false,
+      isAdminPreview: () => {
+        const { isAuthenticated, roles } = get();
+        return isAdminPreviewEnabled({
+          isDevelopment: import.meta.env.DEV,
+          isMock: import.meta.env.VITE_USE_MOCK === "true",
+          isAuthenticated,
+          roles,
+        });
+      },
+      hasRole: (role) => get().isAdminPreview() || get().roles.includes(role),
       hasPermission: (code) => {
+        if (get().isAdminPreview()) return true;
         const permissions = get().permissions;
         return permissions.includes("*") || permissions.includes(code);
       },
