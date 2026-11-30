@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, ExternalLink, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
+import { getApiErrorMessage } from "@/core/api/apiError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -220,18 +221,5 @@ function getSafeHttpUrl(value: string): string | null {
 }
 
 function getErrorMessage(error: unknown): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "object" &&
-    error.error !== null &&
-    "message" in error.error &&
-    typeof error.error.message === "string"
-  ) {
-    return error.error.message;
-  }
-  return error instanceof Error
-    ? error.message
-    : "Không thể xét duyệt yêu cầu.";
+  return getApiErrorMessage(error, "Không thể xét duyệt yêu cầu.");
 }

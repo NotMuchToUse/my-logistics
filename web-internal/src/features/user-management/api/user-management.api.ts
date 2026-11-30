@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { isApiClientNetworkError } from "@/core/api/apiError";
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import type {
   ApiPaginationResponse,
@@ -133,6 +134,7 @@ async function runWithDevMock<T>(
   try {
     return await apiOperation();
   } catch (error) {
+    if (!isApiClientNetworkError(error)) throw error;
     console.warn(`Không gọi được API ${entity}; chuyển sang dữ liệu mẫu dev.`, error);
     toast.warning(`Không kết nối được API ${entity}; đang dùng dữ liệu mẫu trên máy.`);
     return mockOperation();

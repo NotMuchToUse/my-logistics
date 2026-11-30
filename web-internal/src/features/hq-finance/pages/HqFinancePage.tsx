@@ -8,6 +8,10 @@ import {
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getApiErrorMessage } from "@/core/api/apiError";
+import { canAccessScopeAction } from "@/core/auth/rbacAccess";
+import { useAuthStore } from "@/core/stores/useAuthStore";
+import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,6 +51,15 @@ const CURRENCY_FORMATTER = new Intl.NumberFormat("vi-VN", {
 });
 
 export function HqFinancePage() {
+  const hasPermission = useAuthStore((state) => state.hasPermission);
+  const roles = useAuthStore((state) => state.roles);
+  const activeScope = useBranchScopeStore((state) => state.activeScope);
+  const canOperate =
+    hasPermission("finance.verify") &&
+    canAccessScopeAction(activeScope, "operate", roles);
+  const canApprove =
+    hasPermission("finance.verify") &&
+    canAccessScopeAction(activeScope, "approve", roles);
   const [remittances, setRemittances] = useState<Remittance[]>([]);
   const [invoices, setInvoices] = useState<CustomerInvoice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,6 +93,7 @@ export function HqFinancePage() {
   }, [loadData]);
 
   async function handleVerify(input: RemittanceVerificationInput) {
+    if (!canApprove) return;
     if (!reviewing) return;
     try {
       const updated = await verifyRemittance(reviewing.public_id, input);
@@ -100,6 +114,7 @@ export function HqFinancePage() {
   }
 
   async function handleCreateInvoice(input: CustomerInvoiceInput) {
+    if (!canOperate) return;
     setSavingInvoice(true);
     try {
       const created = await createCustomerInvoice(input);
@@ -114,6 +129,7 @@ export function HqFinancePage() {
   }
 
   async function handleDeleteInvoice(invoice: CustomerInvoice) {
+    if (!canOperate) return;
     if (!window.confirm(`Xóa đối soát của ${invoice.customer_name}?`)) return;
     setBusyInvoiceId(invoice.public_id);
     try {
@@ -130,6 +146,7 @@ export function HqFinancePage() {
   }
 
   async function handleSettleInvoice(invoice: CustomerInvoice) {
+    if (!canOperate) return;
     setBusyInvoiceId(invoice.public_id);
     try {
       const updated = await settleCustomerInvoice(invoice.public_id);
@@ -260,7 +277,7 @@ export function HqFinancePage() {
                           onClick={() => setReviewing(row)}
                         >
                           <FileImage className="mr-2 h-4 w-4" aria-hidden="true" />
-                          {row.status === "submitted" ? "Kiểm tra" : "Xem"}
+                          {row.status === "submitted" && canApprove ? "Kiểm tra" : "Xem"}
                         </Button>
                       </td>
                     </tr>
@@ -286,10 +303,10 @@ export function HqFinancePage() {
                   Tất toán theo kỳ đối soát NGTTS
                 </p>
               </div>
-              <Button type="button" onClick={() => setCreateOpen(true)}>
+              {canOperate && <Button type="button" onClick={() => setCreateOpen(true)}>
                 <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
                 Tạo đối soát
-              </Button>
+              </Button>}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1050px] text-left text-sm">
@@ -336,7 +353,7 @@ export function HqFinancePage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex gap-2">
-                          {invoice.status !== "settled" ? (
+                          {canOperate && invoice.status !== "settled" ? (
                             <Button
                               type="button"
                               size="sm"
@@ -347,19 +364,21 @@ export function HqFinancePage() {
                               Tất toán
                             </Button>
                           ) : null}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            aria-label={`Xóa đối soát ${invoice.customer_name}`}
-                            onClick={() => void handleDeleteInvoice(invoice)}
-                            disabled={
-                              invoice.status === "settled" ||
-                              busyInvoiceId === invoice.public_id
-                            }
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </Button>
+                          {canOperate && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              aria-label={`Xóa đối soát ${invoice.customer_name}`}
+                              onClick={() => void handleDeleteInvoice(invoice)}
+                              disabled={
+                                invoice.status === "settled" ||
+                                busyInvoiceId === invoice.public_id
+                              }
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -380,6 +399,7 @@ export function HqFinancePage() {
       <RemittanceReviewDialog
         key={reviewing?.public_id ?? "closed"}
         remittance={reviewing}
+        canApprove={canApprove}
         onOpenChange={(open) => {
           if (!open) setReviewing(null);
         }}
@@ -399,10 +419,12 @@ export function HqFinancePage() {
 
 function RemittanceReviewDialog({
   remittance,
+  canApprove,
   onOpenChange,
   onSubmit,
 }: {
   remittance: Remittance | null;
+  canApprove: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (input: RemittanceVerificationInput) => Promise<void>;
 }) {
@@ -433,7 +455,7 @@ function RemittanceReviewDialog({
   const receiptUrl = remittance?.receipt_image_url
     ? getSafeHttpUrl(remittance.receipt_image_url)
     : null;
-  const canVerify = remittance?.status === "submitted";
+  const canVerify = remittance?.status === "submitted" && canApprove;
 
   return (
     <Dialog open={remittance !== null} onOpenChange={onOpenChange}>
@@ -773,16 +795,5 @@ function getSafeHttpUrl(value: string): string | null {
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "object" &&
-    error.error !== null &&
-    "message" in error.error &&
-    typeof error.error.message === "string"
-  ) {
-    return error.error.message;
-  }
-  return error instanceof Error ? error.message : fallback;
+  return getApiErrorMessage(error, fallback);
 }

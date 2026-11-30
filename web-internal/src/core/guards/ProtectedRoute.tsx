@@ -6,15 +6,10 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { getCurrentSessionApi } from "@/features/auth/api/auth.api";
-import { ROLE_CODES } from "@/features/auth/constants/auth.constants";
-import type { RoleCode } from "@/types/rbac.types";
+import { normalizeRoleCodes } from "@/core/auth/rbacAccess";
 
 export interface ProtectedRouteProps {
   children: ReactNode;
-}
-
-function isRoleCode(value: string): value is RoleCode {
-  return ROLE_CODES.some((roleCode) => roleCode === value);
 }
 
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
@@ -45,7 +40,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
           return;
         }
 
-        const roles = response.data.roles.filter(isRoleCode);
+        const roles = normalizeRoleCodes(response.data.roles);
 
         if (roles.length === 0) {
           logout();

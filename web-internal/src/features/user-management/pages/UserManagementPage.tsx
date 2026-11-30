@@ -10,6 +10,10 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getApiErrorMessage } from "@/core/api/apiError";
+import { useAuthStore } from "@/core/stores/useAuthStore";
+import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
+import { canAccessScopeAction } from "@/core/auth/rbacAccess";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
@@ -47,20 +51,7 @@ import {
 } from "../types/user-management.types";
 
 function getErrorMessage(error: unknown): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "object" &&
-    error.error !== null &&
-    "message" in error.error &&
-    typeof error.error.message === "string"
-  ) {
-    return error.error.message;
-  }
-  return error instanceof Error
-    ? error.message
-    : "Đã xảy ra lỗi, vui lòng thử lại.";
+  return getApiErrorMessage(error, "Đã xảy ra lỗi, vui lòng thử lại.");
 }
 
 function isEmployeeLocked(employee: EmployeeUser): boolean {
@@ -97,6 +88,16 @@ async function fetchManagementData() {
 }
 
 export function UserManagementPage() {
+  const hasPermission = useAuthStore((state) => state.hasPermission);
+  const roles = useAuthStore((state) => state.roles);
+  const activeScope = useBranchScopeStore((state) => state.activeScope);
+  const canOperateScope = canAccessScopeAction(activeScope, "operate", roles);
+  const canManageUsers =
+    hasPermission("users.manage") && canOperateScope;
+  const canAssignRolesAndScopes =
+    canManageUsers &&
+    hasPermission("users.assign_role") &&
+    hasPermission("users.assign_branch_scope");
   const [employees, setEmployees] = useState<EmployeeUser[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -286,7 +287,7 @@ export function UserManagementPage() {
       {loadError && (
         <Card className="border-destructive/40">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <p className="text-sm text-destructive">{loadError}</p>
+            <p role="alert" className="text-sm text-destructive">{loadError}</p>
             <Button
               variant="outline"
               size="sm"
@@ -321,10 +322,12 @@ export function UserManagementPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                 />
-                <Button onClick={addEmployee}>
-                  <CirclePlus className="h-4 w-4" aria-hidden="true" />
-                  Thêm nhân viên
-                </Button>
+                {canAssignRolesAndScopes && (
+                  <Button onClick={addEmployee}>
+                    <CirclePlus className="h-4 w-4" aria-hidden="true" />
+                    Thêm nhân viên
+                  </Button>
+                )}
               </div>
             </CardHeader>
             <CardContent>
@@ -338,10 +341,12 @@ export function UserManagementPage() {
                   description="Thêm nhân viên mới hoặc thay đổi từ khóa tìm kiếm."
                   icon={Users}
                   action={
-                    <Button onClick={addEmployee}>
-                      <CirclePlus className="h-4 w-4" aria-hidden="true" />
-                      Thêm nhân viên
-                    </Button>
+                    canAssignRolesAndScopes ? (
+                      <Button onClick={addEmployee}>
+                        <CirclePlus className="h-4 w-4" aria-hidden="true" />
+                        Thêm nhân viên
+                      </Button>
+                    ) : undefined
                   }
                 />
               ) : (
@@ -430,43 +435,49 @@ export function UserManagementPage() {
                           </TableCell>
                           <TableCell>
                             <div className="flex justify-end gap-1">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Sửa và phân quyền nhân viên"
-                                onClick={() => editEmployee(employee)}
-                              >
-                                <Pencil className="h-4 w-4" aria-hidden="true" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => void toggleEmployeeLock(employee)}
-                              >
-                                {locked ? (
-                                  <UnlockKeyhole
-                                    className="h-4 w-4"
-                                    aria-hidden="true"
-                                  />
-                                ) : (
-                                  <LockKeyhole
-                                    className="h-4 w-4"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                                {locked ? "Mở khóa" : "Khóa"}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Xóa nhân viên"
-                                onClick={() => setDeletingEmployee(employee)}
-                              >
-                                <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
-                              </Button>
+                              {canAssignRolesAndScopes && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label="Sửa và phân quyền nhân viên"
+                                  onClick={() => editEmployee(employee)}
+                                >
+                                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                                </Button>
+                              )}
+                              {canManageUsers && (
+                                <>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => void toggleEmployeeLock(employee)}
+                                  >
+                                    {locked ? (
+                                      <UnlockKeyhole
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <LockKeyhole
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    {locked ? "Mở khóa" : "Khóa"}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Xóa nhân viên"
+                                    onClick={() => setDeletingEmployee(employee)}
+                                  >
+                                    <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
+                                  </Button>
+                                </>
+                              )}
                             </div>
                           </TableCell>
                         </TableRow>

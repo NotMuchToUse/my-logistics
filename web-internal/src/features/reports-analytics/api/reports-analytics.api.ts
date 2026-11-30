@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { isApiClientNetworkError } from "@/core/api/apiError";
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import {
   getMockCodDebt,
@@ -27,10 +28,13 @@ async function requestReport<T>(
   try {
     const response = await axiosClient.get<ApiResponse<T>>(endpoint, {
       params: filters,
+      ...(filters.branch_id === undefined
+        ? {}
+        : { headers: { "X-Branch-Id": String(filters.branch_id) } }),
     });
     return response.data.data;
   } catch (error) {
-    if (!import.meta.env.DEV) throw error;
+    if (!import.meta.env.DEV || !isApiClientNetworkError(error)) throw error;
 
     console.warn(
       `Không gọi được API ${endpoint}; chuyển sang dữ liệu mẫu dev.`,

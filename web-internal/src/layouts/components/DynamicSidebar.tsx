@@ -28,14 +28,22 @@ import {
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { USE_MOCK } from "@/core/api/axiosClient";
+import {
+  canAccessScopeAction,
+  type ScopeAction,
+} from "@/core/auth/rbacAccess";
 import { useAuthStore } from "@/core/stores/useAuthStore";
+import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { canAccessDriverGpsMock } from "@/features/driver-gps-monitor/driverGpsMonitor.access";
+import type { RoleCode } from "@/types/rbac.types";
 
 interface MenuItem {
   to: string;
   label: string;
   icon: LucideIcon;
   permissionCode: string | null;
+  scopeAction?: ScopeAction;
+  roles?: readonly RoleCode[];
   mockAdminPreview?: boolean;
 }
 
@@ -59,7 +67,8 @@ const menuGroups: MenuGroup[] = [
         to: "/user-management",
         label: "Người dùng & phân quyền",
         icon: Users,
-        permissionCode: null,
+        permissionCode: "users.read",
+        scopeAction: "view",
       },
     ],
   },
@@ -110,13 +119,15 @@ const menuGroups: MenuGroup[] = [
         to: "/shipment-detail",
         label: "Chi tiết vận đơn",
         icon: PackageCheck,
-        permissionCode: null,
+        permissionCode: "shipment.read",
+        scopeAction: "view",
       },
       {
         to: "/shipment-bulk-import",
         label: "Nhập vận đơn hàng loạt",
         icon: FileInput,
-        permissionCode: null,
+        permissionCode: "shipment.create",
+        scopeAction: "operate",
       },
       {
         to: "/shipment-exceptions",
@@ -135,6 +146,8 @@ const menuGroups: MenuGroup[] = [
         label: "Phê duyệt chi nhánh",
         icon: ShieldCheck,
         permissionCode: null,
+        scopeAction: "view",
+        roles: ["coordinator", "branch_manager", "system_admin"],
       },
       {
         to: "/waybill-print",
@@ -181,7 +194,8 @@ const menuGroups: MenuGroup[] = [
         to: "/warehouse-audit",
         label: "Kiểm kê kho",
         icon: ClipboardList,
-        permissionCode: null,
+        permissionCode: "warehouse.inventory",
+        scopeAction: "view",
       },
     ],
   },
@@ -204,7 +218,8 @@ const menuGroups: MenuGroup[] = [
         to: "/hq-finance",
         label: "Tài chính trung tâm",
         icon: Gauge,
-        permissionCode: null,
+        permissionCode: "finance.read",
+        scopeAction: "view",
       },
       {
         to: "/compensations",
@@ -234,7 +249,8 @@ const menuGroups: MenuGroup[] = [
         to: "/reports-analytics",
         label: "Báo cáo & phân tích",
         icon: FileBarChart,
-        permissionCode: null,
+        permissionCode: "reports.read",
+        scopeAction: "view",
       },
       {
         to: "/system-logs-settings",
@@ -256,6 +272,8 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const roles = useAuthStore((state) => state.roles);
   const permissions = useAuthStore((state) => state.permissions);
+  const hasRole = useAuthStore((state) => state.hasRole);
+  const activeScope = useBranchScopeStore((state) => state.activeScope);
   const canPreviewDriverGps = isAdminPreview || canAccessDriverGpsMock({
     isDevelopment: import.meta.env.DEV,
     isMock: USE_MOCK,
@@ -281,9 +299,13 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
             (item) =>
               item.mockAdminPreview
                 ? canPreviewDriverGps
-                : item.permissionCode === null
-                ? isAdminPreview || USE_MOCK || hasPermission("*")
-                : hasPermission("*") || hasPermission(item.permissionCode),
+                : (item.roles === undefined ||
+                    item.roles.some((role) => hasRole(role))) &&
+                  (item.permissionCode === null
+                    ? isAdminPreview || USE_MOCK || hasPermission("*")
+                    : hasPermission(item.permissionCode)) &&
+                  (!item.scopeAction ||
+                    canAccessScopeAction(activeScope, item.scopeAction, roles)),
           );
 
           if (visibleItems.length === 0) {

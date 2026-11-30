@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { isApiClientNetworkError } from "@/core/api/apiError";
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import type { ApiSuccessResponse } from "@/types/api.types";
 import type { ShipmentDetail } from "../types/shipment-detail.types";
@@ -91,7 +92,7 @@ export async function getShipmentDetail(
     );
     return response.data.data;
   } catch (error) {
-    if (!import.meta.env.DEV) {
+    if (!import.meta.env.DEV || !isApiClientNetworkError(error)) {
       throw error;
     }
 
