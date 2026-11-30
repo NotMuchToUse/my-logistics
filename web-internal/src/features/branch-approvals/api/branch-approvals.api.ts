@@ -1,4 +1,5 @@
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
+import { isApiClientNetworkError } from "@/core/api/apiError";
 import type {
   ApiPaginationResponse,
   ApiSuccessResponse,
@@ -25,6 +26,7 @@ async function runWithDevMock<T>(
   try {
     return await apiFn();
   } catch (error) {
+    if (!isApiClientNetworkError(error)) throw error;
     console.warn(`Fallback mock cho ${label}:`, error);
     return mockFn();
   }

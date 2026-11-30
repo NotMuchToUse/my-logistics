@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { isAdminPreviewEnabled } from "@/core/auth/adminPreview";
+import { normalizeRoleCodes } from "@/core/auth/rbacAccess";
 import type { InternalUser, RoleCode } from "@/types/rbac.types";
 
 export interface AuthSession {
@@ -42,7 +43,9 @@ export const useAuthStore = create<AuthState>()(
           roles,
         });
       },
-      hasRole: (role) => get().isAdminPreview() || get().roles.includes(role),
+      hasRole: (role) =>
+        get().isAdminPreview() ||
+        normalizeRoleCodes(get().roles).includes(role),
       hasPermission: (code) => {
         if (get().isAdminPreview()) return true;
         const permissions = get().permissions;
@@ -52,7 +55,7 @@ export const useAuthStore = create<AuthState>()(
         set({
           user,
           token,
-          roles,
+          roles: normalizeRoleCodes(roles),
           permissions,
           isAuthenticated: true,
         }),

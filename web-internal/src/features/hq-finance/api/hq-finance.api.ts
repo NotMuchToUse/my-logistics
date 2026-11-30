@@ -1,5 +1,5 @@
-import axios from "axios";
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
+import { isApiClientNetworkError } from "@/core/api/apiError";
 import type {
   ApiPaginationResponse,
   ApiSuccessResponse,
@@ -21,7 +21,7 @@ async function runWithDevFallback<T>(
   try {
     return await apiRequest();
   } catch (error) {
-    if (import.meta.env.DEV && axios.isAxiosError(error) && !error.response) {
+    if (import.meta.env.DEV && isApiClientNetworkError(error)) {
       console.warn(`API kế toán chưa kết nối; dùng dữ liệu mock cho ${label}.`, error);
       return mockRequest();
     }

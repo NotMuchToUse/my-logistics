@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent } from "react";
+import { getApiErrorMessage } from "@/core/api/apiError";
 import { Download, FileSpreadsheet, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,13 +36,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function errorMessage(error: unknown): string {
-  if (isRecord(error) && isRecord(error.error)) {
-    const message = error.error.message;
-    if (typeof message === "string") return message;
-  }
-  return error instanceof Error
-    ? error.message
-    : "Không thể hoàn tất thao tác nhập vận đơn.";
+  return getApiErrorMessage(
+    error,
+    "Không thể hoàn tất thao tác nhập vận đơn.",
+  );
 }
 
 function getApiRowErrors(
