@@ -43,7 +43,7 @@ const INITIAL_FILTERS: BranchApprovalFilters = {
 };
 
 export function BranchApprovalsPage() {
-  const roles = useAuthStore((state) => state.roles);
+  const roles = useAuthStore((state) => state.roles); 
   const reviewerName = useAuthStore(
     (state) => state.user?.full_name ?? "Quản lý chi nhánh",
   );
@@ -56,7 +56,7 @@ export function BranchApprovalsPage() {
   const [approvals, setApprovals] = useState<BranchApproval[]>([]);
   const [filters, setFilters] =
     useState<BranchApprovalFilters>(INITIAL_FILTERS);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(canAccess);
   const [loadError, setLoadError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [reviewing, setReviewing] = useState<BranchApproval | null>(null);
