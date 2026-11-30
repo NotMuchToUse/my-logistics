@@ -679,7 +679,10 @@ final class FinanceService
             }
 
             $branchId = (int) $remittance['source_branch_id'];
-            $this->assertBranchInScope($branchId, $scopeContext);
+            $targetBranchId = isset($remittance['target_branch_id']) && $remittance['target_branch_id'] !== null
+                ? (int) $remittance['target_branch_id']
+                : null;
+            $this->assertCustomerBranchScope($targetBranchId, $scopeContext);
 
             if ($payload['version'] !== null && (int) $remittance['version'] !== (int) $payload['version']) {
                 throw new ApiException('409_VERSION_CONFLICT', 'Phiếu nộp tiền đã được cập nhật bởi người dùng khác.');
@@ -766,7 +769,10 @@ final class FinanceService
             }
 
             $branchId = (int) $remittance['source_branch_id'];
-            $this->assertBranchInScope($branchId, $scopeContext);
+            $targetBranchId = isset($remittance['target_branch_id']) && $remittance['target_branch_id'] !== null
+                ? (int) $remittance['target_branch_id']
+                : null;
+            $this->assertCustomerBranchScope($targetBranchId, $scopeContext);
 
             if ($payload['version'] !== null && (int) $remittance['version'] !== (int) $payload['version']) {
                 throw new ApiException('409_VERSION_CONFLICT', 'Phiếu nộp tiền đã được cập nhật bởi người dùng khác.');
@@ -853,9 +859,7 @@ final class FinanceService
         }
 
         $customerBranchId = isset($customer['branch_id']) && $customer['branch_id'] !== null ? (int) $customer['branch_id'] : null;
-        if ($customerBranchId !== null) {
-            $this->assertBranchInScope($customerBranchId, $scopeContext);
-        }
+        $this->assertCustomerBranchScope($customerBranchId, $scopeContext);
 
         return Database::transaction(function () use ($payload, $customer, $customerBranchId, $userId, $ipAddress, $userAgent): array {
             $eligible = $this->repository->findEligibleShipmentsForCustomerInvoice(
@@ -962,9 +966,10 @@ final class FinanceService
             throw new ApiException('404_NOT_FOUND', 'Không tìm thấy kỳ đối soát khách hàng.');
         }
 
-        if ($invoice['customer_branch_id'] !== null) {
-            $this->assertBranchInScope((int) $invoice['customer_branch_id'], $scopeContext);
-        }
+        $this->assertCustomerBranchScope(
+            $invoice['customer_branch_id'] !== null ? (int) $invoice['customer_branch_id'] : null,
+            $scopeContext,
+        );
 
         $items = $this->repository->listCustomerInvoiceItems((int) $invoice['id']);
 
@@ -1113,6 +1118,23 @@ final class FinanceService
         }
 
         return $branch;
+    }
+
+    /**
+     * @param array<string, mixed> $scopeContext
+     */
+    private function assertCustomerBranchScope(?int $customerBranchId, array $scopeContext): void
+    {
+        if ($customerBranchId !== null) {
+            $this->assertBranchInScope($customerBranchId, $scopeContext);
+            return;
+        }
+
+        $isHq = ($scopeContext['scope_type'] ?? '') === 'hq_all'
+            && ($scopeContext['active_branch_id'] ?? null) === null;
+        if (!$isHq) {
+            throw new ApiException('403_BRANCH_SCOPE', 'Chỉ kế toán Trung tâm (HQ) mới được thao tác với khách hàng chưa gắn chi nhánh.');
+        }
     }
 
     /**
