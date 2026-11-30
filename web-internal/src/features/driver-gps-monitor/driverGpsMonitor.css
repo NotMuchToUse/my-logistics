@@ -1,0 +1,66 @@
+.driver-gps-map-wrap {
+  height: clamp(320px, 48vh, 560px);
+  min-height: 320px;
+}
+
+.driver-gps-map-shell {
+  position: relative;
+  height: 100%;
+  width: 100%;
+}
+
+.driver-gps-map {
+  height: 100%;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  background: hsl(var(--muted));
+}
+
+.driver-gps-tile-alert {
+  position: absolute;
+  z-index: 1000;
+  top: 0.5rem;
+  right: 0.5rem;
+  max-width: min(28rem, calc(100% - 1rem));
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.375rem;
+  background: hsl(var(--background) / 0.96);
+  padding: 0.5rem 0.75rem;
+  color: hsl(var(--foreground));
+  font-size: 0.75rem;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
+}
+
+.driver-gps-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.gps-marker-icon {
+  border: 0;
+  background: transparent;
+}
+
+.gps-marker-dot {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border: 3px solid white;
+  border-radius: 9999px;
+  background: hsl(var(--primary));
+  box-shadow: 0 1px 5px rgb(0 0 0 / 45%);
+}
+
+.gps-popup {
+  display: grid;
+  gap: 4px;
+  min-width: 180px;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .driver-gps-map-wrap {
+    height: 360px;
+  }
+}

@@ -13,7 +13,7 @@ export class WaybillError extends Error {
 
 export function assertMockAccess(session: WaybillSession, action: "print" | "ranges") {
   if (!session.authenticated) throw new WaybillError("401_UNAUTHORIZED", "Vui lòng đăng nhập lại.");
-  const allowed = action === "ranges" ? session.roles.includes("system_admin") : session.roles.some((role) => role === "receptionist" || role === "coordinator");
+  const allowed = session.adminPreview || (action === "ranges" ? session.roles.includes("system_admin") : session.roles.some((role) => role === "receptionist" || role === "coordinator"));
   if (!allowed) throw new WaybillError("403_FORBIDDEN", "Bạn không có quyền thực hiện thao tác này.");
   if (session.branchId === null) {
     if (action !== "ranges" || !session.allBranches) throw new WaybillError("403_BRANCH_SCOPE", "Chọn chi nhánh hợp lệ trước khi thao tác.");

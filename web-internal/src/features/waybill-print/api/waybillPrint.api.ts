@@ -19,6 +19,7 @@ export function getWaybillSession(): WaybillSession {
     key: JSON.stringify([auth.user?.public_id, auth.token, auth.roles, auth.permissions, scope.activeScope, scope.activeBranchId, scope.scopes]),
     branchId: scope.activeBranchId === null ? null : String(scope.activeBranchId),
     authenticated: auth.isAuthenticated && !!auth.token,
+    adminPreview: auth.isAdminPreview(),
     roles: auth.roles,
     allowedBranchIds: scope.scopes.flatMap((item) => item.branch_id === null ? [] : [String(item.branch_id)]),
     branchOptions: scope.scopes.flatMap((item) => item.branch_id === null ? [] : [{

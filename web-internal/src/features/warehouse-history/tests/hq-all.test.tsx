@@ -35,6 +35,7 @@ it("null branch without explicit HQ scope and missing read permission cannot exp
   expect(() => mock.detail(createFixtures()[0].public_id, { ...hq, scope_type: "branch" })).toThrow();
 });
 it("real page uses granted scope and permissions, resets local branch filters on Topbar changes", async () => {
+  vi.stubEnv("VITE_USE_MOCK", "false");
   useAuthStore.setState({ isAuthenticated: true, token: "test-session", user: { public_id: "TEST-USER", must_change_password: 0 }, roles: ["system_admin"], permissions: ["warehouse.read"] });
   useBranchScopeStore.getState().setScopes([{ scope_type: "hq_all", branch_id: null, warehouse_id: null, is_primary: true }, { scope_type: "branch", branch_id: 3, warehouse_id: null }]);
   render(<MemoryRouter><WarehouseHistoryPage /></MemoryRouter>);
