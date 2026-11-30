@@ -67,7 +67,7 @@ return static function (Router $router): void {
     ]);
     $router->post('/api/v1/warehouse/receipts/{public_id}/unlock', [$controller, 'unlockReceipt'], [
         $auth,
-        new PermissionMiddleware($pdo, 'warehouse.read'),
+        new PermissionMiddleware($pdo, 'warehouse.dispatch'),
         $branchScope,
         $idempotency,
     ]);

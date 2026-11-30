@@ -61,6 +61,19 @@ final class WarehouseService
 
         $result = $this->evaluateRoute($originWarehouseId, $destinationBranchId, $nextHopWarehouseId);
         if ($shipment !== null) {
+            $allowedBranchIds = $this->resolveAllowedBranchIds($scopeContext);
+            $allowedWhIds = $this->resolveAllowedWarehouseIds($scopeContext);
+            if ($allowedBranchIds !== null && $allowedWhIds !== null) {
+                $shipmentBranches = array_filter([
+                    (int) $shipment['origin_branch_id'],
+                    (int) $shipment['destination_branch_id'],
+                    $shipment['current_branch_id'] !== null ? (int) $shipment['current_branch_id'] : null,
+                ]);
+                if (array_intersect($shipmentBranches, $allowedBranchIds) === [] && !in_array($originWarehouseId, $allowedWhIds, true)) {
+                    throw new ApiException('403_BRANCH_SCOPE', 'Bạn không có quyền kiểm tra định tuyến vận đơn này.');
+                }
+            }
+
             $result['shipment'] = [
                 'public_id' => $shipment['public_id'],
                 'tracking_code' => $shipment['tracking_code'],
@@ -336,6 +349,9 @@ final class WarehouseService
             $receipt = $this->repository->findReceiptByPublicId($publicId, true);
             if ($receipt === null) {
                 throw new ApiException('404_NOT_FOUND', 'Không tìm thấy phiếu nhập kho.');
+            }
+            if ((string) $receipt['receipt_type'] !== 'inbound') {
+                throw new ApiException('422_VALIDATION_ERROR', 'Chỉ hỗ trợ chốt phiếu nhập kho trên phiếu loại inbound.');
             }
 
             $this->assertWarehouseInScope((int) $receipt['warehouse_id'], $scopeContext);
@@ -2009,6 +2025,14 @@ final class WarehouseService
                 );
             }
 
+            $receivingWarehouseId = $payload['warehouse_id'] ?? (int) $bag['destination_warehouse_id'];
+            if ($receivingWarehouseId !== (int) $bag['destination_warehouse_id'] && $payload['seal_number'] === null) {
+                throw new ApiException(
+                    '422_VALIDATION_ERROR',
+                    'Bắt buộc nhập mã Seal đối chiếu khi mở túi tại kho khác kho đích dự kiến.',
+                );
+            }
+
             if ($payload['seal_number'] !== null && strtoupper((string) $bag['seal_number']) !== $payload['seal_number']) {
                 throw new ApiException(
                     '422_VALIDATION_ERROR',
@@ -2016,7 +2040,6 @@ final class WarehouseService
                 );
             }
 
-            $receivingWarehouseId = $payload['warehouse_id'] ?? (int) $bag['destination_warehouse_id'];
             $receivingWarehouse = $this->assertWarehouseInScope($receivingWarehouseId, $scopeContext);
 
             $bagId = (int) $bag['id'];

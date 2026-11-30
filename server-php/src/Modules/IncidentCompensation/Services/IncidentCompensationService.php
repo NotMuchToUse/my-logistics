@@ -781,6 +781,10 @@ final class IncidentCompensationService
             $branchId = (int) $approval['branch_id'];
             ScopeGuard::assertBranchAccess($scopeContext, $branchId);
 
+            if ((int) ($approval['requested_by'] ?? 0) === $actorId) {
+                throw new ApiException('403_FORBIDDEN', 'Không thể tự phê duyệt yêu cầu do chính mình tạo.');
+            }
+
             if ((string) $approval['status'] !== 'pending') {
                 throw new ApiException(
                     '422_VALIDATION_ERROR',
