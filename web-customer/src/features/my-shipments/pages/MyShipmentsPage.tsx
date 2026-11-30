@@ -62,7 +62,7 @@ function getRecordAmount(record: ShipmentHistoryRecord): string {
 }
 
 function isCancellable(request: PickupRequestRecord): boolean {
-  return request.status === "pending" || request.status === "pending_pickup";
+  return request.status === "pending";
 }
 
 export function MyShipmentsPage() {
@@ -142,7 +142,12 @@ export function MyShipmentsPage() {
     request: PickupRequestRecord,
     values: CancelPickupRequestValues,
   ): Promise<boolean> {
-    return cancelPickupRequest(request, values.reason);
+    const result = await cancelPickupRequest(request, values.reason);
+    if (result === "conflict") {
+      setRequestToCancel(null);
+      return false;
+    }
+    return result;
   }
 
   return (

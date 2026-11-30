@@ -17,6 +17,9 @@ export async function fetchPublicTrackingApi(
   trackingCode: string,
 ): Promise<PublicTrackingShipment> {
   const normalizedCode = trackingCode.trim().toUpperCase();
+  if (!normalizedCode) {
+    throw new Error("Vui lòng nhập mã vận đơn.");
+  }
 
   if (USE_MOCK) {
     const shipment = getMockShipment(normalizedCode);
@@ -28,19 +31,9 @@ export async function fetchPublicTrackingApi(
     return shipment;
   }
 
-  try {
-    const response = await axiosClient.get<
-      ApiSuccessResponse<PublicTrackingShipment>
-    >(`/api/v1/public/tracking/${encodeURIComponent(normalizedCode)}`);
+  const response = await axiosClient.get<
+    ApiSuccessResponse<PublicTrackingShipment>
+  >(`/api/v1/public/tracking/${encodeURIComponent(normalizedCode)}`);
 
-    return response.data.data;
-  } catch (error: unknown) {
-    const shipment = getMockShipment(normalizedCode);
-
-    if (shipment) {
-      return shipment;
-    }
-
-    throw error;
-  }
+  return response.data.data;
 }

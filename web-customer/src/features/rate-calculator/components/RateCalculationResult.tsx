@@ -151,8 +151,7 @@ function SuccessResult({
         className="rounded-md border border-primary/20 bg-primary/5 p-4 text-sm text-foreground"
         role="note"
       >
-        Kết quả minh họa từ dữ liệu mẫu, chưa phải báo giá thực tế và không được
-        tính dựa trên thông số bạn đã nhập.
+        Trọng lượng được quy đổi từ thông số bạn nhập theo divisor Mock của dịch vụ. Các khoản tiền vẫn là dữ liệu minh họa cố định, chưa phải báo giá thực tế.
         <p className="mt-2 text-muted-foreground">
           Nguồn dữ liệu:{" "}
           <code className="rounded bg-background px-1.5 py-0.5 font-mono text-xs">
@@ -169,17 +168,17 @@ function SuccessResult({
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <WeightMetric
             label="Trọng lượng thực tế"
-            value="Chưa có dữ liệu"
-            isAvailable={false}
+            value={formatWeight(calculator.result!.weightSummary.actualWeightGram)}
+            isAvailable
           />
           <WeightMetric
             label="Trọng lượng quy đổi"
-            value="Chưa có dữ liệu"
-            isAvailable={false}
+            value={formatWeight(calculator.result!.weightSummary.volumetricWeightGram)}
+            isAvailable
           />
           <WeightMetric
             label="Trọng lượng tính cước"
-            value={formatWeight(data.chargeable_weight_gram)}
+            value={formatWeight(calculator.result!.weightSummary.chargeableWeightGram)}
             isAvailable
           />
         </dl>

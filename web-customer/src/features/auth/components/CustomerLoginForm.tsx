@@ -12,7 +12,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { USE_MOCK } from "@/core/api/axiosClient";
-import { MOCK_LOGIN_CREDENTIALS } from "@/features/auth/constants/auth.constants";
+import {
+  MOCK_CUSTOMER_TEST_CREDENTIALS,
+  MOCK_LOGIN_CREDENTIALS,
+} from "@/features/auth/constants/auth.constants";
 import { useCustomerLogin } from "@/features/auth/hooks/useCustomerLogin";
 import {
   loginSchema,
@@ -116,12 +119,16 @@ export function CustomerLoginForm() {
           )}
           {USE_MOCK && (
             <div className="rounded-md border bg-muted/40 p-3 text-sm">
-              <p className="font-medium">Tài khoản dùng thử</p>
+              <p className="font-medium">Tài khoản khách hàng Mock hiện có</p>
               <p className="mt-1 break-all text-muted-foreground">
                 Email: {MOCK_LOGIN_CREDENTIALS.email}
               </p>
+              <p className="mt-3 font-medium">Tài khoản khách kiểm thử E2E</p>
               <p className="break-all text-muted-foreground">
-                Mật khẩu: {MOCK_LOGIN_CREDENTIALS.password}
+                Email: {MOCK_CUSTOMER_TEST_CREDENTIALS.email}
+              </p>
+              <p className="break-all text-muted-foreground">
+                Mật khẩu: {MOCK_CUSTOMER_TEST_CREDENTIALS.password}
               </p>
             </div>
           )}

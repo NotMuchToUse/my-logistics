@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
 import {
   cancelPickupRequestApi,
   fetchCustomerShipmentsApi,
@@ -27,6 +28,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export function useMyShipments() {
+  const owner = useCustomerAuthStore((state) => state.customer?.public_id ?? state.user?.public_id ?? "anonymous");
   const [data, setData] = useState<CustomerShipmentsData>({
     shipments: [],
     pickupRequests: [],
@@ -82,9 +84,14 @@ export function useMyShipments() {
       setError(null);
 
       try {
+        if (request.version === undefined) {
+          throw new Error("Không thể hủy vì bản ghi thiếu version hiện tại.");
+        }
         const cancelledRequest = await cancelPickupRequestApi(
+          owner,
           request.public_id,
           reason,
+          request.version,
         );
         setData((current) => ({
           ...current,
@@ -118,13 +125,27 @@ export function useMyShipments() {
         }));
         return true;
       } catch (requestError: unknown) {
+        if (
+          typeof requestError === "object" &&
+          requestError !== null &&
+          "code" in requestError &&
+          requestError.code === "409_VERSION_CONFLICT"
+        ) {
+          try {
+            setData(await loadData());
+            setError("Yêu cầu vừa được cập nhật. Dữ liệu mới nhất đã tải; hãy kiểm tra trạng thái trước khi tiếp tục.");
+          } catch (reloadError: unknown) {
+            setError(getErrorMessage(reloadError));
+          }
+          return "conflict";
+        }
         setError(getErrorMessage(requestError));
         return false;
       } finally {
         setCancellingPublicId(null);
       }
     },
-    [],
+    [loadData, owner],
   );
 
   return {

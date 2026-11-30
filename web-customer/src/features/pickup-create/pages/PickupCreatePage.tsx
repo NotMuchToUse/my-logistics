@@ -42,7 +42,7 @@ function PickupCreateForm() {
         <CardContent className="space-y-4">
           <p role="status">Mã yêu cầu: <span className="font-mono text-sm font-medium">{receipt.request_code}</span></p>
           <p className="text-sm">{receipt.estimated_parcel_count} kiện · {receipt.estimated_weight_gram.toLocaleString("vi-VN")} gram · Chờ xử lý</p>
-          <p className="text-sm text-muted-foreground">Yêu cầu mẫu chỉ tồn tại trong phiên dùng thử hiện tại, chưa xuất hiện trong lịch sử vận đơn thật.</p>
+          <p className="text-sm text-muted-foreground">Yêu cầu Mock được lưu riêng cho tài khoản và xuất hiện trong lịch sử Mock. Yêu cầu chưa được gửi tới Backend.</p>
           <Button type="button" onClick={pickup.startNew}>Tạo yêu cầu khác</Button>
         </CardContent>
       </Card> : <form onSubmit={form.handleSubmit(pickup.submit)} noValidate className="space-y-6">

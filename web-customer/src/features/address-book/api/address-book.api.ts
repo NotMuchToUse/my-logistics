@@ -225,7 +225,10 @@ function createMockId(records: readonly AddressBookMockRecord[]): string {
   return mockId;
 }
 
-function createInitialRecords(): AddressBookMockRecord[] {
+const recordsByOwner = new Map<string, AddressBookMockRecord[]>();
+
+function createInitialRecords(owner: string): AddressBookMockRecord[] {
+  if (owner !== "01JDC9X8K2M4N6P8Q0R2S4T6VA") return [];
   const detail = addressBookMock.success_response.data;
 
   return addressBookMock.pagination_response.data.reduce<
@@ -334,8 +337,27 @@ function throwDefaultUnavailable(): never {
   );
 }
 
-export function createAddressBookApi() {
-  const records = createInitialRecords();
+export function getMockAddressesForOwner(owner: string): AddressBookMockRecord[] {
+  if (!recordsByOwner.has(owner)) createAddressBookApi(owner);
+  return (recordsByOwner.get(owner) ?? []).map(copyAddressBookRecord);
+}
+
+export function createAddressBookApi(owner: string) {
+  if (!recordsByOwner.has(owner)) {
+    let records = createInitialRecords(owner);
+    try {
+      const stored = localStorage.getItem(`vietstar-mock-addresses:${owner}`);
+      if (stored) {
+        const parsed: unknown = JSON.parse(stored);
+        if (Array.isArray(parsed)) records = parsed as AddressBookMockRecord[];
+      }
+    } catch {
+      // Invalid local demo data is ignored; production requests never read this key.
+    }
+    recordsByOwner.set(owner, records);
+  }
+  const records = recordsByOwner.get(owner)!;
+  const persistRecords = () => localStorage.setItem(`vietstar-mock-addresses:${owner}`, JSON.stringify(records));
 
   return {
     async getAddresses(): Promise<
@@ -371,6 +393,7 @@ export function createAddressBookApi() {
       };
 
       records.push(record);
+      persistRecords();
       return toMockResult(copyAddressBookRecord(record));
     },
 
@@ -422,6 +445,7 @@ export function createAddressBookApi() {
       };
 
       records[recordIndex] = updatedRecord;
+      persistRecords();
       return toMockResult(copyAddressBookRecord(updatedRecord));
     },
 
@@ -445,6 +469,7 @@ export function createAddressBookApi() {
       }
 
       records.splice(recordIndex, 1);
+      persistRecords();
       return toMockResult({ mock_id: mockId });
     },
 

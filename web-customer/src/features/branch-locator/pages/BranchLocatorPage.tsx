@@ -1,5 +1,6 @@
 import { MapPin } from "lucide-react";
 import { useState } from "react";
+import "leaflet/dist/leaflet.css";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BranchFilterForm } from "@/features/branch-locator/components/BranchFilterForm";
 import { BranchList } from "@/features/branch-locator/components/BranchList";

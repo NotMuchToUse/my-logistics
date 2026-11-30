@@ -15,10 +15,19 @@ import type {
   ValueAddedService,
   WeightConversionRule,
 } from "../types/rate-calculator.types";
+import {
+  calculateMockWeightSummary,
+  selectEffectiveMockWeightRule,
+} from "./rate-calculator.mock";
 
 export interface MockRateCalculationOutcome {
   source: "mock";
   notice: string;
+  weightSummary: {
+    actualWeightGram: number;
+    volumetricWeightGram: number;
+    chargeableWeightGram: number;
+  };
   response: RateCalculationSuccessResponse;
 }
 
@@ -140,7 +149,7 @@ export async function getRateCalculatorWeightConversionRules(
     }));
 }
 
-function getMockRateCalculation(): MockRateCalculationOutcome {
+function getMockRateCalculation(values: RateCalculatorFormValues): MockRateCalculationOutcome {
   const mockResponse = rateCalculatorMock.success_response;
   const mockResult = mockResponse.data;
 
@@ -148,10 +157,22 @@ function getMockRateCalculation(): MockRateCalculationOutcome {
     throw new Error("Fixture tính cước không chứa kết quả thành công hợp lệ.");
   }
 
+  const asOfDate = new Date().toISOString().slice(0, 10);
+  const conversion = selectEffectiveMockWeightRule(
+    masterDataMock.success_response.data.weight_conversion_rules as WeightConversionRule[],
+    values.serviceTypeId,
+    asOfDate,
+  );
+  if (!conversion || conversion.divisor <= 0) {
+    throw new Error("Không có quy tắc trọng lượng hợp lệ cho dịch vụ đã chọn.");
+  }
+  const weightSummary = calculateMockWeightSummary(values, conversion);
+
   return {
     source: "mock",
+    weightSummary,
     notice:
-      "Đây là dữ liệu minh họa cố định, không được tính từ thông số bạn vừa nhập và chưa phải báo giá thực tế từ Backend.",
+      "Trọng lượng được quy đổi từ thông số đã nhập theo divisor Mock. Các khoản tiền vẫn là dữ liệu minh họa cố định, chưa phải báo giá thực tế từ Backend.",
     response: {
       success: true,
       message: mockResponse.message,
@@ -184,8 +205,9 @@ function getMockRateCalculation(): MockRateCalculationOutcome {
 }
 
 export async function calculateRate(
-  _formValues: RateCalculatorFormValues,
+  formValues: RateCalculatorFormValues,
 ): Promise<MockRateCalculationOutcome> {
   assertMockEnabled();
-  return getMockRateCalculation();
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  return getMockRateCalculation(formValues);
 }

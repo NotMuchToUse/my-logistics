@@ -9,7 +9,7 @@ export interface CustomerLoginData {
   token_type: string;
   expires_at: string;
   user: CustomerAuthUser;
-  customer?: CustomerProfile;
+  customer?: CustomerProfile | null;
   roles: string[];
   permissions: string[];
 }
@@ -39,7 +39,7 @@ export interface AuthResponseData {
   token_type: string;
   expires_at: string;
   user: CustomerAuthUser;
-  customer?: CustomerProfile;
+  customer?: CustomerProfile | null;
   roles?: string[];
   permissions?: string[];
   branch_scopes?: string[];

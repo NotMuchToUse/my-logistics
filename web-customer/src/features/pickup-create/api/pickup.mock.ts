@@ -33,13 +33,21 @@ export function normalizeDraft(draft: PickupDraft): PickupDraft {
 
 export function createMockPickupService() {
   const completed = new Map<string, { fingerprint: string; receipt: PickupReceipt }>();
+  const addressesByOwner = new Map<string, PickupAddress[]>();
+  const receiptsByOwner = new Map<string, PickupReceipt[]>();
   return {
+    setAddresses(owner: string, addresses: PickupAddress[]) { addressesByOwner.set(owner, addresses); },
     options(customerPublicId: string) {
       const customerId = customerPublicId === DEMO_CUSTOMER.public_id ? DEMO_CUSTOMER.id : -1;
-      return { addresses: ownedAddresses(DEMO_ADDRESSES, customerId), branches: eligibleBranches(DEMO_BRANCHES) };
+      const addresses = addressesByOwner.has(customerPublicId)
+        ? addressesByOwner.get(customerPublicId)!
+        : ownedAddresses(DEMO_ADDRESSES, customerId);
+      return { addresses, branches: eligibleBranches(DEMO_BRANCHES) };
     },
     create(customerPublicId: string, draft: PickupDraft, key: string) {
-      if (customerPublicId !== DEMO_CUSTOMER.public_id) throw pickupFailure("403_FORBIDDEN", "Tài khoản này không có dữ liệu gửi hàng dùng thử.");
+      if (customerPublicId !== DEMO_CUSTOMER.public_id && !addressesByOwner.has(customerPublicId)) {
+        throw pickupFailure("403_FORBIDDEN", "Tài khoản này không có dữ liệu gửi hàng dùng thử.");
+      }
       const command = normalizeDraft(draft);
       if (command.handoverMode === "driver_pickup" && !this.options(customerPublicId).addresses.some((address) => String(address.id) === command.addressId)) {
         throw pickupFailure("422_VALIDATION_ERROR", "Địa chỉ lấy hàng không hợp lệ.", { addressId: ["Chọn địa chỉ gửi thuộc tài khoản của bạn."] });
@@ -53,7 +61,9 @@ export function createMockPickupService() {
       if (previous && previous.fingerprint !== fingerprint) throw pickupFailure("409_IDEMPOTENCY_DUPLICATE", "Mã thao tác đã được sử dụng với dữ liệu khác.");
       if (previous) return previous.receipt;
       const receipt: PickupReceipt = {
+        public_id: `mock:pickup:${crypto.randomUUID()}`,
         request_code: "DEMO-" + key.slice(0, 8).toUpperCase(),
+        created_at: new Date().toISOString().replace("T", " ").slice(0, 19),
         handover_mode: command.handoverMode,
         estimated_parcel_count: command.parcelCount,
         estimated_weight_gram: command.weightGram,
@@ -61,7 +71,9 @@ export function createMockPickupService() {
         version: 1,
       };
       completed.set(replayKey, { fingerprint, receipt });
+      receiptsByOwner.set(customerPublicId, [...(receiptsByOwner.get(customerPublicId) ?? []), receipt]);
       return receipt;
     },
+    receipts(customerPublicId: string) { return receiptsByOwner.get(customerPublicId) ?? []; },
   };
 }

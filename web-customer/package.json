@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test src/features/pickup-create/tests/pickup.test.mjs",
+    "test": "node --test src/features/pickup-create/tests/pickup.test.mjs src/features/auth/tests/auth-mock.test.mjs src/features/my-shipments/tests/my-shipments.mock.test.mjs src/features/rate-calculator/tests/rate-calculator.mock.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

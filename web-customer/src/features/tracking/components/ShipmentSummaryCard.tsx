@@ -1,4 +1,4 @@
-import { ArrowRight, Clock3, PackageCheck, UserRound } from "lucide-react";
+import { ArrowRight, Clock3, PackageCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -14,7 +14,6 @@ import {
   getShipmentStatusLabel,
   getServiceName,
   getTrackingTimestamp,
-  maskPhoneNumber,
 } from "@/features/tracking/constants/tracking.constants";
 import type { PublicTrackingShipment } from "@/features/tracking/types/tracking.types";
 
@@ -80,31 +79,17 @@ export function ShipmentSummaryCard({
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex items-start gap-3">
-            <UserRound
-              className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">Người gửi</p>
-              <p className="font-medium">{shipment.sender_name}</p>
-              <p className="text-sm text-muted-foreground">
-                {maskPhoneNumber(shipment.sender_phone_masked)}
-              </p>
-            </div>
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Người gửi</p>
+            <p className="text-sm text-muted-foreground">
+              Điện thoại đã che: {shipment.sender_phone_masked}
+            </p>
           </div>
-          <div className="flex items-start gap-3">
-            <UserRound
-              className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">Người nhận</p>
-              <p className="font-medium">{shipment.recipient_name}</p>
-              <p className="text-sm text-muted-foreground">
-                {maskPhoneNumber(shipment.recipient_phone_masked)}
-              </p>
-            </div>
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Người nhận</p>
+            <p className="text-sm text-muted-foreground">
+              Điện thoại đã che: {shipment.recipient_phone_masked}
+            </p>
           </div>
           <div className="flex items-center gap-3">
             <PackageCheck

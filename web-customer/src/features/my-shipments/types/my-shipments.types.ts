@@ -54,7 +54,8 @@ export interface PickupRequestRecord {
   pickup_type?: string;
   pickup_address?: string;
   created_at: string;
-  version?: number;
+  version: number;
+  cancel_reason?: string;
   shipment?: ShipmentRecord;
 }
 

@@ -482,7 +482,7 @@ export function useAddressBook() {
     const currentApi: SessionApi = {
       sessionKey,
       generation,
-      api: createAddressBookApi(),
+      api: createAddressBookApi(customerPublicId ?? userPublicId ?? sessionKey),
     };
     apiRef.current = currentApi;
 
@@ -588,7 +588,7 @@ export function useAddressBook() {
         sessionGenerationRef.current += 1;
       }
     };
-  }, [resetFormValues, sessionKey]);
+  }, [resetFormValues, sessionKey, userPublicId, customerPublicId]);
 
   const openAddForm = useCallback((): void => {
     if (!canOpenForm) {
@@ -970,7 +970,9 @@ export function useAddressBook() {
     ],
   );
 
-  const submitForm = form.handleSubmit(submitAddressValues);
+  const submitForm = (event: React.FormEvent<HTMLFormElement>): void => {
+    void form.handleSubmit(submitAddressValues)(event);
+  };
 
   const requestDeleteAddress = useCallback(
     (mockId: string): void => {
