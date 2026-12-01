@@ -36,7 +36,9 @@ export interface PickupDraft {
 }
 
 export interface PickupReceipt {
+  public_id: string;
   request_code: string;
+  created_at: string;
   handover_mode: PickupDraft["handoverMode"];
   estimated_parcel_count: number;
   estimated_weight_gram: number;

@@ -6,7 +6,7 @@ import { ShipmentTimeline } from "@/features/tracking/components/ShipmentTimelin
 import { usePublicTracking } from "@/features/tracking/hooks/usePublicTracking";
 
 export function TrackingPage() {
-  const { results, isLoading, searchTracking } = usePublicTracking();
+  const { results, isLoading, isError, searchTracking } = usePublicTracking();
 
   return (
     <main className="mx-auto w-full max-w-4xl space-y-8 py-8 sm:py-12">
@@ -21,6 +21,16 @@ export function TrackingPage() {
           hàng.
         </p>
       </header>
+
+      {isError && results.length === 0 && (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+        >
+          Không thể kết nối để tra cứu vận đơn. Vui lòng kiểm tra kết nối và
+          thử lại.
+        </p>
+      )}
 
       <Card>
         <CardContent className="pt-6">

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pickupSchema } from '../schemas/pickup.schema.ts';
+import { getOrCreatePickupAttempt } from '../api/pickup-attempt.ts';
 import { createMockPickupService, DEMO_ADDRESSES, DEMO_BRANCHES, DEMO_CUSTOMER, eligibleBranches, ownedAddresses, normalizeDraft } from '../api/pickup.mock.ts';
 
 const draft = { handoverMode: 'driver_pickup', addressId: '1', branchPublicId: '', parcelCount: 2, weightGram: 1500 };
@@ -39,6 +40,14 @@ test('TC29 replay same key returns same receipt; changed command is rejected', (
   const result = service.create(DEMO_CUSTOMER.public_id, draft, 'same-key');
   assert.strictEqual(service.create(DEMO_CUSTOMER.public_id, draft, 'same-key'), result);
   assert.throws(() => service.create(DEMO_CUSTOMER.public_id, { ...draft, parcelCount: 3 }, 'same-key'), (error) => error.error.code === '409_IDEMPOTENCY_DUPLICATE');
+});
+test('network retry retains the same idempotency key and original payload', () => {
+  let keyCalls = 0;
+  const first = getOrCreatePickupAttempt(null, draft, () => `attempt-${++keyCalls}`);
+  const retry = getOrCreatePickupAttempt(first, { ...draft, parcelCount: 99 }, () => `attempt-${++keyCalls}`);
+  assert.equal(retry.key, first.key);
+  assert.deepEqual(retry.draft, draft);
+  assert.equal(keyCalls, 1);
 });
 test('TC32 inactive selection is removed from local command', () => {
   assert.equal(normalizeDraft({ ...draft, branchPublicId: 'old-branch' }).branchPublicId, '');

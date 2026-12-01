@@ -86,9 +86,9 @@ export function CancelPickupRequestDialog({
             <textarea
               id="pickup-cancel-reason"
               rows={4}
-              maxLength={500}
+              maxLength={255}
               className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-              placeholder="Nhập lý do hủy (5–500 ký tự)"
+              placeholder="Nhập lý do hủy (tối đa 255 ký tự)"
               aria-invalid={Boolean(errors.reason)}
               aria-describedby={
                 errors.reason ? "pickup-cancel-reason-error" : undefined

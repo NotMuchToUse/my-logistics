@@ -60,7 +60,7 @@ export function PublicLayout() {
             <PublicNavigation />
           </div>
 
-          <HeaderAuthStatus className="hidden items-center gap-2 md:flex" />
+          <HeaderAuthStatus className="hidden min-w-0 items-center gap-2 md:flex" />
 
           <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
             <SheetTrigger asChild>
@@ -95,9 +95,13 @@ export function PublicLayout() {
       </main>
 
       <footer className="border-t bg-muted/30">
-        <div className="container flex flex-col gap-2 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        <div className="container flex flex-col gap-3 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>Vietstar Logistics — Dịch vụ chuyển phát trong nước.</p>
-          <p>Đồng hành cùng mọi hành trình.</p>
+          <nav aria-label="Liên kết dịch vụ" className="flex flex-wrap gap-x-4 gap-y-2">
+            <Link className="hover:text-foreground" to="/tracking">Tra cứu vận đơn</Link>
+            <Link className="hover:text-foreground" to="/branches">Tìm bưu cục</Link>
+            <Link className="hover:text-foreground" to="/rate-calculator">Ước tính cước</Link>
+          </nav>
         </div>
       </footer>
     </div>

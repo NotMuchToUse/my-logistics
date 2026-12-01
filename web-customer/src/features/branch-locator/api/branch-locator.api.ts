@@ -71,37 +71,36 @@ export async function fetchPublicBranches(
     };
   }
 
-  try {
-    const response = await axiosClient.get<
-      ApiSuccessResponse<LogisticsBranch[] | PublicBranchDirectory>
-    >("/api/v1/public/branches", {
-      params: {
-        province_id: params.province_id,
-        district_id: params.district_id,
-        keyword: params.keyword?.trim() || undefined,
-        accepts_counter_dropoff: params.accepts_counter_dropoff
-          ? 1
-          : undefined,
-      },
-    });
+  const response = await axiosClient.get<
+    ApiSuccessResponse<LogisticsBranch[] | PublicBranchDirectory>
+  >("/api/v1/public/branches", {
+    params: {
+      province_id: params.province_id,
+      district_id: params.district_id,
+      keyword: params.keyword?.trim() || undefined,
+      accepts_counter_dropoff: params.accepts_counter_dropoff
+        ? 1
+        : undefined,
+    },
+  });
 
-    const payload = response.data.data;
+  const payload = response.data.data;
 
-    if (Array.isArray(payload)) {
-      return {
-        branches: payload,
-        provinces: mockDirectory.provinces,
-        districts: mockDirectory.districts,
-      };
-    }
-
-    return payload;
-  } catch {
-    return {
-      ...mockDirectory,
-      branches: mockDirectory.branches.filter((branch) =>
-        matchesMockFilters(branch, params),
-      ),
-    };
+  if (Array.isArray(payload)) {
+    throw new Error(
+      "API bưu cục chưa trả kèm danh mục địa giới cần thiết; không thể hiển thị bộ lọc đầy đủ.",
+    );
   }
+
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    !Array.isArray(payload.branches) ||
+    !Array.isArray(payload.provinces) ||
+    !Array.isArray(payload.districts)
+  ) {
+    throw new Error("API bưu cục trả về cấu trúc không hợp lệ.");
+  }
+
+  return payload;
 }

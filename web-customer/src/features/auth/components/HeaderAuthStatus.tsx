@@ -1,5 +1,6 @@
 import { LogOut, UserRound } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
@@ -18,7 +19,17 @@ export function HeaderAuthStatus({
     (state) => state.isAuthenticated,
   );
   const user = useCustomerAuthStore((state) => state.user);
+  const clearSession = useCustomerAuthStore((state) => state.logout);
+  const navigate = useNavigate();
   const { logout } = useCustomerAuth();
+
+  useEffect(() => {
+    if (user?.user_type === "system_admin") {
+      clearSession();
+      useCustomerAuthStore.persist.clearStorage();
+      navigate("/login", { replace: true });
+    }
+  }, [clearSession, navigate, user?.user_type]);
 
   if (isAuthenticated) {
     return (

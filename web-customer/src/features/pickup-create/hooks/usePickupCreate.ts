@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
 import { createPickup, loadPickupOptions } from "../api/pickup.api";
 import { normalizeDraft } from "../api/pickup.mock";
+import { getOrCreatePickupAttempt } from "../api/pickup-attempt";
 import { DEFAULT_PICKUP_VALUES } from "../constants/pickup.constants";
 import { pickupSchema } from "../schemas/pickup.schema";
 import type { PickupDraft, PickupOptions, PickupReceipt } from "../types/pickup.types";
@@ -45,7 +46,10 @@ export function usePickupCreate() {
     form.clearErrors();
     const currentOwner = owner;
     try {
-      attempt.current ??= { key: crypto.randomUUID(), draft: normalizeDraft(values) };
+      attempt.current = getOrCreatePickupAttempt(
+        attempt.current,
+        normalizeDraft(values),
+      );
       const response = await createPickup(attempt.current.draft, attempt.current.key);
       if (useCustomerAuthStore.getState().customer?.public_id !== currentOwner) return;
       setReceipt(response.data);

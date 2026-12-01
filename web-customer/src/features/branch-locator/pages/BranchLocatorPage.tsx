@@ -1,5 +1,7 @@
 import { MapPin } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import "leaflet/dist/leaflet.css";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BranchFilterForm } from "@/features/branch-locator/components/BranchFilterForm";
 import { BranchList } from "@/features/branch-locator/components/BranchList";
@@ -12,6 +14,7 @@ export function BranchLocatorPage() {
   const { directory, branches, isLoading, error, searchBranches } =
     useBranchLocator();
   const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null);
+  const lastSearchParams = useRef<Parameters<typeof searchBranches>[0]>({});
 
   const resolvedSelectedBranchId =
     selectedBranchId !== null &&
@@ -20,7 +23,7 @@ export function BranchLocatorPage() {
       : (branches[0]?.id ?? null);
 
   async function submitFilter(values: BranchFilterFormValues): Promise<void> {
-    await searchBranches({
+    const params = {
       province_id: values.province_id
         ? Number(values.province_id)
         : undefined,
@@ -29,7 +32,9 @@ export function BranchLocatorPage() {
         : undefined,
       keyword: values.keyword || undefined,
       accepts_counter_dropoff: values.accepts_counter_dropoff,
-    });
+    };
+    lastSearchParams.current = params;
+    await searchBranches(params);
   }
 
   function selectBranch(branch: LogisticsBranch): void {
@@ -60,9 +65,18 @@ export function BranchLocatorPage() {
       </Card>
 
       {error && (
-        <p className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+        <div role="alert" className="flex flex-col gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between">
           {error}
-        </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isLoading}
+            onClick={() => void searchBranches(lastSearchParams.current)}
+          >
+            Thử lại
+          </Button>
+        </div>
       )}
 
       <div className="grid gap-5 lg:grid-cols-[380px_minmax(0,1fr)]">
@@ -71,23 +85,39 @@ export function BranchLocatorPage() {
             <CardTitle className="text-base">
               {isLoading
                 ? "Đang tải..."
-                : `${branches.length} bưu cục phù hợp`}
+                : error
+                  ? "Chưa tải được danh sách bưu cục"
+                  : `${branches.length} bưu cục phù hợp`}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <BranchList
-              branches={branches}
-              selectedBranchId={resolvedSelectedBranchId}
-              onSelect={selectBranch}
-            />
+            {error ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Danh sách bưu cục chưa thể hiển thị do lỗi tải dữ liệu.
+              </p>
+            ) : (
+              <BranchList
+                branches={branches}
+                selectedBranchId={resolvedSelectedBranchId}
+                onSelect={selectBranch}
+              />
+            )}
           </CardContent>
         </Card>
 
-        <BranchMapView
-          branches={branches}
-          selectedBranchId={resolvedSelectedBranchId}
-          onSelect={selectBranch}
-        />
+        {error ? (
+          <Card className="flex min-h-[280px] items-center justify-center">
+            <p className="px-6 text-center text-sm text-muted-foreground">
+              Bản đồ chưa thể hiển thị vì danh sách bưu cục chưa tải được.
+            </p>
+          </Card>
+        ) : (
+          <BranchMapView
+            branches={branches}
+            selectedBranchId={resolvedSelectedBranchId}
+            onSelect={selectBranch}
+          />
+        )}
       </div>
     </section>
   );

@@ -1,6 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, Search, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MOCK_TRACKING_CODE } from "@/features/tracking/constants/tracking.constants";
@@ -27,14 +29,26 @@ export function TrackingSearchForm({
     resolver: zodResolver(trackingSearchSchema),
     defaultValues: { tracking_codes: "" },
   });
+  const [searchParams] = useSearchParams();
+  const initialCode = searchParams.get("code")?.trim() ?? "";
+  const autoSearchedCode = useRef("");
+  const submitSearch = useCallback(
+    (values: TrackingSearchFormValues) =>
+      onSearch(
+        values.tracking_codes
+          .split(",")
+          .map((code) => code.trim().toUpperCase()),
+      ),
+    [onSearch],
+  );
 
-  function submitSearch(values: TrackingSearchFormValues) {
-    return onSearch(
-      values.tracking_codes
-        .split(",")
-        .map((code) => code.trim().toUpperCase()),
-    );
-  }
+  useEffect(() => {
+    if (!initialCode || initialCode === autoSearchedCode.current) return;
+
+    setValue("tracking_codes", initialCode, { shouldValidate: true });
+    autoSearchedCode.current = initialCode;
+    void handleSubmit(submitSearch)();
+  }, [handleSubmit, initialCode, setValue, submitSearch]);
 
   return (
     <form

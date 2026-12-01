@@ -6,12 +6,11 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const isAuthenticated = useCustomerAuthStore(
-    (state) => state.isAuthenticated,
-  );
+  const isAuthenticated = useCustomerAuthStore((state) => state.isAuthenticated);
+  const user = useCustomerAuthStore((state) => state.user);
   const location = useLocation();
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || user?.user_type !== "customer") {
     return (
       <Navigate
         to="/login"
