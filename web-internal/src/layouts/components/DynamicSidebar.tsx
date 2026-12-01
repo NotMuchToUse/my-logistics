@@ -254,9 +254,9 @@ const menuGroups: MenuGroup[] = [
       },
       {
         to: "/system-logs-settings",
-        label: "Nhật ký & cài đặt",
+        label: "Nhật ký và cấu hình hệ thống",
         icon: Workflow,
-        permissionCode: null,
+        permissionCode: "monitoring.read",
       },
     ],
   },
@@ -297,7 +297,11 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
         {menuGroups.map((group) => {
           const visibleItems = group.items.filter(
             (item) =>
-              item.mockAdminPreview
+              item.to === "/system-logs-settings"
+                ? permissions.includes("*") ||
+                  permissions.includes("monitoring.read") ||
+                  permissions.includes("system.settings.read")
+                : item.mockAdminPreview
                 ? canPreviewDriverGps
                 : (item.roles === undefined ||
                     item.roles.some((role) => hasRole(role))) &&
