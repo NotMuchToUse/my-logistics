@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { isAdminPreviewEnabled } from "@/core/auth/adminPreview";
 import { normalizeRoleCodes } from "@/core/auth/rbacAccess";
-import type { InternalUser, RoleCode } from "@/types/rbac.types";
+import type { InternalUser, RoleCode, UserBranchScope } from "@/types/rbac.types";
 
 export interface AuthSession {
   user: InternalUser;
@@ -22,6 +22,12 @@ export interface AuthState {
   hasRole: (role: RoleCode) => boolean;
   hasPermission: (code: string) => boolean;
   login: (session: AuthSession) => void;
+  updateProfile: (
+    user: InternalUser,
+    roles: RoleCode[],
+    permissions: string[],
+    branchScopes: UserBranchScope[],
+  ) => void;
   logout: () => void;
   clearMustChangePassword: () => void;
 }
@@ -59,6 +65,14 @@ export const useAuthStore = create<AuthState>()(
           permissions,
           isAuthenticated: true,
         }),
+      updateProfile: (user, roles, permissions, branchScopes) => {
+        set({
+          user,
+          roles: normalizeRoleCodes(roles),
+          permissions,
+        });
+        useBranchScopeStore.getState().setScopes(branchScopes);
+      },
       logout: () => {
         set({
           user: null,
