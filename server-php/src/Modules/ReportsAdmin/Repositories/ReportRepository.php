@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace App\Modules\ReportsAdmin\Repositories;
+use App\Core\ApiException;
 use PDO;
 final class ReportRepository
 {
@@ -43,7 +44,7 @@ final class ReportRepository
     {
         $sCols = $this->columnsOf('shipments');
         $parts = [];
-        foreach (['total_fee', 'freight_fee', 'shipping_fee', 'total_amount'] as $c) {
+        foreach (['total_freight_amount', 'total_fee', 'freight_fee', 'shipping_fee', 'total_amount'] as $c) {
             if (in_array($c, $sCols, true)) {
                 $parts[] = "s.{$c}";
             }
@@ -65,7 +66,7 @@ final class ReportRepository
     {
         $cCols = $this->columnsOf('cod_transactions');
         $parts = [];
-        foreach (['collected_amount', 'cod_amount', 'amount'] as $c) {
+        foreach (['expected_amount', 'collected_amount', 'cod_amount', 'amount'] as $c) {
             if (in_array($c, $cCols, true)) {
                 $parts[] = "ct.{$c}";
             }
@@ -126,6 +127,13 @@ final class ReportRepository
         if ($filters['customer_id'] !== null) {
             $where[] = 's.customer_id = :customer_id';
             $params[':customer_id'] = $filters['customer_id'];
+        }
+        if ($filters['service_type_id'] !== null) {
+            if (!in_array('service_type_id', $sCols, true)) {
+                throw new ApiException('422_VALIDATION_ERROR', 'Bảng vận đơn không hỗ trợ lọc theo loại dịch vụ.');
+            }
+            $where[] = 's.service_type_id = :service_type_id';
+            $params[':service_type_id'] = $filters['service_type_id'];
         }
         $whereSql = implode(' AND ', $where);
         $overviewStmt = $this->pdo->prepare(
@@ -250,6 +258,10 @@ final class ReportRepository
             if ($allowedBranchIds === []) {
                 return [
                     'summary' => [
+                        'pending_count' => 0,
+                        'pending_amount' => 0.0,
+                        'total_cod_amount' => 0.0,
+                        'collected_cod_amount' => 0.0,
                         'driver_holding_count' => 0,
                         'driver_holding_amount' => 0.0,
                         'branch_holding_count' => 0,
@@ -284,6 +296,13 @@ final class ReportRepository
             $where[] = 's.customer_id = :customer_id';
             $params[':customer_id'] = $filters['customer_id'];
         }
+        if ($filters['service_type_id'] !== null) {
+            if (!in_array('service_type_id', $sCols, true)) {
+                throw new ApiException('422_VALIDATION_ERROR', 'Bảng vận đơn không hỗ trợ lọc theo loại dịch vụ.');
+            }
+            $where[] = 's.service_type_id = :service_type_id';
+            $params[':service_type_id'] = $filters['service_type_id'];
+        }
         if ($filters['from'] !== null) {
             $where[] = 'ct.created_at >= :from_dt';
             $params[':from_dt'] = $filters['from'] . ' 00:00:00';
@@ -294,12 +313,16 @@ final class ReportRepository
         }
         $whereSql = implode(' AND ', $where);
         $sumStmt = $this->pdo->prepare(
-            "SELECT SUM(CASE WHEN ct.status = 'driver_holding' THEN 1 ELSE 0 END) AS driver_holding_count,
+            "SELECT SUM(CASE WHEN ct.status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+                    COALESCE(SUM(CASE WHEN ct.status = 'pending' THEN {$amountExpr} ELSE 0 END), 0) AS pending_amount,
+                    COALESCE(SUM(CASE WHEN ct.status IN ('pending', 'driver_holding', 'collected_by_branch', 'remitted_to_hq', 'settled_to_customer', 'settled') THEN {$amountExpr} ELSE 0 END), 0) AS total_cod_amount,
+                    COALESCE(SUM(CASE WHEN ct.status IN ('driver_holding', 'collected_by_branch', 'remitted_to_hq', 'settled_to_customer', 'settled') THEN {$amountExpr} ELSE 0 END), 0) AS collected_cod_amount,
+                    SUM(CASE WHEN ct.status = 'driver_holding' THEN 1 ELSE 0 END) AS driver_holding_count,
                     COALESCE(SUM(CASE WHEN ct.status = 'driver_holding' THEN {$amountExpr} ELSE 0 END), 0) AS driver_holding_amount,
                     SUM(CASE WHEN ct.status = 'collected_by_branch' THEN 1 ELSE 0 END) AS branch_holding_count,
                     COALESCE(SUM(CASE WHEN ct.status = 'collected_by_branch' THEN {$amountExpr} ELSE 0 END), 0) AS branch_holding_amount,
-                    SUM(CASE WHEN ct.status IN ('driver_holding', 'collected_by_branch', 'remitted_to_hq') THEN 1 ELSE 0 END) AS customer_payable_count,
-                    COALESCE(SUM(CASE WHEN ct.status IN ('driver_holding', 'collected_by_branch', 'remitted_to_hq') THEN {$amountExpr} ELSE 0 END), 0) AS customer_payable_amount,
+                    SUM(CASE WHEN ct.status IN ('pending', 'driver_holding', 'collected_by_branch', 'remitted_to_hq') THEN 1 ELSE 0 END) AS customer_payable_count,
+                    COALESCE(SUM(CASE WHEN ct.status IN ('pending', 'driver_holding', 'collected_by_branch', 'remitted_to_hq') THEN {$amountExpr} ELSE 0 END), 0) AS customer_payable_amount,
                     SUM(CASE WHEN ct.status IN ('settled_to_customer', 'settled') THEN 1 ELSE 0 END) AS settled_count,
                     COALESCE(SUM(CASE WHEN ct.status IN ('settled_to_customer', 'settled') THEN {$amountExpr} ELSE 0 END), 0) AS settled_amount
              FROM cod_transactions ct
@@ -336,9 +359,11 @@ final class ReportRepository
             "SELECT {$branchExpr} AS branch_id,
                     COALESCE(b.code, '') AS branch_code,
                     COALESCE(b.name, 'Chưa phân chi nhánh') AS branch_name,
+                   COALESCE(SUM(CASE WHEN ct.status = 'pending' THEN {$amountExpr} ELSE 0 END), 0) AS pending_amount,
                     COALESCE(SUM(CASE WHEN ct.status = 'driver_holding' THEN {$amountExpr} ELSE 0 END), 0) AS driver_holding_amount,
                     COALESCE(SUM(CASE WHEN ct.status = 'collected_by_branch' THEN {$amountExpr} ELSE 0 END), 0) AS branch_holding_amount,
-                    COALESCE(SUM(CASE WHEN ct.status IN ('remitted_to_hq', 'settled_to_customer', 'settled') THEN {$amountExpr} ELSE 0 END), 0) AS remitted_amount
+                   COALESCE(SUM(CASE WHEN ct.status = 'remitted_to_hq' THEN {$amountExpr} ELSE 0 END), 0) AS remitted_amount,
+                   COALESCE(SUM(CASE WHEN ct.status IN ('settled_to_customer', 'settled') THEN {$amountExpr} ELSE 0 END), 0) AS settled_amount
              FROM cod_transactions ct
              INNER JOIN shipments s ON s.id = ct.shipment_id
              LEFT JOIN branches b ON b.id = {$branchExpr}
@@ -351,9 +376,11 @@ final class ReportRepository
             'branch_id' => $r['branch_id'] !== null ? (int) $r['branch_id'] : null,
             'branch_code' => (string) $r['branch_code'],
             'branch_name' => (string) $r['branch_name'],
+            'pending_amount' => (float) $r['pending_amount'],
             'driver_holding_amount' => (float) $r['driver_holding_amount'],
             'branch_holding_amount' => (float) $r['branch_holding_amount'],
             'remitted_amount' => (float) $r['remitted_amount'],
+            'settled_amount' => (float) $r['settled_amount'],
         ], $branchStmt->fetchAll(PDO::FETCH_ASSOC));
         $customerStmt = $this->pdo->prepare(
             "SELECT s.customer_id,
@@ -365,7 +392,7 @@ final class ReportRepository
              FROM cod_transactions ct
              INNER JOIN shipments s ON s.id = ct.shipment_id
              LEFT JOIN customers c ON c.id = s.customer_id
-             WHERE {$whereSql} AND ct.status IN ('driver_holding', 'collected_by_branch', 'remitted_to_hq')
+             WHERE {$whereSql} AND ct.status IN ('pending', 'driver_holding', 'collected_by_branch', 'remitted_to_hq')
              GROUP BY s.customer_id, c.customer_code, c.name
              ORDER BY unsettled_cod_amount DESC"
         );
@@ -385,6 +412,10 @@ final class ReportRepository
         }, $customerStmt->fetchAll(PDO::FETCH_ASSOC));
         return [
             'summary' => [
+                'pending_count' => (int) ($sum['pending_count'] ?? 0),
+                'pending_amount' => (float) ($sum['pending_amount'] ?? 0),
+                'total_cod_amount' => (float) ($sum['total_cod_amount'] ?? 0),
+                'collected_cod_amount' => (float) ($sum['collected_cod_amount'] ?? 0),
                 'driver_holding_count' => (int) ($sum['driver_holding_count'] ?? 0),
                 'driver_holding_amount' => (float) ($sum['driver_holding_amount'] ?? 0),
                 'branch_holding_count' => (int) ($sum['branch_holding_count'] ?? 0),

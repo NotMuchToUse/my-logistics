@@ -3,6 +3,7 @@ import {
   getMockCodDebt,
   getMockShipmentsSummary,
 } from "../api/reports-analytics.mock";
+import { mapShipmentsSummaryResponse } from "../api/reports-analytics.api";
 import { exportReport } from "../utils/reports-export";
 
 const filters = {
@@ -52,9 +53,56 @@ describe("reports analytics", () => {
     expect(
       report.daily_trend.reduce((total, day) => total + day.total_shipments, 0),
     ).toBe(report.total_shipments);
-    expect(cod.rows.map((row) => row.shipment_code)).toEqual([
+    expect(cod.by_customer.map((row) => row.customer_code)).toEqual([
       "VST260001024",
     ]);
+    expect(
+      cod.summary.pending_amount +
+        cod.summary.driver_holding_amount +
+        cod.summary.branch_holding_amount +
+        cod.by_branch.reduce((total, row) => total + row.remitted_amount, 0) +
+        cod.summary.settled_amount,
+    ).toBe(cod.summary.total_cod_amount);
+  });
+
+  it("maps report API aggregates without inventing shipment-level rows", () => {
+    const report = mapShipmentsSummaryResponse({
+      overview: {
+        total_shipments: 4,
+        delivered_count: 2,
+        in_transit_count: 1,
+        pending_count: 1,
+        returned_count: 1,
+        cancelled_count: 0,
+        delivery_success_rate: 66.67,
+        total_freight_amount: 250000,
+        total_cod_amount: 500000,
+        delivered_cod_amount: 200000,
+      },
+      by_branch: [
+        {
+          branch_id: 3,
+          branch_name: "Chi nhánh 3",
+          total_shipments: 4,
+          delivered_count: 2,
+          returned_count: 1,
+          cod_amount: 500000,
+        },
+      ],
+      by_date: [
+        {
+          date: "2026-11-30",
+          total_shipments: 4,
+          delivered_count: 2,
+          returned_count: 1,
+        },
+      ],
+    });
+
+    expect(report.total_cod).toBe(500000);
+    expect(report.breakdown[0]?.failed_shipments).toBe(2);
+    expect(report.daily_trend[0]?.delivery_success_rate).toBe(66.67);
+    expect(report.breakdown[0]).not.toHaveProperty("shipment_code");
   });
 
   it("exports a UTF-8 BOM CSV with report headers and values", async () => {
