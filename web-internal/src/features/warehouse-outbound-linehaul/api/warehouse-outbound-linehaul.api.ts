@@ -1,5 +1,5 @@
-import fixture from "@/mocks/warehouseOutboundLinehaul.mock.json";
 import { z } from "zod";
+import axiosClient from "@/core/api/axiosClient";
 import type { ApiSuccessResponse } from "@/types/api.types";
 import {
   mawbNumberSchema,
@@ -54,28 +54,25 @@ const datasetSchema = z.object({
   })),
 }) satisfies z.ZodType<OutboundLinehaulDataset>;
 
-export class WarehouseOutboundLinehaulApiBlockedError extends Error {
-  constructor() {
-    super("API xuất kho trung chuyển chưa được triển khai; không gửi request.");
-    this.name = "WarehouseOutboundLinehaulApiBlockedError";
-  }
-}
+const receiptSchema = z.object({
+  public_id: z.string().min(1),
+  receipt_code: z.string().min(1),
+  version: z.number().int().positive(),
+  total_shipments: z.number().int().nonnegative(),
+  total_bags: z.number().int().nonnegative(),
+  total_weight_gram: z.number().int().nonnegative(),
+  confirmed_at: z.string().nullable(),
+});
 
-function readDataset(): OutboundLinehaulDataset {
-  const parsed = datasetSchema.safeParse(fixture.success_response.data);
-  if (!parsed.success) {
-    throw new Error("Dữ liệu demo xuất kho trung chuyển không hợp lệ.");
-  }
-  return parsed.data;
-}
+export type OutboundLinehaulReceipt = z.infer<typeof receiptSchema>;
 
-function success<T>(data: T): ApiSuccessResponse<T> {
-  return {
-    success: true,
-    message: fixture.success_response.message,
-    data,
-    meta: structuredClone(fixture.success_response.meta),
-  };
+export interface CreateOutboundLinehaulPayload {
+  warehouse_id: number;
+  target_warehouse_id: number;
+  transport_mode: "vehicle" | "partner";
+  vehicle_id: number | null;
+  partner_id: number | null;
+  note: string | null;
 }
 
 export function calculateLoadSummary(
@@ -99,88 +96,118 @@ export function calculateLoadSummary(
   };
 }
 
-export function createWarehouseOutboundLinehaulApi(useMock: boolean) {
-  function requireMock(): void {
-    if (!useMock) throw new WarehouseOutboundLinehaulApiBlockedError();
+export const warehouseOutboundLinehaulApi = {
+  async readDataset(): Promise<ApiSuccessResponse<OutboundLinehaulDataset>> {
+    const response = await axiosClient.get<ApiSuccessResponse<unknown>>(
+      "/warehouse/outbound-linehaul/dataset",
+    );
+    return {
+      ...response.data,
+      data: datasetSchema.parse(response.data.data),
+    };
+  },
+
+  async createDraft(
+    payload: CreateOutboundLinehaulPayload,
+  ): Promise<OutboundLinehaulReceipt> {
+    const response = await axiosClient.post<ApiSuccessResponse<unknown>>(
+      "/warehouse/outbound-linehaul",
+      { ...payload, items: [] },
+    );
+    return receiptSchema.parse(response.data.data);
+  },
+
+  async scanReceipt(
+    publicId: string,
+    item: { item_type: "shipment" | "sealed_bag"; code: string },
+  ): Promise<OutboundLinehaulReceipt> {
+    const response = await axiosClient.post<ApiSuccessResponse<unknown>>(
+      `/warehouse/outbound-linehaul/${encodeURIComponent(publicId)}/scan`,
+      { items: [item] },
+    );
+    return receiptSchema.parse(response.data.data);
+  },
+
+  async confirmReceipt(
+    publicId: string,
+    version: number,
+  ): Promise<OutboundLinehaulReceipt> {
+    const response = await axiosClient.post<ApiSuccessResponse<unknown>>(
+      `/warehouse/outbound-linehaul/${encodeURIComponent(publicId)}/confirm`,
+      { version },
+    );
+    return receiptSchema.parse(response.data.data);
+  },
+
+  validateScanCode(value: string): string {
+    return outboundScanSchema.parse(value);
+  },
+
+  validateMawbNumber(value: string): string {
+    return mawbNumberSchema.parse(value);
+  },
+};
+
+export function validateScannedItem(
+  rawCode: string,
+  originWarehouseId: number,
+  targetWarehouseId: number,
+  dataset: OutboundLinehaulDataset,
+): OutboundScannedItem {
+  const code = warehouseOutboundLinehaulApi.validateScanCode(rawCode);
+  if (originWarehouseId === targetWarehouseId) {
+    throw new Error("Kho nhận phải khác kho xuất hiện tại.");
   }
 
-  return {
-    async readDataset(): Promise<ApiSuccessResponse<OutboundLinehaulDataset>> {
-      requireMock();
-      return success(readDataset());
-    },
+  const shipment = dataset.shipments.find(
+    (item) => item.tracking_code === code,
+  );
+  if (shipment) {
+    if (shipment.current_warehouse_id !== originWarehouseId) {
+      throw new Error("Vận đơn không thuộc kho xuất hiện tại.");
+    }
+    if (!["in_warehouse", "bagged"].includes(shipment.status)) {
+      throw new Error("Trạng thái vận đơn không cho phép xuất trung chuyển.");
+    }
 
-    async scanCode(
-      rawCode: string,
-      originWarehouseId: number,
-      targetWarehouseId: number,
-    ): Promise<OutboundScannedItem> {
-      requireMock();
-      const code = outboundScanSchema.parse(rawCode);
-      if (originWarehouseId === targetWarehouseId) {
-        throw new Error("Kho nhận phải khác kho xuất hiện tại.");
-      }
+    const routingRule = dataset.routing_rules.find(
+      (rule) => rule.is_active === 1
+        && rule.origin_warehouse_id === originWarehouseId
+        && rule.destination_branch_id === shipment.destination_branch_id,
+    );
+    const expectedNextHop = routingRule?.next_hop_warehouse_id ?? null;
 
-      const data = readDataset();
-      const shipment = data.shipments.find(
-        (item) => item.tracking_code === code,
-      );
-      if (shipment) {
-        if (shipment.current_warehouse_id !== originWarehouseId) {
-          throw new Error("Vận đơn không thuộc kho xuất hiện tại.");
-        }
-        if (!["in_warehouse", "bagged"].includes(shipment.status)) {
-          throw new Error("Trạng thái vận đơn không cho phép xuất trung chuyển.");
-        }
+    return {
+      item_key: `shipment:${shipment.tracking_code}`,
+      item_type: "shipment",
+      code: shipment.tracking_code,
+      status: shipment.status,
+      chargeable_weight_gram: shipment.chargeable_weight_gram,
+      expected_next_hop_warehouse_id: expectedNextHop,
+      is_wrong_route: expectedNextHop !== targetWarehouseId,
+      scanned_at: new Date().toISOString(),
+    };
+  }
 
-        const routingRule = data.routing_rules.find(
-          (rule) => rule.is_active === 1
-            && rule.origin_warehouse_id === originWarehouseId
-            && rule.destination_branch_id === shipment.destination_branch_id,
-        );
-        const expectedNextHop = routingRule?.next_hop_warehouse_id ?? null;
+  const bag = dataset.sealed_bags.find((item) => item.seal_number === code);
+  if (bag) {
+    if (bag.origin_warehouse_id !== originWarehouseId) {
+      throw new Error("Túi Seal không thuộc kho xuất hiện tại.");
+    }
+    if (!bag.is_sealed) {
+      throw new Error("Chỉ được xuất túi đã niêm phong.");
+    }
+    return {
+      item_key: `sealed_bag:${bag.seal_number}`,
+      item_type: "sealed_bag",
+      code: bag.seal_number,
+      status: "sealed",
+      chargeable_weight_gram: bag.chargeable_weight_gram,
+      expected_next_hop_warehouse_id: bag.destination_warehouse_id,
+      is_wrong_route: bag.destination_warehouse_id !== targetWarehouseId,
+      scanned_at: new Date().toISOString(),
+    };
+  }
 
-        return {
-          item_key: `shipment:${shipment.tracking_code}`,
-          item_type: "shipment",
-          code: shipment.tracking_code,
-          status: shipment.status,
-          chargeable_weight_gram: shipment.chargeable_weight_gram,
-          expected_next_hop_warehouse_id: expectedNextHop,
-          is_wrong_route: expectedNextHop !== targetWarehouseId,
-          scanned_at: new Date().toISOString(),
-        };
-      }
-
-      const bag = data.sealed_bags.find((item) => item.seal_number === code);
-      if (bag) {
-        if (bag.origin_warehouse_id !== originWarehouseId) {
-          throw new Error("Túi Seal không thuộc kho xuất hiện tại.");
-        }
-        if (!bag.is_sealed) {
-          throw new Error("Chỉ được xuất túi đã niêm phong.");
-        }
-        return {
-          item_key: `sealed_bag:${bag.seal_number}`,
-          item_type: "sealed_bag",
-          code: bag.seal_number,
-          status: "sealed",
-          chargeable_weight_gram: bag.chargeable_weight_gram,
-          expected_next_hop_warehouse_id: bag.destination_warehouse_id,
-          is_wrong_route: bag.destination_warehouse_id !== targetWarehouseId,
-          scanned_at: new Date().toISOString(),
-        };
-      }
-
-      throw new Error("Không tìm thấy mã trong dữ liệu demo.");
-    },
-
-    validateMawbNumber(value: string): string {
-      return mawbNumberSchema.parse(value);
-    },
-  };
+  throw new Error("Không tìm thấy mã vận đơn hoặc túi Seal trong kho hiện tại.");
 }
-
-export const warehouseOutboundLinehaulApi = createWarehouseOutboundLinehaulApi(
-  import.meta.env.VITE_USE_MOCK === "true",
-);

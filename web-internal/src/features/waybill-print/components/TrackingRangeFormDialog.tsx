@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { TRACKING_RANGE_STATUS_LABELS } from "../constants/waybillPrint.constants";
 import { trackingRangeInputSchema } from "../schemas/trackingRange.schema";
 import type { TrackingRangeInput, TrackingRangeRecord, WaybillSession } from "../types/waybillPrint.types";
-import { WaybillError } from "../api/waybillPrint.mock";
+import { WaybillError } from "../api/waybillPrint.error";
 
 export function TrackingRangeFormDialog({
   open,
@@ -39,7 +39,12 @@ export function TrackingRangeFormDialog({
 }) {
   const { register, control, handleSubmit, reset, formState: { errors } } = useForm<TrackingRangeInput>({
     resolver: zodResolver(trackingRangeInputSchema),
-    defaultValues: { prefix: "", start_number: "", end_number: "", branch_id: session.branchId },
+    defaultValues: {
+      prefix: "",
+      start_number: "",
+      end_number: "",
+      branch_id: session.branchId ?? session.branchOptions[0]?.id ?? "",
+    },
   });
 
   useEffect(() => {
@@ -50,7 +55,12 @@ export function TrackingRangeFormDialog({
           end_number: record.end_number,
           branch_id: record.branch_id,
         }
-      : { prefix: "", start_number: "", end_number: "", branch_id: session.branchId });
+      : {
+          prefix: "",
+          start_number: "",
+          end_number: "",
+          branch_id: session.branchId ?? session.branchOptions[0]?.id ?? "",
+        });
   }, [open, record, reset, session.branchId]);
 
   async function submit(input: TrackingRangeInput) {
@@ -101,12 +111,11 @@ export function TrackingRangeFormDialog({
                   id="range-branch"
                   className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={field.value ?? ""}
-                  onChange={(event) => field.onChange(event.target.value || null)}
+                  onChange={(event) => field.onChange(event.target.value)}
                   onBlur={field.onBlur}
                   ref={field.ref}
                   disabled={busy || matchingPendingSave}
                 >
-                  {session.allBranches && <option value="">Dùng chung toàn hệ thống</option>}
                   {session.branchOptions.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
                 </select>
               )}

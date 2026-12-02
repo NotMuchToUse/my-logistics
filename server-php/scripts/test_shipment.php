@@ -115,6 +115,7 @@ function cleanupShipmentTestUser(PDO $pdo, int $userId): void
 
 $pdo = null;
 $testUserId = null;
+$trackingRangePrefix = null;
 $failure = null;
 $passed = false;
 
@@ -201,6 +202,63 @@ try {
     $registerRoutes($router);
     $authorization = ['Authorization' => 'Bearer ' . $plainToken];
     $headers = [...$authorization, 'Idempotency-Key' => shipmentTestUuid()];
+    $trackingRangePrefix = 'TST' . strtoupper(bin2hex(random_bytes(3)));
+    $rangeList = dispatchShipmentRequest(
+        $router,
+        'GET',
+        '/api/v1/tracking-number-ranges',
+        [],
+        [],
+        $authorization,
+    );
+    assertShipmentTest(
+        $rangeList['status'] === 200 && is_array($rangeList['payload']['data'] ?? null),
+        'Tracking number range list failed.',
+    );
+    $rangeCreated = dispatchShipmentRequest(
+        $router,
+        'POST',
+        '/api/v1/tracking-number-ranges',
+        [
+            'prefix' => $trackingRangePrefix,
+            'branch_id' => 3,
+            'start_number' => '50000000',
+            'end_number' => '50000002',
+        ],
+        [],
+        [...$authorization, 'Idempotency-Key' => shipmentTestUuid()],
+    );
+    assertShipmentTest($rangeCreated['status'] === 201, 'Tracking number range creation failed.');
+    $rangeId = (string) $rangeCreated['payload']['data']['id'];
+    $rangeUpdated = dispatchShipmentRequest(
+        $router,
+        'PATCH',
+        '/api/v1/tracking-number-ranges/' . $rangeId,
+        [
+            'prefix' => $trackingRangePrefix,
+            'branch_id' => 3,
+            'start_number' => '50000000',
+            'end_number' => '50000003',
+        ],
+        [],
+        [...$authorization, 'Idempotency-Key' => shipmentTestUuid()],
+    );
+    assertShipmentTest(
+        $rangeUpdated['status'] === 200 && $rangeUpdated['payload']['data']['end_number'] === '50000003',
+        'Tracking number range update failed.',
+    );
+    $rangeDeactivated = dispatchShipmentRequest(
+        $router,
+        'POST',
+        '/api/v1/tracking-number-ranges/' . $rangeId . '/deactivate',
+        [],
+        [],
+        [...$authorization, 'Idempotency-Key' => shipmentTestUuid()],
+    );
+    assertShipmentTest(
+        $rangeDeactivated['status'] === 200 && $rangeDeactivated['payload']['data']['status'] === 'suspended',
+        'Tracking number range deactivation failed.',
+    );
 
     $vasId = (int) $pdo->query(
         'SELECT id FROM value_added_services WHERE is_active = 1 ORDER BY id LIMIT 1'
@@ -365,7 +423,13 @@ try {
         'GET',
         '/api/v1/shipments',
         [],
-        ['status' => 'pending_pickup', 'phone' => '0901234987', 'service_type_id' => '2'],
+        [
+            'status' => 'pending_pickup',
+            'phone' => '0901234987',
+            'service_type_id' => '2',
+            'origin_branch_id' => '3',
+            'destination_branch_id' => '4',
+        ],
         $authorization,
     );
     assertShipmentTest(
@@ -423,7 +487,7 @@ try {
         '/api/v1/shipments/' . $publicId . '/print-logs',
         ['document_type' => 'barcode_sticker', 'print_count' => 2],
         [],
-        $authorization,
+        [...$authorization, 'Idempotency-Key' => shipmentTestUuid()],
     );
     assertShipmentTest($print['status'] === 201, 'Print log request failed.');
     $cancel = dispatchShipmentRequest(
@@ -497,6 +561,19 @@ try {
 } catch (Throwable $exception) {
     $failure = $exception;
 } finally {
+    if ($pdo instanceof PDO && is_string($trackingRangePrefix)) {
+        try {
+            $deleteRange = $pdo->prepare('DELETE FROM tracking_number_ranges WHERE prefix = :prefix');
+            $deleteRange->execute([':prefix' => $trackingRangePrefix]);
+        } catch (Throwable $cleanupException) {
+            $failure = new RuntimeException(
+                'Tracking range test cleanup failed: ' . $cleanupException->getMessage(),
+                0,
+                $failure ?? $cleanupException,
+            );
+            $passed = false;
+        }
+    }
     if ($pdo instanceof PDO && is_int($testUserId)) {
         try {
             cleanupShipmentTestUser($pdo, $testUserId);

@@ -96,6 +96,19 @@ final class CompensationRepository
         }
         return $parts === [] ? '0' : 'COALESCE(' . implode(', ', $parts) . ', 0)';
     }
+
+    private function customerNameExpr(): string
+    {
+        $columns = $this->columnsOf('customers');
+        $parts = [];
+        foreach (['company_name', 'full_name', 'name'] as $column) {
+            if (in_array($column, $columns, true)) {
+                $parts[] = "NULLIF(c.{$column}, '')";
+            }
+        }
+
+        return $parts === [] ? "''" : 'COALESCE(' . implode(', ', $parts) . ", '')";
+    }
     /**
      * @return array<string, mixed>|null
      */
@@ -119,12 +132,13 @@ final class CompensationRepository
         $branchExpr = $this->shipmentBranchExpr();
         $codExpr = $this->shipmentCodExpr();
         $feeExpr = $this->shipmentFeeExpr();
+        $customerNameExpr = $this->customerNameExpr();
         $sql = "SELECT s.id, s.public_id, s.tracking_code, s.customer_id,
                        {$branchExpr} AS resolved_branch_id,
                        s.status,
                        {$codExpr} AS cod_amount,
                        {$feeExpr} AS freight_amount,
-                       c.customer_code, c.name AS customer_name
+                       c.customer_code, {$customerNameExpr} AS customer_name
                 FROM shipments s
                 LEFT JOIN customers c ON c.id = s.customer_id
                 WHERE (" . implode(' OR ', $where) . ") {$deletedFilter}
@@ -236,11 +250,12 @@ final class CompensationRepository
         $paidJoin = in_array('paid_by', $cols, true)
             ? 'LEFT JOIN users pu ON pu.id = cp.paid_by'
             : 'LEFT JOIN users pu ON 1 = 0';
+        $customerNameExpr = $this->customerNameExpr();
         $sql = "SELECT cp.*,
                        {$branchCol} AS resolved_branch_id,
                        s.public_id AS shipment_public_id, s.tracking_code, s.status AS shipment_status,
                        b.code AS branch_code, b.name AS branch_name,
-                       c.customer_code, c.name AS customer_name,
+                       c.customer_code, {$customerNameExpr} AS customer_name,
                        ru.employee_code AS responsible_user_code, ru.full_name AS responsible_user_name,
                        cu.full_name AS created_by_name,
                        au.full_name AS approved_by_name,
@@ -350,13 +365,14 @@ final class CompensationRepository
         $paidJoin = in_array('paid_by', $cols, true)
             ? 'LEFT JOIN users pu ON pu.id = cp.paid_by'
             : 'LEFT JOIN users pu ON 1 = 0';
+        $customerNameExpr = $this->customerNameExpr();
         $sql = "SELECT cp.*,
                        {$branchCol} AS resolved_branch_id,
                        s.public_id AS shipment_public_id, s.tracking_code, s.status AS shipment_status,
                        {$codExpr} AS shipment_cod_amount,
                        {$feeExpr} AS shipment_freight_amount,
                        b.code AS branch_code, b.name AS branch_name,
-                       c.customer_code, c.name AS customer_name,
+                       c.customer_code, {$customerNameExpr} AS customer_name,
                        ru.employee_code AS responsible_user_code, ru.full_name AS responsible_user_name,
                        cu.full_name AS created_by_name,
                        au.full_name AS approved_by_name,

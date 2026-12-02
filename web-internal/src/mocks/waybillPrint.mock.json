@@ -39,9 +39,9 @@
     "success": true,
     "message": "Dải mã minh họa; quy tắc CRUD Mock không phải nghiệp vụ đã được Backend chốt",
     "data": [
-      { "id": "1", "branch_id": null, "prefix": "MOCK-A", "start_number": "100", "end_number": "200", "current_number": "150", "status": "active", "created_at": "2026-11-24 10:00:00", "updated_at": "2026-11-24 10:00:00" },
-      { "id": "2", "branch_id": null, "prefix": "MOCK-E", "start_number": "1", "end_number": "99", "current_number": "99", "status": "exhausted", "created_at": "2026-11-24 10:00:00", "updated_at": "2026-11-24 10:00:00" },
-      { "id": "3", "branch_id": null, "prefix": "MOCK-I", "start_number": "9007199254740993", "end_number": "9007199254741993", "current_number": "9007199254740992", "status": "inactive", "created_at": "2026-11-24 10:00:00", "updated_at": "2026-11-24 10:00:00" }
+      { "id": "1", "branch_id": "10", "prefix": "MOCK-A", "start_number": "100", "end_number": "200", "current_number": "150", "status": "active", "created_at": "2026-11-24 10:00:00", "updated_at": "2026-11-24 10:00:00" },
+      { "id": "2", "branch_id": "10", "prefix": "MOCK-E", "start_number": "1", "end_number": "99", "current_number": "99", "status": "exhausted", "created_at": "2026-11-24 10:00:00", "updated_at": "2026-11-24 10:00:00" },
+      { "id": "3", "branch_id": "10", "prefix": "MOCK-I", "start_number": "9007199254740993", "end_number": "9007199254741993", "current_number": "9007199254741993", "status": "suspended", "created_at": "2026-11-24 10:00:00", "updated_at": "2026-11-24 10:00:00" }
     ],
     "meta": { "timestamp": "2026-11-24T10:00:00+07:00", "pagination": { "page": 1, "per_page": 20, "total": 3, "total_pages": 1 } }
   },

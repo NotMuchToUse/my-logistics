@@ -101,10 +101,6 @@ export function ShipmentListFilters({ list }: ShipmentListFiltersProps) {
   const appliedFilterCount = Object.entries(list.appliedFilters).filter(
     ([key, value]) => key !== "is_priority" && value !== "",
   ).length + (list.appliedFilters.is_priority === "all" ? 0 : 1);
-  const mockOnlyBranchFilterSelected =
-    list.draftFilters.origin_branch_id !== "" ||
-    list.draftFilters.destination_branch_id !== "";
-
   return (
     <form
       className="space-y-4 rounded-md border bg-card p-4"
@@ -153,7 +149,7 @@ export function ShipmentListFilters({ list }: ShipmentListFiltersProps) {
             onValueChange={(value) =>
               setFilter("origin_branch_id", value === "all" ? "" : value)
             }
-            disabled={!list.canRead || !list.capabilities.branchFilters}
+            disabled={!list.canRead}
           >
             <SelectTrigger
               id="shipment-filter-origin-branch"
@@ -188,7 +184,7 @@ export function ShipmentListFilters({ list }: ShipmentListFiltersProps) {
                 value === "all" ? "" : value,
               )
             }
-            disabled={!list.canRead || !list.capabilities.branchFilters}
+            disabled={!list.canRead}
           >
             <SelectTrigger
               id="shipment-filter-destination-branch"
@@ -334,14 +330,7 @@ export function ShipmentListFilters({ list }: ShipmentListFiltersProps) {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-h-5 text-xs text-muted-foreground">
-          <p id="shipment-branch-filter-help">
-            {list.capabilities.branchFilters
-              ? "Bộ lọc bưu cục đang chạy MOCK ONLY."
-              : "Bộ lọc bưu cục chưa được API hỗ trợ."}
-          </p>
-          {list.capabilities.branchFilters && mockOnlyBranchFilterSelected ? (
-            <p className="mt-1">Kết quả bưu cục chỉ là dữ liệu mock.</p>
-          ) : null}
+          <p id="shipment-branch-filter-help">Lọc theo bưu cục gửi và nhận.</p>
           {list.filterError ? (
             <p className="mt-1 text-destructive" role="alert">
               {filterErrorMessage(list.filterError)}

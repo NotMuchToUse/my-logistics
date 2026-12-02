@@ -75,5 +75,29 @@ return static function (Router $router): void {
         $auth,
         new PermissionMiddleware($pdo, 'shipment.print'),
         $branchScope,
+        $idempotency,
+    ]);
+    $router->get('/api/v1/tracking-number-ranges', [$controller, 'trackingNumberRanges'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'shipment.print'),
+        $branchScope,
+    ]);
+    $router->post('/api/v1/tracking-number-ranges', [$controller, 'createTrackingNumberRange'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'shipment.print'),
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->patch('/api/v1/tracking-number-ranges/{id}', [$controller, 'updateTrackingNumberRange'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'shipment.print'),
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->post('/api/v1/tracking-number-ranges/{id}/deactivate', [$controller, 'deactivateTrackingNumberRange'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'shipment.print'),
+        $branchScope,
+        $idempotency,
     ]);
 };

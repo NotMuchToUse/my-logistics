@@ -1,13 +1,10 @@
-import { AlertTriangle, Package, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AlertTriangle, Package } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { OutboundScannedItem, WarehouseOption } from "../types/warehouse-outbound-linehaul.types";
 
 interface OutboundLinehaulItemsProps {
   items: OutboundScannedItem[];
   warehouses: WarehouseOption[];
-  onRemove: (itemKey: string) => void;
-  disabled: boolean;
 }
 
 function formatWeight(weightGram: number): string {
@@ -19,8 +16,6 @@ function formatWeight(weightGram: number): string {
 export function OutboundLinehaulItems({
   items,
   warehouses,
-  onRemove,
-  disabled,
 }: OutboundLinehaulItemsProps) {
   return (
     <Card>
@@ -45,7 +40,6 @@ export function OutboundLinehaulItems({
                   <th className="px-3 py-3 font-medium">Khối lượng</th>
                   <th className="px-3 py-3 font-medium">Tuyến kế tiếp</th>
                   <th className="px-3 py-3 font-medium">Kiểm tra tuyến</th>
-                  <th className="px-3 py-3 font-medium"><span className="sr-only">Thao tác</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -72,18 +66,6 @@ export function OutboundLinehaulItems({
                         ) : (
                           <span className="text-emerald-700">Đúng tuyến</span>
                         )}
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Gỡ ${item.code} khỏi phiếu`}
-                          disabled={disabled}
-                          onClick={() => onRemove(item.item_key)}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </Button>
                       </td>
                     </tr>
                   );

@@ -162,6 +162,58 @@ final class ShipmentController extends BaseController
         return Response::success($result, 'Lưu lịch sử in vận đơn thành công.', 201);
     }
 
+    public function trackingNumberRanges(Request $request): Response
+    {
+        $this->assertTrackingRangeManager($request);
+
+        return Response::success(
+            $this->shipmentService->listTrackingNumberRanges($this->scopeContext($request)),
+            'Lấy danh sách dải mã vận đơn thành công.',
+        );
+    }
+
+    public function createTrackingNumberRange(Request $request): Response
+    {
+        $this->assertTrackingRangeManager($request);
+
+        return Response::success(
+            $this->shipmentService->saveTrackingNumberRange(
+                $this->trackingRangeInput($request->jsonBody()),
+                null,
+                $this->scopeContext($request),
+            ),
+            'Tạo dải mã vận đơn thành công.',
+            201,
+        );
+    }
+
+    public function updateTrackingNumberRange(Request $request): Response
+    {
+        $this->assertTrackingRangeManager($request);
+
+        return Response::success(
+            $this->shipmentService->saveTrackingNumberRange(
+                $this->trackingRangeInput($request->jsonBody()),
+                $this->trackingRangeId($request),
+                $this->scopeContext($request),
+            ),
+            'Cập nhật dải mã vận đơn thành công.',
+        );
+    }
+
+    public function deactivateTrackingNumberRange(Request $request): Response
+    {
+        $this->assertTrackingRangeManager($request);
+
+        return Response::success(
+            $this->shipmentService->deactivateTrackingNumberRange(
+                $this->trackingRangeId($request),
+                $this->scopeContext($request),
+            ),
+            'Vô hiệu hóa dải mã vận đơn thành công.',
+        );
+    }
+
     private function shipmentFilters(Request $request): ShipmentFilterDto
     {
         $query = $request->queryParameters();
@@ -178,6 +230,8 @@ final class ShipmentController extends BaseController
         }
 
         $serviceTypeId = $this->optionalPositiveInteger($query, 'service_type_id', $errors);
+        $originBranchId = $this->optionalPositiveInteger($query, 'origin_branch_id', $errors);
+        $destinationBranchId = $this->optionalPositiveInteger($query, 'destination_branch_id', $errors);
         $isPriority = $this->optionalBoolean($query, 'is_priority', $errors);
         $fromDate = $this->optionalDate($query, 'from_date', $errors);
         $toDate = $this->optionalDate($query, 'to_date', $errors);
@@ -213,6 +267,8 @@ final class ShipmentController extends BaseController
             $trackingCode,
             $phone,
             $serviceTypeId,
+            $originBranchId,
+            $destinationBranchId,
             $isPriority,
             $fromDate,
             $toDate,
@@ -352,6 +408,104 @@ final class ShipmentController extends BaseController
         }
 
         return trim($identifier);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @return array{prefix: string, start_number: string, end_number: string, branch_id: int}
+     */
+    private function trackingRangeInput(array $body): array
+    {
+        $errors = [];
+        $prefix = $body['prefix'] ?? null;
+        if (!is_string($prefix)) {
+            $errors['prefix'][] = 'Tiền tố phải là chuỗi.';
+            $prefix = '';
+        } else {
+            $prefix = trim($prefix);
+            if ($prefix === '' || mb_strlen($prefix, 'UTF-8') > 15) {
+                $errors['prefix'][] = 'Tiền tố phải có từ 1 đến 15 ký tự.';
+            }
+        }
+
+        $startNumber = $this->unsignedIntegerString($body['start_number'] ?? null, 'start_number', $errors);
+        $endNumber = $this->unsignedIntegerString($body['end_number'] ?? null, 'end_number', $errors);
+        if (
+            $startNumber !== null
+            && $endNumber !== null
+            && self::compareUnsignedIntegers($startNumber, $endNumber) >= 0
+        ) {
+            $errors['end_number'][] = 'Số kết thúc phải lớn hơn số bắt đầu.';
+        }
+
+        $validatedBranchId = filter_var($body['branch_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($validatedBranchId === false || $validatedBranchId < 1) {
+            $errors['branch_id'][] = 'Chi nhánh phải là số nguyên dương.';
+            $branchId = null;
+        } else {
+            $branchId = $validatedBranchId;
+        }
+
+        if ($errors !== []) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Thông tin dải mã vận đơn không hợp lệ.', $errors);
+        }
+
+        return [
+            'prefix' => $prefix,
+            'start_number' => $startNumber ?? '0',
+            'end_number' => $endNumber ?? '0',
+            'branch_id' => $branchId,
+        ];
+    }
+
+    /**
+     * @param array<string, list<string>> $errors
+     */
+    private function unsignedIntegerString(mixed $value, string $field, array &$errors): ?string
+    {
+        if (!is_string($value) && !is_int($value)) {
+            $errors[$field][] = 'Giá trị phải là số nguyên không âm.';
+            return null;
+        }
+        $value = (string) $value;
+        if (preg_match('/^\d+$/', $value) !== 1 || self::compareUnsignedIntegers($value, '18446744073709551615') > 0) {
+            $errors[$field][] = 'Giá trị phải nằm trong giới hạn BIGINT UNSIGNED.';
+            return null;
+        }
+
+        return ltrim($value, '0') ?: '0';
+    }
+
+    private function trackingRangeId(Request $request): int
+    {
+        $routeParameters = $request->attribute('route_params', []);
+        $id = is_array($routeParameters) ? ($routeParameters['id'] ?? null) : null;
+        $validatedId = filter_var($id, FILTER_VALIDATE_INT);
+        if ($validatedId === false || $validatedId < 1) {
+            throw new ApiException('400_BAD_REQUEST', 'Mã dải vận đơn không hợp lệ.');
+        }
+
+        return $validatedId;
+    }
+
+    private function assertTrackingRangeManager(Request $request): void
+    {
+        $auth = $request->attribute('auth');
+        $roles = is_array($auth) && is_array($auth['roles'] ?? null) ? $auth['roles'] : [];
+        if (!array_intersect(['system_admin', 'super_admin'], $roles)) {
+            throw new ApiException('403_FORBIDDEN', 'Chỉ quản trị viên hệ thống mới được quản lý dải mã.');
+        }
+    }
+
+    private static function compareUnsignedIntegers(string $left, string $right): int
+    {
+        $left = ltrim($left, '0') ?: '0';
+        $right = ltrim($right, '0') ?: '0';
+        if (strlen($left) !== strlen($right)) {
+            return strlen($left) <=> strlen($right);
+        }
+
+        return strcmp($left, $right) <=> 0;
     }
 
     private function isVietnamesePhone(string $phone): bool

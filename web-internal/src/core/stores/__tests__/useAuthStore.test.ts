@@ -34,7 +34,7 @@ describe("useAuthStore permission checks", () => {
     expect(hasShipmentPermission(["*"], "cancel")).toBe(true);
   });
 
-  it("exposes preview roles and permissions only for authenticated Admin Mock sessions", () => {
+  it("grants live administrator permissions independently of preview mode", () => {
     vi.stubEnv("VITE_USE_MOCK", "true");
     useAuthStore.setState({ roles: ["system_admin"], isAuthenticated: true, permissions: [] });
     expect(useAuthStore.getState().isAdminPreview()).toBe(true);
@@ -44,7 +44,7 @@ describe("useAuthStore permission checks", () => {
     vi.stubEnv("VITE_USE_MOCK", "false");
     expect(useAuthStore.getState().isAdminPreview()).toBe(false);
     expect(useAuthStore.getState().hasRole("coordinator")).toBe(false);
-    expect(useAuthStore.getState().hasPermission("finance.read")).toBe(false);
+    expect(useAuthStore.getState().hasPermission("finance.read")).toBe(true);
 
     vi.stubEnv("VITE_USE_MOCK", "true");
     useAuthStore.setState({ roles: ["receptionist"], isAuthenticated: true });

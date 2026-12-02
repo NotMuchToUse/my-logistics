@@ -529,6 +529,63 @@ final class ShipmentService
     }
 
     /**
+     * @param array<string, mixed> $scopeContext
+     * @return list<array<string, mixed>>
+     */
+    public function listTrackingNumberRanges(array $scopeContext): array
+    {
+        return $this->trackingRangeRepository->listManagementRanges(
+            ($scopeContext['is_hq_all'] ?? false) === true,
+            $this->allowedBranchIds($scopeContext),
+        );
+    }
+
+    /**
+     * @param array{prefix: string, start_number: string, end_number: string, branch_id: int} $input
+     * @param array<string, mixed> $scopeContext
+     * @return array<string, mixed>
+     */
+    public function saveTrackingNumberRange(array $input, ?int $id, array $scopeContext): array
+    {
+        $this->assertTrackingRangeBranchAccess($input['branch_id'], $scopeContext);
+
+        return Database::transaction(function () use ($input, $id, $scopeContext): array {
+            if ($id !== null) {
+                $existing = $this->trackingRangeRepository->getManagementRange($id, true);
+                if ($existing === null) {
+                    throw new ApiException('404_NOT_FOUND', 'Không tìm thấy dải mã vận đơn.');
+                }
+                $this->assertTrackingRangeBranchAccess(
+                    $existing['branch_id'] === null ? null : (int) $existing['branch_id'],
+                    $scopeContext,
+                );
+            }
+
+            return $this->trackingRangeRepository->saveManagementRange($input, $id);
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $scopeContext
+     * @return array<string, mixed>
+     */
+    public function deactivateTrackingNumberRange(int $id, array $scopeContext): array
+    {
+        return Database::transaction(function () use ($id, $scopeContext): array {
+            $existing = $this->trackingRangeRepository->getManagementRange($id, true);
+            if ($existing === null) {
+                throw new ApiException('404_NOT_FOUND', 'Không tìm thấy dải mã vận đơn.');
+            }
+            $this->assertTrackingRangeBranchAccess(
+                $existing['branch_id'] === null ? null : (int) $existing['branch_id'],
+                $scopeContext,
+            );
+
+            return $this->trackingRangeRepository->deactivateManagementRange($id);
+        });
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function createShipmentInTransaction(
@@ -640,6 +697,41 @@ final class ShipmentService
             'version' => 1,
             'created_at' => $createdAt,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $scopeContext
+     */
+    private function assertTrackingRangeBranchAccess(?int $branchId, array $scopeContext): void
+    {
+        if ($branchId === null) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Dải mã phải được gán cho một chi nhánh.');
+        }
+        if (($scopeContext['is_hq_all'] ?? false) === true) {
+            return;
+        }
+        if (
+            !in_array($branchId, $this->allowedBranchIds($scopeContext), true)
+        ) {
+            throw new ApiException('403_BRANCH_SCOPE', 'Dải mã nằm ngoài phạm vi chi nhánh được cấp.');
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $scopeContext
+     * @return list<int>
+     */
+    private function allowedBranchIds(array $scopeContext): array
+    {
+        $branchIds = $scopeContext['allowed_branch_ids'] ?? [];
+        if (!is_array($branchIds)) {
+            throw new ApiException('500_INTERNAL_ERROR', 'Phạm vi chi nhánh không hợp lệ.');
+        }
+
+        return array_values(array_unique(array_filter(
+            $branchIds,
+            static fn (mixed $branchId): bool => is_int($branchId) && $branchId > 0,
+        )));
     }
 
     /**

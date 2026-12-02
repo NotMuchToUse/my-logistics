@@ -3,8 +3,6 @@ import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { USE_MOCK } from "@/core/api/axiosClient";
-import { MOCK_SHIPMENT_PUBLIC_ID } from "../api/waybillPrint.api";
 import { PrintControls } from "../components/PrintControls";
 import { PrintPreview } from "../components/PrintPreview";
 import { TrackingRangesPanel } from "../components/TrackingRangesPanel";
@@ -17,7 +15,9 @@ type PageTab = "print" | "ranges";
 export function WaybillPrintPage() {
   const session = useWaybillSession();
   const mayPrint = session.authenticated
-    && (session.adminPreview || session.roles.some((role) => role === "receptionist" || role === "coordinator"))
+    && (session.adminPreview || session.roles.some((role) =>
+      role === "super_admin" || role === "system_admin" || role === "receptionist" || role === "coordinator",
+    ))
     && session.branchId !== null
     && (session.allBranches || session.allowedBranchIds.includes(session.branchId));
   const mayManageRanges = session.authenticated
@@ -40,18 +40,7 @@ export function WaybillPrintPage() {
         </div>
       </header>
 
-      {!USE_MOCK ? (
-        <div className="flex gap-3 rounded-md border border-amber-500/40 bg-amber-500/5 p-4" role="status">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
-          <div className="space-y-1">
-            <h2 className="font-semibold">Chưa thể bật thao tác API thật</h2>
-            <p className="text-sm text-muted-foreground">
-              Chưa xác nhận endpoint, DTO, permission code và cách ghi nhận lần in/dải mã ở Backend.
-              Không gửi request hoặc tự chuyển sang dữ liệu Mock khi API lỗi.
-            </p>
-          </div>
-        </div>
-      ) : !mayPrint && !mayManageRanges ? (
+      {!mayPrint && !mayManageRanges ? (
         <div className="flex gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-4" role="alert">
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
           <div>
@@ -78,7 +67,7 @@ export function WaybillPrintPage() {
 function PrintWorkspace({ session }: { session: WaybillSession }) {
   const print = useWaybillPrint(session);
   const previewRef = useRef<HTMLDivElement>(null);
-  const [publicId, setPublicId] = useState(MOCK_SHIPMENT_PUBLIC_ID);
+  const [publicId, setPublicId] = useState("");
   const [documentType, setDocumentType] = useState<PrintDocumentType>("waybill_a4");
   const [selectedBarcodes, setSelectedBarcodes] = useState<string[]>([]);
   const busy = print.state === "recording" || print.state === "opening";
@@ -104,15 +93,16 @@ function PrintWorkspace({ session }: { session: WaybillSession }) {
       <section className="space-y-3 rounded-lg border bg-card p-4" aria-labelledby="shipment-lookup-title">
         <div>
           <h2 id="shipment-lookup-title" className="font-semibold">Tra cứu vận đơn</h2>
-          <p className="text-sm text-muted-foreground">Nhập Public ID do hệ thống cấp; dữ liệu hiện tại chỉ là bộ mẫu minh họa.</p>
+          <p className="text-sm text-muted-foreground">Nhập mã vận đơn hoặc Public ID để tải dữ liệu in từ máy chủ.</p>
         </div>
         <form className="flex flex-col gap-3 sm:flex-row" onSubmit={(event) => void load(event)}>
           <Input
             value={publicId}
             onChange={(event) => setPublicId(event.target.value)}
-            aria-label="Public ID vận đơn"
+            aria-label="Mã vận đơn hoặc Public ID"
             autoComplete="off"
             spellCheck={false}
+            placeholder="Nhập mã vận đơn hoặc Public ID"
             disabled={busy || print.retryAvailable}
           />
           <Button type="submit" disabled={print.loading || busy || print.retryAvailable || !publicId.trim()}>
@@ -130,7 +120,7 @@ function PrintWorkspace({ session }: { session: WaybillSession }) {
       {print.receipt && (
         <div className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-3 text-sm" role="status">
           <p>{print.receipt.message}</p>
-          <p className="font-mono text-xs">Mã log Mock: {print.receipt.requestId}</p>
+          <p className="text-xs">Đã ghi nhận lượt in lúc: {print.receipt.printedAt}</p>
           {print.state === "done" && <p>Hộp thoại in đã đóng; trình duyệt không xác nhận đã in hay đã hủy.</p>}
         </div>
       )}

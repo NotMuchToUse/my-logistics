@@ -14,7 +14,7 @@ export function BrowserHarness() {
   receipt.items = Array.from({ length: 180 }, (_, index) => ({ tracking_code: `DEMO-LONG-${index + 1}-${"X".repeat(60)}`, scanned_at: null, inbound_source_type: null, is_wrong_route: false, removed_at: null }));
   receipt.total_shipments = 180; receipt.total_bags = 0;
   return <main className="min-w-0 p-4"><div className="mb-4 flex flex-wrap gap-2"><button onClick={() => setBranch((value) => value === 3 ? 4 : 3)}>Test đổi chi nhánh</button><button onClick={() => setAllowed((value) => !value)}>Test quyền</button></div><Routes>
-    <Route path="/qa/manifest" element={<ManifestPreview receipt={receipt} mock onClose={() => {}} />} />
+    <Route path="/qa/manifest" element={<ManifestPreview receipt={receipt} onClose={() => {}} />} />
     <Route path="*" element={<WarehouseHistoryScreen key={`${branch}-${allowed}`} context={{ ...context, branch_id: branch, can_read: allowed }} />} />
     <Route path="warehouse-history/:publicId" element={<WarehouseHistoryScreen key={`${branch}-${allowed}`} context={{ ...context, branch_id: branch, can_read: allowed }} />} />
   </Routes></main>;

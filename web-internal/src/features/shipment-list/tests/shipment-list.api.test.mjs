@@ -87,16 +87,14 @@ test("API mode serializes both priority values without dropping zero", async () 
   assert.equal("phone" in requests[0].params, false);
 });
 
-test("API mode rejects MOCK ONLY branch filters instead of silently ignoring them", async () => {
+test("API mode serializes origin and destination branch filters", async () => {
   const { api, requests } = createHarness({ useMock: false });
-  await assert.rejects(
-    () => api.fetchShipmentsApi({ destination_branch_id: 9 }),
-    /chỉ khả dụng ở Mock Mode/u,
-  );
-  assert.equal(requests.length, 0);
+  await api.fetchShipmentsApi({ origin_branch_id: 3, destination_branch_id: 9 });
+  assert.equal(requests[0].params.origin_branch_id, 3);
+  assert.equal(requests[0].params.destination_branch_id, 9);
 
   await api.fetchShipmentsApi({}, undefined, { branchId: 3, warehouseId: null });
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 2);
   assert.equal("branch_id" in requests[0].params, false);
 });
 
@@ -141,7 +139,7 @@ test("list API forwards AbortSignal and reports an explicit cancellation", async
   assert.equal(requests[0].signal, controller.signal);
 });
 
-test("Mock Mode applies each supported and MOCK ONLY filter, including exact synthetic phones", async () => {
+test("Fixture service applies supported filters, including exact synthetic phones", async () => {
   const { api } = createHarness();
   const cases = [
     [{ tracking_code: "VS26112300001" }, ["VS26112300001"]],
@@ -172,7 +170,7 @@ test("Mock Mode applies each supported and MOCK ONLY filter, including exact syn
   await assert.rejects(() => api.fetchShipmentsApi({ phone: "090***0101" }));
 });
 
-test("Mock Mode scopes rows by explicit synthetic Branch Scope assignments", async () => {
+test("Fixture service scopes rows by explicit branch assignments", async () => {
   const { api } = createHarness();
   const branchThree = await api.fetchShipmentsApi(
     { per_page: 100 },
@@ -210,7 +208,7 @@ test("Mock Mode scopes rows by explicit synthetic Branch Scope assignments", asy
   );
 });
 
-test("Mock Mode combines filters with AND and sorts before paginating", async () => {
+test("Fixture service combines filters with AND and sorts before paginating", async () => {
   const { api } = createHarness();
   const combined = await api.fetchShipmentsApi({
     origin_branch_id: 3,
@@ -243,7 +241,7 @@ test("Mock Mode combines filters with AND and sorts before paginating", async ()
   );
 });
 
-test("Mock Mode sorts each verified server sort field in both directions", async () => {
+test("Fixture service sorts each verified server sort field in both directions", async () => {
   const { api } = createHarness();
   for (const sort_by of [
     "created_at",
@@ -273,7 +271,7 @@ test("Mock Mode sorts each verified server sort field in both directions", async
   }
 });
 
-test("Mock Mode returns valid empty pagination and enforces query validation", async () => {
+test("Fixture service returns valid empty pagination and enforces query validation", async () => {
   const { api } = createHarness();
   const defaults = await api.fetchShipmentsApi();
   assert.equal(defaults.meta.pagination.page, 1);
@@ -299,7 +297,7 @@ test("Mock Mode returns valid empty pagination and enforces query validation", a
   }
 });
 
-test("Mock priority mutation updates only priority/version and refetch sees the change", async () => {
+test("Fixture priority mutation updates only priority/version and refetch sees the change", async () => {
   const { api } = createHarness();
   const before = (await api.fetchShipmentsApi({ tracking_code: records[0].tracking_code })).data[0];
   const updated = await api.updateShipmentPriorityApi(before.public_id, {
@@ -365,7 +363,7 @@ test("API Mode sends verified priority PATCH path, Boolean payload, and response
   });
 });
 
-test("Mock cancellation updates only status/version and preserves all money fields", async () => {
+test("Fixture cancellation updates only status/version and preserves all money fields", async () => {
   const { api } = createHarness();
   const before = (await api.fetchShipmentsApi({
     tracking_code: "VS26112300001",
@@ -441,7 +439,7 @@ test("API Mode posts cancellation to the confirmed endpoint with optional reason
   assert.deepEqual(JSON.parse(requests[0].data), { version: 1 });
 });
 
-test("Mock Mode does not call HTTP and mutations return not-found without fallback", async () => {
+test("Fixture service does not call HTTP and mutations return not-found", async () => {
   const { api, requests } = createHarness();
   await assert.rejects(
     () => api.updateShipmentPriorityApi("01JDC9X8K2M4N6P8Q0R2S4T6VZ", {

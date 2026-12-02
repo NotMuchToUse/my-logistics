@@ -55,7 +55,7 @@ function failureMessage(failure: Failure): string {
   }
   return failure.reason === "real-mode"
     ? "Chế độ dữ liệu thật chưa khả dụng."
-    : "Phiên Demo không còn khả dụng. Vui lòng thử lại.";
+    : "Phiên đăng nhập không còn khả dụng. Vui lòng thử lại.";
 }
 
 function formatTime(value: string | null): string {
@@ -94,7 +94,7 @@ export function SystemSettingsTab({ controller }: SystemSettingsTabProps) {
   const [editing, setEditing] = useState<{ owner: typeof refreshSettings; setting: DemoSetting } | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ owner: typeof refreshSettings; text: string; kind: "error" | "success" } | null>(null);
-  const available = isDemoMode && contextStatus === "ready" && canReadSettings;
+  const available = contextStatus === "ready" && canReadSettings;
   const selected = available && canUpdateSettings && editing?.owner === refreshSettings && editing.setting.editable
     ? editing.setting
     : null;
@@ -190,9 +190,8 @@ export function SystemSettingsTab({ controller }: SystemSettingsTabProps) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight">Cấu hình tham số hệ thống</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Quản lý các tham số trong dữ liệu mô phỏng.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Quản lý các tham số cấu hình của hệ thống.</p>
         </div>
-        <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">DEMO — thay đổi chỉ lưu trong bộ nhớ</Badge>
       </div>
 
       {!available ? (

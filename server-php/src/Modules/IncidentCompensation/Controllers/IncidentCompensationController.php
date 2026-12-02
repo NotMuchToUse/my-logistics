@@ -21,6 +21,48 @@ final class IncidentCompensationController extends BaseController
 
     // --- 1. CRUD Sự cố vận đơn ---
 
+    public function incidentOptions(Request $request): Response
+    {
+        $scope = $this->scopeContext($request);
+        $data = $this->service->incidentOptions($scope);
+        return Response::success($data, 'Lấy dữ liệu lựa chọn sự cố thành công.');
+    }
+
+    public function uploadIncidentEvidence(Request $request): Response
+    {
+        $files = $request->uploadedFiles();
+        $file = $files['evidence'] ?? null;
+        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Vui lòng chọn một ảnh chứng từ hợp lệ.');
+        }
+        $size = (int) ($file['size'] ?? 0);
+        $mime = (string) ($file['type'] ?? '');
+        $name = (string) ($file['name'] ?? '');
+        if ($size < 1 || $size > 5 * 1024 * 1024) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Ảnh chứng từ phải từ 1 byte đến 5MB.');
+        }
+        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Chỉ nhận ảnh JPEG, PNG hoặc WebP.');
+        }
+        if (!preg_match('/\.(jpe?g|png|webp)$/i', $name)) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Tên hoặc phần mở rộng file không hợp lệ.');
+        }
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        $extension = match ($mime) { 'image/jpeg' => 'jpg', 'image/png' => 'png', default => 'webp' };
+        $yearMonth = date('Ym');
+        $relativeDir = 'uploads/incidents/' . $yearMonth;
+        $absoluteDir = dirname(__DIR__, 4) . '/public/' . $relativeDir;
+        if (!is_dir($absoluteDir) && !mkdir($absoluteDir, 0755, true) && !is_dir($absoluteDir)) {
+            throw new ApiException('500_INTERNAL_ERROR', 'Không thể tạo thư mục lưu ảnh chứng từ.');
+        }
+        $filename = bin2hex(random_bytes(16)) . '.' . $extension;
+        $absolutePath = $absoluteDir . '/' . $filename;
+        if (!is_uploaded_file($tmp) || !move_uploaded_file($tmp, $absolutePath)) {
+            throw new ApiException('500_INTERNAL_ERROR', 'Không thể lưu ảnh chứng từ lên máy chủ.');
+        }
+        return Response::success(['url' => '/public/' . $relativeDir . '/' . $filename], 'Tải ảnh chứng từ thành công.');
+    }
+
     public function indexIncidents(Request $request): Response
     {
         $query = $request->queryParameters();

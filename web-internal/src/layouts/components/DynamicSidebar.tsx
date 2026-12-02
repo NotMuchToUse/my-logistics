@@ -33,7 +33,6 @@ import {
 } from "@/core/auth/rbacAccess";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
-import { canAccessDriverGpsMock } from "@/features/driver-gps-monitor/driverGpsMonitor.access";
 import type { RoleCode } from "@/types/rbac.types";
 
 interface MenuItem {
@@ -43,7 +42,6 @@ interface MenuItem {
   permissionCode: string | null;
   scopeAction?: ScopeAction;
   roles?: readonly RoleCode[];
-  mockAdminPreview?: boolean;
 }
 
 interface MenuGroup {
@@ -241,8 +239,8 @@ const menuGroups: MenuGroup[] = [
         to: "/driver-gps-monitor",
         label: "Giám sát GPS tài xế",
         icon: MapPinned,
-        permissionCode: null,
-        mockAdminPreview: true,
+        permissionCode: "monitoring.read",
+        scopeAction: "view",
       },
       {
         to: "/reports-analytics",
@@ -269,21 +267,11 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
   const isMock = import.meta.env.VITE_USE_MOCK === "true";
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const isAdminPreview = useAuthStore((state) => state.isAdminPreview());
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const roles = useAuthStore((state) => state.roles);
-  const permissions = useAuthStore((state) => state.permissions);
   const hasRole = useAuthStore((state) => state.hasRole);
   const hasAdministrativeAccess =
     hasRole("system_admin") || hasRole("system_dev");
   const activeScope = useBranchScopeStore((state) => state.activeScope);
-  const canPreviewDriverGps = isAdminPreview || canAccessDriverGpsMock({
-    isDevelopment: import.meta.env.DEV,
-    isMock,
-    isAuthenticated,
-    roles,
-    permissions,
-  });
-
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="flex h-16 shrink-0 items-center border-b px-5">
@@ -300,11 +288,8 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
           const visibleItems = group.items.filter(
             (item) =>
               item.to === "/system-logs-settings"
-                ? permissions.includes("*") ||
-                  permissions.includes("monitoring.read") ||
-                  permissions.includes("system.settings.read")
-                : item.mockAdminPreview
-                ? canPreviewDriverGps
+                ? hasPermission("monitoring.read") ||
+                  hasPermission("system.settings.read")
                 : (item.roles === undefined ||
                     item.roles.some((role) => hasRole(role))) &&
                   (item.permissionCode === null

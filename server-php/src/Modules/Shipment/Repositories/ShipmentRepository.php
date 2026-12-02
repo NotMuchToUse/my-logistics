@@ -264,6 +264,14 @@ final class ShipmentRepository extends BaseRepository
             $conditions[] = 's.service_type_id = :service_type_id';
             $parameters[':service_type_id'] = $filters->serviceTypeId;
         }
+        if ($filters->originBranchId !== null) {
+            $conditions[] = 's.origin_branch_id = :origin_branch_id';
+            $parameters[':origin_branch_id'] = $filters->originBranchId;
+        }
+        if ($filters->destinationBranchId !== null) {
+            $conditions[] = 's.destination_branch_id = :destination_branch_id';
+            $parameters[':destination_branch_id'] = $filters->destinationBranchId;
+        }
         if ($filters->isPriority !== null) {
             $conditions[] = 's.is_priority = :is_priority';
             $parameters[':is_priority'] = $filters->isPriority ? 1 : 0;
