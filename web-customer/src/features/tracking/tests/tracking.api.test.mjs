@@ -49,7 +49,6 @@ before(async () => {
   await once(apiServer, "listening");
 
   const address = apiServer.address();
-  process.env.VITE_USE_MOCK = "false";
   process.env.VITE_API_BASE_URL = `http://127.0.0.1:${address.port}`;
   viteServer = await createViteServer({
     configFile: path.resolve("vite.config.ts"),
@@ -76,7 +75,6 @@ after(async () => {
     await once(apiServer, "close");
   }
   delete process.env.VITE_API_BASE_URL;
-  delete process.env.VITE_USE_MOCK;
 });
 
 test("tracking search caps concurrent requests and isolates each code failure", async () => {
@@ -162,32 +160,4 @@ test("tracking form schema covers empty, malformed, whitespace, and duplicate co
   assert.equal(trackingSearchSchema.safeParse({
     tracking_codes: Array.from({ length: 20 }, (_, index) => `C-${index}`).join(","),
   }).success, true);
-});
-
-test("Mock tracking still returns fixture data and isolates an unknown code", async () => {
-  await viteServer.close();
-  process.env.VITE_USE_MOCK = "true";
-  viteServer = await createViteServer({
-    configFile: path.resolve("vite.config.ts"),
-    root: process.cwd(),
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
-  const apiModule = await viteServer.ssrLoadModule(
-    "/src/features/tracking/api/tracking.api.ts",
-  );
-  searchPublicTracking = apiModule.searchPublicTracking;
-  const schemaModule = await viteServer.ssrLoadModule(
-    "/src/features/tracking/schemas/tracking.schema.ts",
-  );
-  trackingSearchSchema = schemaModule.trackingSearchSchema;
-
-  const results = await searchPublicTracking([
-    "VS26112300004",
-    "UNKNOWN-CODE",
-  ]);
-
-  assert.equal(results[0].shipment.tracking_code, "VS26112300004");
-  assert.equal(results[1].error, "Không tìm thấy vận đơn");
 });

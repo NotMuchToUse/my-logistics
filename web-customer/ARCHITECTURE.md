@@ -38,13 +38,6 @@ vietstar-web-customer/
 │   ├── layouts/
 │   │   ├── PublicLayout.jsx                # Header điều hướng công khai + Nút Đăng nhập/Đăng ký + Footer Vietstar
 │   │   └── CustomerLayout.jsx              # Layout khu vực khách hàng thành viên (Sidebar điều hướng + Outlet)
-│   ├── mocks/                              # Dữ liệu JSON giả lập chuẩn AI_SYNC_CONTRACT.md (chạy khi VITE_USE_MOCK=true)
-│   │   ├── auth.mock.json
-│   │   ├── tracking.mock.json
-│   │   ├── branches.mock.json
-│   │   ├── rateCalculator.mock.json
-│   │   ├── addressBook.mock.json
-│   │   └── customerShipments.mock.json
 │   ├── features/                           # 7 MODULE NGHIỆP VỤ KHÁCH HÀNG CÔ LẬP HOÀN TOÀN
 │   │   ├── auth/                           # Đăng ký (kèm checkbox đồng ý NĐ 13/2023), Đăng nhập, Quên mật khẩu
 │   │   ├── tracking/                       # Tra cứu trạng thái nhiều mã vận đơn & Timeline hành trình công khai
@@ -55,7 +48,7 @@ vietstar-web-customer/
 │   │   └── my-shipments/                   # Lịch sử vận đơn & yêu cầu lấy hàng của tôi, Chi tiết & Hủy đơn chưa lấy
 │   ├── App.jsx
 │   └── main.jsx
-├── .env.example                            # VITE_API_BASE_URL, VITE_USE_MOCK=true
+├── .env.example                            # VITE_API_BASE_URL; API thật, không có mock mode
 ├── package.json
 ├── AI_SYNC_CONTRACT.md
 ├── PROJECT_CONTEXT.md
@@ -68,7 +61,7 @@ vietstar-web-customer/
 
 ```text
 src/features/<feature-name>/
-├── api/            # <feature>.api.js (Hỗ trợ chuyển đổi VITE_USE_MOCK)
+├── api/            # <feature>.api.ts (Gọi các route backend đã triển khai)
 ├── components/     # Các UI component nhỏ dùng riêng cho feature này
 ├── constants/      # <feature>.constants.js (Nhãn trạng thái công khai, bước quy trình)
 ├── hooks/          # use<Feature>.js (Quản lý state & gọi API)

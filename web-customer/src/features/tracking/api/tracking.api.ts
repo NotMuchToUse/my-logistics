@@ -1,7 +1,5 @@
-import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
-import trackingMock from "@/mocks/tracking.mock.json";
+import axiosClient from "@/core/api/axiosClient";
 import type { ApiSuccessResponse } from "@/types/api.types";
-import { MOCK_TRACKING_CODE } from "@/features/tracking/constants/tracking.constants";
 import type { PublicTrackingShipment } from "@/features/tracking/types/tracking.types";
 import type { TrackingSearchResult } from "@/features/tracking/types/tracking.types";
 
@@ -28,31 +26,12 @@ async function withTrackingRequestSlot<T>(request: () => Promise<T>): Promise<T>
   }
 }
 
-const mockShipment: PublicTrackingShipment =
-  trackingMock.success_response.data;
-
-function getMockShipment(trackingCode: string): PublicTrackingShipment | null {
-  return trackingCode.toUpperCase() === MOCK_TRACKING_CODE
-    ? mockShipment
-    : null;
-}
-
 export async function fetchPublicTrackingApi(
   trackingCode: string,
 ): Promise<PublicTrackingShipment> {
   const normalizedCode = trackingCode.trim().toUpperCase();
   if (!normalizedCode) {
     throw new Error("Vui lòng nhập mã vận đơn.");
-  }
-
-  if (USE_MOCK) {
-    const shipment = getMockShipment(normalizedCode);
-
-    if (!shipment) {
-      throw new Error(trackingMock.error_response.error.message);
-    }
-
-    return shipment;
   }
 
   const response = await axiosClient.get<

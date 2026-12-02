@@ -1,24 +1,21 @@
 export interface PickupAddress {
-  id: number;
-  customer_id: number;
+  id: string;
   label: string;
   address_role: string;
   contact_name: string;
   phone_masked: string;
   address_detail: string;
-  deleted_at: string | null;
+  province_id: number;
+  district_id: number;
 }
 
 export interface DropoffBranch {
   public_id: string;
   name: string;
   address_detail: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   operating_hours: string;
-  accepts_customer_dropoff: number;
-  is_active: number;
-  deleted_at: string | null;
 }
 
 export interface PickupOptions {
@@ -26,11 +23,9 @@ export interface PickupOptions {
   branches: DropoffBranch[];
 }
 
-// Local form command only; not an HTTP request contract.
 export interface PickupDraft {
   handoverMode: "driver_pickup" | "counter_dropoff";
   addressId: string;
-  branchPublicId: string;
   parcelCount: number;
   weightGram: number;
 }
@@ -42,6 +37,6 @@ export interface PickupReceipt {
   handover_mode: PickupDraft["handoverMode"];
   estimated_parcel_count: number;
   estimated_weight_gram: number;
-  status: "pending";
+  status: string;
   version: number;
 }

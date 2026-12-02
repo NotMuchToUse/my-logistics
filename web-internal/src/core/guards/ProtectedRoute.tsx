@@ -40,7 +40,9 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
           return;
         }
 
-        const roles = normalizeRoleCodes(response.data.roles);
+        const roles = normalizeRoleCodes(
+          Array.isArray(response.data.roles) ? response.data.roles : [],
+        );
 
         if (roles.length === 0) {
           logout();
@@ -48,12 +50,18 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
           return;
         }
 
-        setScopes(response.data.branch_scopes);
+        setScopes(
+          Array.isArray(response.data.branch_scopes)
+            ? response.data.branch_scopes
+            : [],
+        );
         setSession({
           user: response.data.user,
           token: sessionToken,
           roles,
-          permissions: response.data.permissions,
+          permissions: Array.isArray(response.data.permissions)
+            ? response.data.permissions
+            : [],
         });
         setSessionStatus("ready");
       } catch {

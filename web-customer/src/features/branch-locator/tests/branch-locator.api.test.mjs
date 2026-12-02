@@ -9,10 +9,9 @@ let apiServer;
 let viteServer;
 let fetchPublicBranches;
 let scenario = "directory";
+let branchRequest;
 
-function loadApi(mode) {
-  process.env.VITE_USE_MOCK = mode;
-
+function loadApi() {
   return createViteServer({
     configFile: path.resolve("vite.config.ts"),
     root: process.cwd(),
@@ -23,30 +22,32 @@ function loadApi(mode) {
 }
 
 async function loadRealApi() {
-  viteServer = await loadApi("false");
+  viteServer = await loadApi();
   const apiModule = await viteServer.ssrLoadModule(
     "/src/features/branch-locator/api/branch-locator.api.ts",
   );
   const clientModule = await viteServer.ssrLoadModule(
     "/src/core/api/axiosClient.ts",
   );
-  assert.equal(clientModule.USE_MOCK, false);
   clientModule.default.defaults.timeout = 100;
   fetchPublicBranches = apiModule.fetchPublicBranches;
 }
 
 before(async () => {
   apiServer = createHttpServer((request, response) => {
-    if (scenario === "network-error") {
+    const requestUrl = new URL(request.url, "http://localhost");
+    const isBranchRequest = requestUrl.pathname === "/api/v1/public/branches";
+
+    if (scenario === "network-error" && isBranchRequest) {
       request.socket.destroy();
       return;
     }
 
-    if (scenario === "timeout") return;
+    if (scenario === "timeout" && isBranchRequest) return;
 
     response.setHeader("Content-Type", "application/json");
 
-    if (scenario === "http-500") {
+    if (isBranchRequest && scenario === "http-500") {
       response.writeHead(500);
       response.end(JSON.stringify({
         success: false,
@@ -55,7 +56,7 @@ before(async () => {
       return;
     }
 
-    if (scenario === "http-429") {
+    if (isBranchRequest && scenario === "http-429") {
       response.writeHead(429);
       response.end(JSON.stringify({
         success: false,
@@ -64,15 +65,43 @@ before(async () => {
       return;
     }
 
+    if (
+      requestUrl.pathname === "/api/v1/public/provinces" ||
+      requestUrl.pathname === "/api/v1/public/districts"
+    ) {
+      response.end(JSON.stringify({
+        success: true,
+        data: [],
+        meta: {
+          timestamp: "2026-12-01T00:00:00Z",
+          pagination: { page: 1, per_page: 100, total: 0, total_pages: 0 },
+        },
+      }));
+      return;
+    }
+
+    branchRequest = requestUrl;
     const data = scenario === "directory"
-      ? {
-          branches: [{ id: 71, public_id: "live-branch", name: "Live branch" }],
-          provinces: [],
-          districts: [],
-        }
-      : scenario === "array-payload"
-        ? []
-        : { branches: [], provinces: null, districts: [] };
+      ? [{
+          public_id: "live-branch",
+          code: "LIVE",
+          name: "Live branch",
+          branch_type: "post_office",
+          province_id: 1,
+          province_name: "Province",
+          district_id: 2,
+          district_name: "District",
+          ward_id: 3,
+          ward_name: "Ward",
+          address_line: "Real address",
+          latitude: 10,
+          longitude: 106,
+          hotline_phone: null,
+          operating_hours: "08:00-17:00",
+          accepts_counter_dropoff: true,
+          distance_km: null,
+        }]
+      : [];
 
     response.end(JSON.stringify({ success: true, data }));
   });
@@ -91,7 +120,6 @@ after(async () => {
     await once(apiServer, "close");
   }
   delete process.env.VITE_API_BASE_URL;
-  delete process.env.VITE_USE_MOCK;
 });
 
 test("Real API directory response is returned without fixture data", async () => {
@@ -129,26 +157,17 @@ test("network errors and timeouts reject without returning fixture branches", as
   await assert.rejects(fetchPublicBranches());
 });
 
-test("branch API rejects payloads without real geography catalogs", async () => {
-  scenario = "array-payload";
-  await assert.rejects(fetchPublicBranches(), /danh mục địa giới/);
+test("branch search sends the backend filter names and accepts the flat response", async () => {
+  scenario = "directory";
+  await fetchPublicBranches({
+    province_id: 1,
+    district_id: 2,
+    keyword: "counter",
+    accepts_counter_dropoff: true,
+  });
 
-  scenario = "invalid-directory";
-  await assert.rejects(fetchPublicBranches(), /cấu trúc không hợp lệ/);
-});
-
-test("Mock mode continues to load the fixture directory", async () => {
-  await viteServer.close();
-  viteServer = await loadApi("true");
-  const apiModule = await viteServer.ssrLoadModule(
-    "/src/features/branch-locator/api/branch-locator.api.ts",
-  );
-  const clientModule = await viteServer.ssrLoadModule(
-    "/src/core/api/axiosClient.ts",
-  );
-
-  assert.equal(clientModule.USE_MOCK, true);
-  const directory = await apiModule.fetchPublicBranches();
-  assert.ok(directory.branches.length > 0);
-  assert.ok(directory.provinces.length > 0);
+  assert.equal(branchRequest.searchParams.get("province_id"), "1");
+  assert.equal(branchRequest.searchParams.get("district_id"), "2");
+  assert.equal(branchRequest.searchParams.get("search"), "counter");
+  assert.equal(branchRequest.searchParams.get("accepts_counter_dropoff"), "1");
 });

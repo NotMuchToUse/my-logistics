@@ -69,12 +69,22 @@ export function AuthPage() {
       .then((response) => {
         if (!active) return;
         const data = response.data;
-        setProfile(data);
+        const profileData: AuthMeData = {
+          ...data,
+          branch_scopes: Array.isArray(data.branch_scopes)
+            ? data.branch_scopes
+            : [],
+          roles: Array.isArray(data.roles) ? data.roles : [],
+          permissions: Array.isArray(data.permissions)
+            ? data.permissions
+            : [],
+        };
+        setProfile(profileData);
         updateProfile(
-          data.user,
-          normalizeRoleCodes(data.roles),
-          data.permissions,
-          data.branch_scopes,
+          profileData.user,
+          normalizeRoleCodes(profileData.roles),
+          profileData.permissions,
+          profileData.branch_scopes ?? [],
         );
         setLoadError("");
       })
@@ -97,13 +107,13 @@ export function AuthPage() {
     setLoggingOut(true);
     try {
       await logoutApi();
-      logout();
       toast.success("Đã đăng xuất.");
-      navigate("/login", { replace: true });
     } catch {
-      toast.error("Không thể thu hồi phiên làm việc. Vui lòng thử lại.");
+      toast.error("Đã đăng xuất khỏi thiết bị này nhưng không thể thu hồi phiên trên máy chủ.");
     } finally {
+      logout();
       setLoggingOut(false);
+      navigate("/login", { replace: true });
     }
   }
 
@@ -183,7 +193,7 @@ export function AuthPage() {
                   <MapPin className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   <h2 className="text-sm font-medium">Chi nhánh / kho được phân quyền</h2>
                 </div>
-                {profile.branch_scopes.length ? (
+                {profile.branch_scopes?.length ? (
                   <ul className="grid gap-3 sm:grid-cols-2">
                     {profile.branch_scopes.map((scope) => (
                       <ScopeItem

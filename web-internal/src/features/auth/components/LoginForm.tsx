@@ -11,14 +11,12 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { USE_MOCK } from "@/core/api/axiosClient";
-import { MOCK_LOGIN_CREDENTIALS } from "@/features/auth/constants/auth.constants";
-import authMock from "@/mocks/auth.mock.json";
 import { useLogin } from "@/features/auth/hooks/useLogin";
 import {
   loginSchema,
   type LoginFormValues,
 } from "@/features/auth/schemas/login.schema";
+import { isApiClientNetworkError } from "@/core/api/apiError";
 import type { ApiErrorCode, ApiErrorResponse } from "@/types/api.types";
 
 const API_ERROR_CODES: readonly ApiErrorCode[] = [
@@ -103,8 +101,8 @@ export function LoginForm() {
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      identifier: USE_MOCK ? MOCK_LOGIN_CREDENTIALS.identifier : "",
-      password: USE_MOCK ? MOCK_LOGIN_CREDENTIALS.password : "",
+      identifier: "",
+      password: "",
     },
   });
 
@@ -112,10 +110,21 @@ export function LoginForm() {
     try {
       await login(values);
     } catch (error: unknown) {
-      if (!isApiErrorResponse(error)) {
+      if (isApiClientNetworkError(error)) {
         setError("root.server", {
           type: "server",
           message: "Không thể kết nối đến máy chủ. Vui lòng thử lại.",
+        });
+        return;
+      }
+
+      if (!isApiErrorResponse(error)) {
+        setError("root.server", {
+          type: "server",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Không thể hoàn tất đăng nhập. Vui lòng thử lại.",
         });
         return;
       }
@@ -193,20 +202,6 @@ export function LoginForm() {
             <p className="text-sm text-destructive" role="alert">
               {errors.root.server.message}
             </p>
-          )}
-          {USE_MOCK && (
-            <div className="rounded-md border bg-muted/40 p-3 text-sm">
-              <p className="font-medium">Tài khoản dùng thử</p>
-              <p className="mt-1 break-all text-muted-foreground">
-                Email: {MOCK_LOGIN_CREDENTIALS.identifier}
-              </p>
-              <p className="break-all text-muted-foreground">
-                Admin Mock: {authMock.admin_response.data.user.email}
-              </p>
-              <p className="break-all text-muted-foreground">
-                Mật khẩu: {MOCK_LOGIN_CREDENTIALS.password}
-              </p>
-            </div>
           )}
           <Button
             type="submit"

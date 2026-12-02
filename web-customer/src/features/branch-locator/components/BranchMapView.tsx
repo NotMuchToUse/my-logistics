@@ -17,9 +17,13 @@ function MapSynchronizer({
   selectedBranchId: number | null;
 }) {
   const map = useMap();
+  const mappedBranches = branches.filter(
+    (branch): branch is LogisticsBranch & { latitude: number; longitude: number } =>
+      branch.latitude !== null && branch.longitude !== null,
+  );
 
   useEffect(() => {
-    const selected = branches.find(
+    const selected = mappedBranches.find(
       (branch) => branch.id === selectedBranchId,
     );
 
@@ -30,8 +34,8 @@ function MapSynchronizer({
       return;
     }
 
-    if (branches.length > 0) {
-      const points: LatLngTuple[] = branches.map((branch) => [
+    if (mappedBranches.length > 0) {
+      const points: LatLngTuple[] = mappedBranches.map((branch) => [
         branch.latitude,
         branch.longitude,
       ]);
@@ -42,7 +46,7 @@ function MapSynchronizer({
         map.fitBounds(points, { padding: [30, 30] });
       }
     }
-  }, [branches, map, selectedBranchId]);
+  }, [mappedBranches, map, selectedBranchId]);
 
   return null;
 }
@@ -56,6 +60,10 @@ export function BranchMapView({
   selectedBranchId,
   onSelect,
 }: BranchMapViewProps) {
+  const mappedBranches = branches.filter(
+    (branch): branch is LogisticsBranch & { latitude: number; longitude: number } =>
+      branch.latitude !== null && branch.longitude !== null,
+  );
   const [hasTileError, setHasTileError] = useState(false);
   const markerIcon = useMemo(
     () =>
@@ -82,10 +90,10 @@ export function BranchMapView({
           eventHandlers={{ tileerror: () => setHasTileError(true) }}
         />
         <MapSynchronizer
-          branches={branches}
+          branches={mappedBranches}
           selectedBranchId={selectedBranchId}
         />
-        {branches.map((branch) => (
+        {mappedBranches.map((branch) => (
           <Marker
             key={branch.id}
             position={[branch.latitude, branch.longitude]}

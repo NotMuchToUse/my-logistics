@@ -1,5 +1,6 @@
 INSERT INTO roles (code, name, description, is_system)
 VALUES
+    ('super_admin', 'Siêu quản trị viên', 'Tài khoản phát triển có toàn quyền và toàn bộ phạm vi hệ thống.', 1),
     ('receptionist', 'Nhân viên tiếp nhận', 'Tiếp nhận yêu cầu gửi hàng tại quầy.', 1),
     ('coordinator', 'Điều phối viên', 'Điều phối lấy hàng và vận chuyển.', 1),
     ('warehouse_staff', 'Nhân viên kho', 'Xử lý nghiệp vụ nhập xuất kho.', 1),

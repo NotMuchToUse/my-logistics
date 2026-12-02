@@ -1,5 +1,3 @@
-import { toast } from "sonner";
-import { isApiClientNetworkError } from "@/core/api/apiError";
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import type {
   ApiPaginationResponse,
@@ -118,27 +116,15 @@ const mockCustomers: Customer[] = [
 let nextMockUserId = 4;
 let nextMockCustomerId = 4;
 
-async function runWithDevMock<T>(
-  entity: string,
+async function runWithMockOrApi<T>(
+  _entity: string,
   mockOperation: () => T,
   apiOperation: () => Promise<T>,
 ): Promise<T> {
   if (USE_MOCK) {
     return mockOperation();
   }
-
-  if (!import.meta.env.DEV) {
-    return apiOperation();
-  }
-
-  try {
-    return await apiOperation();
-  } catch (error) {
-    if (!isApiClientNetworkError(error)) throw error;
-    console.warn(`Không gọi được API ${entity}; chuyển sang dữ liệu mẫu dev.`, error);
-    toast.warning(`Không kết nối được API ${entity}; đang dùng dữ liệu mẫu trên máy.`);
-    return mockOperation();
-  }
+  return apiOperation();
 }
 
 function cloneEmployee(employee: EmployeeUser): EmployeeUser {
@@ -167,12 +153,12 @@ function cloneCustomer(customer: Customer): Customer {
 }
 
 export function getUsers(): Promise<EmployeeUser[]> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "nhân viên",
     () => mockUsers.map(cloneEmployee),
     async () => {
       const response = await axiosClient.get<ApiPaginationResponse<EmployeeUser>>(
-        "/api/v1/admin/users",
+        "/api/v1/users",
         { params: { user_type: "staff", page: 1, per_page: 100 } },
       );
       return response.data.data.map(normalizeEmployee);
@@ -181,7 +167,7 @@ export function getUsers(): Promise<EmployeeUser[]> {
 }
 
 export function createUser(input: EmployeeInput): Promise<EmployeeUser> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "nhân viên",
     () => {
       const user: EmployeeUser = {
@@ -196,7 +182,7 @@ export function createUser(input: EmployeeInput): Promise<EmployeeUser> {
     },
     async () => {
       const response = await axiosClient.post<ApiSuccessResponse<EmployeeUser>>(
-        "/api/v1/admin/users",
+        "/api/v1/users",
         input,
       );
       return normalizeEmployee(response.data.data);
@@ -211,7 +197,7 @@ export function updateUser(
     is_active?: boolean | 0 | 1;
   },
 ): Promise<EmployeeUser> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "nhân viên",
     () => {
       const index = mockUsers.findIndex((user) => user.public_id === publicId);
@@ -238,7 +224,7 @@ export function updateUser(
     },
     async () => {
       const response = await axiosClient.patch<ApiSuccessResponse<EmployeeUser>>(
-        `/api/v1/admin/users/${encodeURIComponent(publicId)}`,
+        `/api/v1/users/${encodeURIComponent(publicId)}`,
         input,
       );
       return normalizeEmployee(response.data.data);
@@ -247,7 +233,7 @@ export function updateUser(
 }
 
 export function deleteUser(publicId: string): Promise<void> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "nhân viên",
     () => {
       const index = mockUsers.findIndex((user) => user.public_id === publicId);
@@ -257,15 +243,16 @@ export function deleteUser(publicId: string): Promise<void> {
       mockUsers.splice(index, 1);
     },
     async () => {
-      await axiosClient.delete<ApiSuccessResponse<null>>(
-        `/api/v1/admin/users/${encodeURIComponent(publicId)}`,
+      await axiosClient.patch<ApiSuccessResponse<EmployeeUser>>(
+        `/api/v1/users/${encodeURIComponent(publicId)}`,
+        { is_active: 0 },
       );
     },
   );
 }
 
 export function getCustomers(): Promise<Customer[]> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "khách hàng",
     () => mockCustomers.map(cloneCustomer),
     async () => {
@@ -279,7 +266,7 @@ export function getCustomers(): Promise<Customer[]> {
 }
 
 export function createCustomer(input: CustomerInput): Promise<Customer> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "khách hàng",
     () => {
       const customer: Customer = {
@@ -303,7 +290,7 @@ export function updateCustomer(
   publicId: string,
   input: Partial<CustomerInput>,
 ): Promise<Customer> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "khách hàng",
     () => {
       const index = mockCustomers.findIndex(
@@ -330,7 +317,7 @@ export function updateCustomer(
 }
 
 export function deleteCustomer(publicId: string): Promise<void> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "khách hàng",
     () => {
       const index = mockCustomers.findIndex(

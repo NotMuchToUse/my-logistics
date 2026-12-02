@@ -42,8 +42,8 @@ import {
 import {
   createBranch,
   createWarehouse,
-  deleteBranch,
-  deleteWarehouse,
+  deactivateBranch,
+  deactivateWarehouse,
   getBranches,
   getWarehouses,
   networkOrgLocations,
@@ -756,13 +756,20 @@ export function NetworkOrgPage() {
 
   async function saveBranch(id: number | undefined, input: BranchInput): Promise<boolean> {
     try {
-      const saved = id ? await updateBranch(id, input) : await createBranch(input);
+      const existing =
+        id === undefined ? undefined : branches.find((branch) => branch.id === id);
+      if (id !== undefined && !existing) {
+        throw new Error(`Không tìm thấy đơn vị mạng lưới ${id}.`);
+      }
+      const saved = existing
+        ? await updateBranch(existing.public_id, input)
+        : await createBranch(input);
       setBranches((current) =>
-        id
+        id !== undefined
           ? current.map((branch) => (branch.id === id ? saved : branch))
           : [...current, saved],
       );
-      toast.success(id ? "Đã cập nhật đơn vị." : "Đã thêm đơn vị.");
+      toast.success(id !== undefined ? "Đã cập nhật đơn vị." : "Đã thêm đơn vị.");
       return true;
     } catch (error) {
       toast.error(`Không thể lưu đơn vị: ${getErrorMessage(error)}`);
@@ -775,15 +782,22 @@ export function NetworkOrgPage() {
     input: WarehouseInput,
   ): Promise<boolean> {
     try {
-      const saved = id
-        ? await updateWarehouse(id, input)
+      const existing =
+        id === undefined
+          ? undefined
+          : warehouses.find((warehouse) => warehouse.id === id);
+      if (id !== undefined && !existing) {
+        throw new Error(`Không tìm thấy kho ${id}.`);
+      }
+      const saved = existing
+        ? await updateWarehouse(existing.public_id, input)
         : await createWarehouse(input);
       setWarehouses((current) =>
-        id
+        id !== undefined
           ? current.map((warehouse) => (warehouse.id === id ? saved : warehouse))
           : [...current, saved],
       );
-      toast.success(id ? "Đã cập nhật kho." : "Đã thêm kho.");
+      toast.success(id !== undefined ? "Đã cập nhật kho." : "Đã thêm kho.");
       return true;
     } catch (error) {
       toast.error(`Không thể lưu kho: ${getErrorMessage(error)}`);
@@ -799,27 +813,30 @@ export function NetworkOrgPage() {
       (warehouse) => warehouse.branch_id === branch.id,
     );
     if (hasChildren || hasWarehouses) {
-      toast.error("Chỉ có thể xóa đơn vị chưa có cấp dưới hoặc kho trực thuộc.");
+      toast.error("Không thể ngừng hoạt động đơn vị đang có cấp dưới hoặc kho trực thuộc.");
       return;
     }
-    if (!window.confirm(`Xóa đơn vị "${branch.name}"?`)) return;
+    if (!window.confirm(`Ngừng hoạt động đơn vị "${branch.name}"?`)) return;
 
     try {
-      await deleteBranch(branch.id);
-      setBranches((current) => current.filter((item) => item.id !== branch.id));
-      if (selectedBranchId === branch.id) setSelectedBranchId(null);
-      toast.success("Đã xóa đơn vị.");
+      const updated = await deactivateBranch(branch.public_id);
+      setBranches((current) =>
+        current.map((item) => item.id === branch.id ? updated : item),
+      );
+      toast.success("Đã ngừng hoạt động đơn vị.");
     } catch (error) {
       toast.error(`Không thể xóa đơn vị: ${getErrorMessage(error)}`);
     }
   }
 
   async function removeWarehouse(warehouse: Warehouse) {
-    if (!window.confirm(`Xóa kho "${warehouse.name}"?`)) return;
+    if (!window.confirm(`Ngừng hoạt động kho "${warehouse.name}"?`)) return;
     try {
-      await deleteWarehouse(warehouse.id);
-      setWarehouses((current) => current.filter((item) => item.id !== warehouse.id));
-      toast.success("Đã xóa kho.");
+      const updated = await deactivateWarehouse(warehouse.public_id);
+      setWarehouses((current) =>
+        current.map((item) => item.id === warehouse.id ? updated : item),
+      );
+      toast.success("Đã ngừng hoạt động kho.");
     } catch (error) {
       toast.error(`Không thể xóa kho: ${getErrorMessage(error)}`);
     }
@@ -886,7 +903,7 @@ export function NetworkOrgPage() {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`Xóa ${branch.name}`}
+                aria-label={`Ngừng hoạt động ${branch.name}`}
                 onClick={() => void removeBranch(branch)}
               >
                 <Trash2 className="h-4 w-4 text-destructive" />
@@ -1078,7 +1095,7 @@ export function NetworkOrgPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            aria-label={`Xóa ${warehouse.name}`}
+                            aria-label={`Ngừng hoạt động ${warehouse.name}`}
                             onClick={() => void removeWarehouse(warehouse)}
                           >
                             <Trash2 className="h-4 w-4 text-destructive" />

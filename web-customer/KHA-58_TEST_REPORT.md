@@ -1,5 +1,14 @@
 # KHA-58 — Báo cáo kiểm thử QA
 
+## Cập nhật sau cleanup tích hợp API thật
+
+Phần QA bên dưới là snapshot lịch sử trước cleanup; các cờ/chế độ Mock và test fixture được mô tả ở đó không còn đại diện cho code hiện tại.
+
+- `.env` và `.env.example` đặt `VITE_USE_MOCK=false`; ứng dụng không còn nhánh Mock/fallback.
+- Hiện trạng xác minh: `pnpm test` PASS 20/20; `pnpm build` PASS; `git diff --check` PASS.
+- Mock fixtures, mock API và mock-only tests đã được gỡ. Các từ “fixture” còn trong test branch chỉ mô tả dữ liệu giả lập của HTTP test server để kiểm tra lỗi/không fallback.
+- Test build không xác nhận API/DB thật hoạt động. Lịch sử vận đơn đầy đủ vẫn chưa có route customer backend; UI chỉ dùng lịch sử pickup request.
+
 Ngày thực hiện: 01/12/2026
 Checkpoint trước kiểm thử: **In Progress, 40%**
 Phạm vi: kiểm chứng code KHA-58 hiện có; chỉ bổ sung test harness. Không sửa nghiệp vụ, Backend, Schema, Contract hoặc `.env`.

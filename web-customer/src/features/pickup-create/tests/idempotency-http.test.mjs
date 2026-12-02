@@ -48,7 +48,6 @@ before(async () => {
   await once(apiServer, "listening");
 
   const address = apiServer.address();
-  process.env.VITE_USE_MOCK = "false";
   process.env.VITE_API_BASE_URL = `http://127.0.0.1:${address.port}`;
   viteServer = await createViteServer({
     configFile: path.resolve("vite.config.ts"),
@@ -70,7 +69,6 @@ after(async () => {
     await once(apiServer, "close");
   }
   delete process.env.VITE_API_BASE_URL;
-  delete process.env.VITE_USE_MOCK;
 });
 
 test("an explicit Idempotency-Key survives a network retry with its payload", async () => {

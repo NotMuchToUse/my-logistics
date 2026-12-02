@@ -23,12 +23,13 @@ export function Topbar({ onOpenSidebar }: TopbarProps) {
 
     try {
       await logoutApi();
-      logout();
-      navigate("/login", { replace: true });
+      toast.success("Đã đăng xuất.");
     } catch {
-      toast.error("Không thể đăng xuất an toàn. Vui lòng thử lại.");
+      toast.error("Đã đăng xuất khỏi thiết bị này nhưng không thể thu hồi phiên trên máy chủ.");
     } finally {
+      logout();
       setIsLoggingOut(false);
+      navigate("/login", { replace: true });
     }
   }
 

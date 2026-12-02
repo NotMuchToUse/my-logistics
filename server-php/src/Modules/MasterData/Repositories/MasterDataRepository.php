@@ -482,12 +482,12 @@ final class MasterDataRepository extends BaseRepository
              FROM user_has_roles uhr
              INNER JOIN roles r ON r.id = uhr.role_id
              WHERE uhr.user_id = :user_id
-               AND r.code IN (\'system_admin\', \'system_dev\')
+               AND r.code IN (\'super_admin\', \'system_admin\')
              LIMIT 1',
         );
         $statement->execute([':user_id' => $userId]);
         if ($statement->fetchColumn() === false) {
-            throw new ApiException('403_FORBIDDEN', 'Chỉ Quản trị viên hoặc Dev hệ thống được quản lý danh mục.');
+            throw new ApiException('403_FORBIDDEN', 'Chỉ quản trị viên hệ thống được quản lý danh mục.');
         }
     }
 

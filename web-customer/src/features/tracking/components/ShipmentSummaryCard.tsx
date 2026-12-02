@@ -9,10 +9,7 @@ import {
 } from "@/components/ui/card";
 import {
   formatTrackingDate,
-  getBranchLocation,
-  getBranchNameAndCode,
   getShipmentStatusLabel,
-  getServiceName,
   getTrackingTimestamp,
 } from "@/features/tracking/constants/tracking.constants";
 import type { PublicTrackingShipment } from "@/features/tracking/types/tracking.types";
@@ -24,13 +21,7 @@ interface ShipmentSummaryCardProps {
 export function ShipmentSummaryCard({
   shipment,
 }: ShipmentSummaryCardProps) {
-  const latestHistory = shipment.shipment_status_history
-    .filter(
-      (item) =>
-        item.is_public_visible === undefined ||
-        item.is_public_visible === true ||
-        item.is_public_visible === 1,
-    )
+  const latestHistory = shipment.timeline
     .reduce<string | undefined>(
       (latest, item) =>
         !latest ||
@@ -39,7 +30,7 @@ export function ShipmentSummaryCard({
           : latest,
       undefined,
     );
-  const lastUpdated = shipment.updated_at ?? latestHistory ?? shipment.created_at;
+  const lastUpdated = latestHistory ?? shipment.created_at;
 
   return (
     <Card>
@@ -57,10 +48,12 @@ export function ShipmentSummaryCard({
           <div>
             <p className="text-xs text-muted-foreground">Nơi gửi</p>
             <p className="mt-1 font-medium">
-              {getBranchNameAndCode(shipment.origin_branch_id)}
+              {shipment.origin_branch.name ?? "Chưa có thông tin bưu cục"}
+              {shipment.origin_branch.code &&
+                ` · ${shipment.origin_branch.code}`}
             </p>
             <p className="text-sm text-muted-foreground">
-              {getBranchLocation(shipment.origin_branch_id)}
+              {shipment.sender.district_name}, {shipment.sender.province_name}
             </p>
           </div>
           <ArrowRight
@@ -70,10 +63,13 @@ export function ShipmentSummaryCard({
           <div>
             <p className="text-xs text-muted-foreground">Nơi nhận</p>
             <p className="mt-1 font-medium">
-              {getBranchNameAndCode(shipment.destination_branch_id)}
+              {shipment.destination_branch.name ?? "Chưa có thông tin bưu cục"}
+              {shipment.destination_branch.code &&
+                ` · ${shipment.destination_branch.code}`}
             </p>
             <p className="text-sm text-muted-foreground">
-              {getBranchLocation(shipment.destination_branch_id)}
+              {shipment.recipient.district_name},{" "}
+              {shipment.recipient.province_name}
             </p>
           </div>
         </div>
@@ -82,13 +78,15 @@ export function ShipmentSummaryCard({
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">Người gửi</p>
             <p className="text-sm text-muted-foreground">
-              Điện thoại đã che: {shipment.sender_phone_masked}
+              {shipment.sender.name ?? "Người gửi"} · Điện thoại đã che:{" "}
+              {shipment.sender.phone_masked ?? "Chưa có thông tin"}
             </p>
           </div>
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">Người nhận</p>
             <p className="text-sm text-muted-foreground">
-              Điện thoại đã che: {shipment.recipient_phone_masked}
+              {shipment.recipient.name ?? "Người nhận"} · Điện thoại đã che:{" "}
+              {shipment.recipient.phone_masked ?? "Chưa có thông tin"}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -99,7 +97,7 @@ export function ShipmentSummaryCard({
             <div>
               <p className="text-xs text-muted-foreground">Dịch vụ</p>
               <p className="font-medium">
-                {getServiceName(shipment.service_type_id)}
+                {shipment.service.name ?? shipment.service.code ?? "Dịch vụ"}
               </p>
             </div>
           </div>

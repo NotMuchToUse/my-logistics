@@ -17,7 +17,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import type { AddressBookMockRecord } from "../api/address-book.api";
+import type { AddressBookRecord } from "../api/address-book.api";
 import type { AddressType } from "../types/address-book.types";
 
 const ADDRESS_TYPE_LABELS: Record<AddressType, string> = {
@@ -35,18 +35,15 @@ export interface AddressCardGeographyNames {
 }
 
 export interface AddressCardProps {
-  address: AddressBookMockRecord;
+  address: AddressBookRecord;
   geography: AddressCardGeographyNames;
   canEdit: boolean;
   canDelete: boolean;
-  canSetDefault: boolean;
   actionUnavailableMessage: string;
-  defaultAddressNotice: string;
   isSaving?: boolean;
   isDeleting?: boolean;
-  onEdit: (mockId: string) => void | Promise<void>;
-  onRequestDelete: (mockId: string) => void;
-  onSetDefault?: (mockId: string) => void | Promise<void>;
+  onEdit: (addressId: string) => void | Promise<void>;
+  onRequestDelete: (addressId: string) => void;
 }
 
 function getGeographyLabel(name: string | null): string {
@@ -58,24 +55,16 @@ export function AddressCard({
   geography,
   canEdit,
   canDelete,
-  canSetDefault,
   actionUnavailableMessage,
-  defaultAddressNotice,
   isSaving = false,
   isDeleting = false,
   onEdit,
   onRequestDelete,
-  onSetDefault,
 }: AddressCardProps) {
   const actionHelpId = useId();
   const label = address.label.trim() || "Địa chỉ đã lưu";
   const isBusy = isSaving || isDeleting;
   const canRunDelete = canDelete && !address.is_default && !isBusy;
-  const canRunSetDefault =
-    canSetDefault &&
-    !address.is_default &&
-    onSetDefault !== undefined &&
-    !isBusy;
   const busyMessage = isSaving
     ? "Đang lưu địa chỉ..."
     : isDeleting
@@ -85,9 +74,7 @@ export function AddressCard({
     ? busyMessage
     : !canEdit || (!address.is_default && !canDelete)
       ? actionUnavailableMessage
-      : address.is_default || !canRunSetDefault
-        ? defaultAddressNotice
-        : null;
+      : null;
 
   return (
     <Card
@@ -163,7 +150,7 @@ export function AddressCard({
               !canEdit || isBusy ? actionHelpId : undefined
             }
             onClick={() => {
-              void onEdit(address.mock_id);
+              void onEdit(address.public_id);
             }}
           >
             {isSaving ? (
@@ -187,7 +174,7 @@ export function AddressCard({
             aria-describedby={
               !canRunDelete ? actionHelpId : undefined
             }
-            onClick={() => onRequestDelete(address.mock_id)}
+            onClick={() => onRequestDelete(address.public_id)}
           >
             {isDeleting ? (
               <LoaderCircle
@@ -200,27 +187,6 @@ export function AddressCard({
             Xóa
           </Button>
 
-          {!address.is_default && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="min-w-0 flex-1 sm:flex-none"
-              disabled={!canRunSetDefault}
-              aria-label={`Đặt địa chỉ mặc định: ${label}`}
-              aria-describedby={
-                !canRunSetDefault ? actionHelpId : undefined
-              }
-              onClick={() => {
-                if (onSetDefault) {
-                  void onSetDefault(address.mock_id);
-                }
-              }}
-            >
-              <Star className="h-4 w-4" aria-hidden="true" />
-              Đặt mặc định
-            </Button>
-          )}
         </div>
 
         {actionHelpMessage && (

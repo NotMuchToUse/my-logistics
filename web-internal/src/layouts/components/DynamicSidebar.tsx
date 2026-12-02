@@ -27,7 +27,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
-import { USE_MOCK } from "@/core/api/axiosClient";
 import {
   canAccessScopeAction,
   type ScopeAction,
@@ -267,16 +266,19 @@ export interface DynamicSidebarProps {
 }
 
 export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
+  const isMock = import.meta.env.VITE_USE_MOCK === "true";
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const isAdminPreview = useAuthStore((state) => state.isAdminPreview());
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const roles = useAuthStore((state) => state.roles);
   const permissions = useAuthStore((state) => state.permissions);
   const hasRole = useAuthStore((state) => state.hasRole);
+  const hasAdministrativeAccess =
+    hasRole("system_admin") || hasRole("system_dev");
   const activeScope = useBranchScopeStore((state) => state.activeScope);
   const canPreviewDriverGps = isAdminPreview || canAccessDriverGpsMock({
     isDevelopment: import.meta.env.DEV,
-    isMock: USE_MOCK,
+    isMock,
     isAuthenticated,
     roles,
     permissions,
@@ -306,7 +308,10 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
                 : (item.roles === undefined ||
                     item.roles.some((role) => hasRole(role))) &&
                   (item.permissionCode === null
-                    ? isAdminPreview || USE_MOCK || hasPermission("*")
+                    ? isAdminPreview ||
+                      hasAdministrativeAccess ||
+                    isMock ||
+                      hasPermission("*")
                     : hasPermission(item.permissionCode)) &&
                   (!item.scopeAction ||
                     canAccessScopeAction(activeScope, item.scopeAction, roles)),

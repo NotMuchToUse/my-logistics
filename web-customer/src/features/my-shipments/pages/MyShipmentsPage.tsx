@@ -62,7 +62,7 @@ function getRecordAmount(record: ShipmentHistoryRecord): string {
 }
 
 function isCancellable(request: PickupRequestRecord): boolean {
-  return request.status === "pending";
+  return request.status === "pending" || request.status === "assigned";
 }
 
 export function MyShipmentsPage() {
@@ -165,6 +165,9 @@ export function MyShipmentsPage() {
           </div>
           <p className="text-sm text-muted-foreground">
             Theo dõi vận đơn, yêu cầu lấy hàng và hành trình giao nhận.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Hiện API khách hàng cung cấp lịch sử yêu cầu lấy hàng; lịch sử vận đơn riêng chưa có route trong server.
           </p>
         </div>
         <Button
