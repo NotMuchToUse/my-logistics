@@ -1,11 +1,18 @@
 import type {
+  CodDebtBranchRow,
   CodDebtReport,
   ReportsFilters,
   ShipmentBreakdownRow,
   ShipmentsSummaryReport,
 } from "../types/reports-analytics.types";
 
-const mockBreakdown: ShipmentBreakdownRow[] = [
+interface MockShipmentBreakdownRow extends ShipmentBreakdownRow {
+  service_id: number;
+  service_name: string;
+  outstanding_cod: number;
+}
+
+const mockBreakdown: MockShipmentBreakdownRow[] = [
   {
     branch_id: 3,
     branch_name: "Chi nhánh Đà Nẵng",
@@ -127,10 +134,6 @@ export function getMockShipmentsSummary(
     0,
   );
   const totalCod = breakdown.reduce((sum, row) => sum + row.total_cod, 0);
-  const outstandingCod = breakdown.reduce(
-    (sum, row) => sum + row.outstanding_cod,
-    0,
-  );
   const dates = daysBetween(filters.from_date, filters.to_date);
   const dailyTrend = dates.map((date, index) => {
       const dailyTotal =
@@ -152,13 +155,26 @@ export function getMockShipmentsSummary(
   return {
     total_shipments: totalShipments,
     delivered_shipments: deliveredShipments,
+    in_transit_shipments: 0,
+    pending_shipments: 0,
+    returned_shipments: totalShipments - deliveredShipments,
+    cancelled_shipments: 0,
     delivery_success_rate: totalShipments
       ? Number(((deliveredShipments / totalShipments) * 100).toFixed(1))
       : 0,
+    total_freight_amount: 0,
     total_cod: totalCod,
-    outstanding_cod: outstandingCod,
+    delivered_cod_amount: totalCod,
     daily_trend: dailyTrend,
-    breakdown,
+    breakdown: breakdown.map((row) => ({
+      branch_id: row.branch_id,
+      branch_name: row.branch_name,
+      total_shipments: row.total_shipments,
+      delivered_shipments: row.delivered_shipments,
+      failed_shipments: row.failed_shipments,
+      delivery_success_rate: row.delivery_success_rate,
+      total_cod: row.total_cod,
+    })),
   };
 }
 
@@ -170,13 +186,61 @@ export function getMockCodDebt(filters: ReportsFilters): CodDebtReport {
       row.due_date >= filters.from_date &&
       row.due_date <= filters.to_date,
   );
-  const totalCod = rows.reduce((sum, row) => sum + row.cod_amount, 0);
   const collectedCod = rows.reduce((sum, row) => sum + row.collected_cod, 0);
+  const outstandingCod = rows.reduce((sum, row) => sum + row.outstanding_cod, 0);
+  const pendingAmount = rows
+    .filter((row) => row.status === "pending")
+    .reduce((sum, row) => sum + row.cod_amount, 0);
+  const driverHoldingAmount = rows
+    .filter((row) => row.status === "partial")
+    .reduce((sum, row) => sum + row.outstanding_cod, 0);
+  const branches = new Map<number, CodDebtBranchRow>();
+  for (const row of rows) {
+    const branch = branches.get(row.branch_id) ?? {
+      branch_id: row.branch_id,
+      branch_code: "",
+      branch_name: row.branch_name,
+      pending_amount: 0,
+      driver_holding_amount: 0,
+      branch_holding_amount: 0,
+      remitted_amount: 0,
+      settled_amount: 0,
+    };
+    if (row.status === "pending") {
+      branch.pending_amount += row.cod_amount;
+    } else if (row.status === "partial") {
+      branch.driver_holding_amount += row.outstanding_cod;
+      branch.branch_holding_amount += row.collected_cod;
+    } else if (row.status === "collected") {
+      branch.branch_holding_amount += row.collected_cod;
+    }
+    branches.set(row.branch_id, branch);
+  }
 
   return {
-    total_cod: totalCod,
-    collected_cod: collectedCod,
-    outstanding_cod: totalCod - collectedCod,
-    rows,
+    summary: {
+      pending_count: rows.filter((row) => row.status === "pending").length,
+      pending_amount: pendingAmount,
+      total_cod_amount: collectedCod + outstandingCod,
+      collected_cod_amount: collectedCod,
+      driver_holding_count: rows.filter((row) => row.status === "partial").length,
+      driver_holding_amount: driverHoldingAmount,
+      branch_holding_count: rows.filter((row) => row.collected_cod > 0).length,
+      branch_holding_amount: collectedCod,
+      customer_payable_count: rows.filter((row) => row.outstanding_cod > 0).length,
+      customer_payable_amount: outstandingCod,
+      settled_count: 0,
+      settled_amount: 0,
+    },
+    by_branch: [...branches.values()],
+    by_customer: rows.map((row) => ({
+      customer_id: null,
+      customer_code: row.shipment_code,
+      customer_name: row.recipient_name,
+      shipment_count: 1,
+      unsettled_cod_amount: row.outstanding_cod,
+      freight_amount: 0,
+      net_customer_payable: row.outstanding_cod,
+    })),
   };
 }

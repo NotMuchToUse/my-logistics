@@ -6,6 +6,7 @@ export type RemittanceStatus =
 
 export interface Remittance {
   public_id: string;
+  remittance_code: string;
   branch_id: number;
   branch_code?: string | null;
   branch_name?: string | null;
@@ -14,21 +15,30 @@ export interface Remittance {
   submitted_by_name?: string | null;
   receipt_image_url: string | null;
   status: RemittanceStatus;
-  journal_ref?: string | null;
+  reject_reason?: string | null;
   note?: string | null;
+  version: number;
 }
 
 export interface RemittanceVerificationInput {
   status: Extract<RemittanceStatus, "verified" | "rejected">;
-  journal_ref: string | null;
   note: string | null;
+  reject_reason: string | null;
 }
 
-export type CustomerInvoiceStatus = "open" | "settled";
+export type CustomerInvoiceStatus =
+  | "draft"
+  | "issued"
+  | "partially_settled"
+  | "settled"
+  | "overdue"
+  | "cancelled";
 
 export interface CustomerInvoice {
   public_id: string;
-  customer_id: string | null;
+  invoice_code: string;
+  customer_id: number | null;
+  customer_code: string;
   customer_name: string;
   billing_period: string;
   ngtts_freight_amount: number;
@@ -38,9 +48,14 @@ export interface CustomerInvoice {
   status: CustomerInvoiceStatus;
   created_at: string;
   settled_at?: string | null;
+  version: number;
 }
 
-export type CustomerInvoiceInput = Omit<
-  CustomerInvoice,
-  "public_id" | "status" | "created_at" | "settled_at"
->;
+export interface CustomerInvoiceInput {
+  customer_id: number;
+  billing_period_start: string;
+  billing_period_end: string;
+  due_date: string | null;
+  compensation_offset_amount: number;
+  note: string | null;
+}

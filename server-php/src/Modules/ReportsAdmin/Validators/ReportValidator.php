@@ -6,7 +6,7 @@ final class ReportValidator
 {
     /**
      * @param array<string, mixed> $query
-     * @return array{from: string, to: string, branch_id: ?int, customer_id: ?int}
+     * @return array{from: string, to: string, branch_id: ?int, customer_id: ?int, service_type_id: ?int}
      */
     public function validateShipmentsSummaryQuery(array $query): array
     {
@@ -22,17 +22,21 @@ final class ReportValidator
         $customerId = isset($query['customer_id']) && trim((string) $query['customer_id']) !== ''
             ? $this->positiveInt($query['customer_id'], 'customer_id', $errors)
             : null;
+        $serviceTypeId = isset($query['service_type_id']) && trim((string) $query['service_type_id']) !== ''
+            ? $this->positiveInt($query['service_type_id'], 'service_type_id', $errors)
+            : null;
         $this->throwIfErrors($errors);
         return [
             'from' => $from,
             'to' => $to,
             'branch_id' => $branchId,
             'customer_id' => $customerId,
+            'service_type_id' => $serviceTypeId,
         ];
     }
     /**
      * @param array<string, mixed> $query
-     * @return array{from: ?string, to: ?string, branch_id: ?int, driver_id: ?int, customer_id: ?int}
+     * @return array{from: ?string, to: ?string, branch_id: ?int, driver_id: ?int, customer_id: ?int, service_type_id: ?int}
      */
     public function validateCodDebtQuery(array $query): array
     {
@@ -51,6 +55,9 @@ final class ReportValidator
         $customerId = isset($query['customer_id']) && trim((string) $query['customer_id']) !== ''
             ? $this->positiveInt($query['customer_id'], 'customer_id', $errors)
             : null;
+        $serviceTypeId = isset($query['service_type_id']) && trim((string) $query['service_type_id']) !== ''
+            ? $this->positiveInt($query['service_type_id'], 'service_type_id', $errors)
+            : null;
         $this->throwIfErrors($errors);
         return [
             'from' => $from,
@@ -58,6 +65,7 @@ final class ReportValidator
             'branch_id' => $branchId,
             'driver_id' => $driverId,
             'customer_id' => $customerId,
+            'service_type_id' => $serviceTypeId,
         ];
     }
     /**
