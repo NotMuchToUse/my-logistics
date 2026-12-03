@@ -9,7 +9,7 @@ import { useBranchCodCollection } from "../hooks/useBranchCodCollection";
 function BranchCodCollectionSession({ onRestart }: { onRestart: () => void }) {
   const collection = useBranchCodCollection();
   const hasDraft = collection.history.some((entry) => entry.status === "draft");
-  const hasSession = collection.scannedTotal !== null;
+  const hasSession = collection.scannedTotal !== null || collection.driverDebts.length > 0 || collection.history.length > 0;
   const selectionBlockedReason = hasDraft
     ? "draft"
     : collection.scanned.length > 0
@@ -19,26 +19,22 @@ function BranchCodCollectionSession({ onRestart }: { onRestart: () => void }) {
     ? JSON.stringify([collection.scope.scope_type, collection.scope.branch_id, collection.scope.warehouse_id])
     : null;
 
-  const blockedReason = !collection.isMockMode
-    ? "Chức năng quét demo chỉ khả dụng trong chế độ Mock."
-    : !collection.hasRead
-      ? "Bạn không có quyền xem công nợ tài xế."
-      : !collection.hasCollect
-        ? "Bạn không có quyền thu tiền demo."
-        : !collection.isScopeValid
-          ? "Vui lòng chọn phạm vi chi nhánh hoặc bưu cục hợp lệ."
-          : !hasSession
-            ? "Phiên demo không khả dụng."
-            : !collection.selectedDriver
-              ? "Vui lòng chọn tài xế trước khi quét demo."
-              : hasDraft
-                ? "Hãy khóa hoặc hủy bảng kê nháp demo trước khi quét."
-                : collection.currentCollection
-                  ? "Hãy bắt đầu bảng kê mới trước khi quét tiếp."
-                  : null;
+  const blockedReason = !collection.hasRead
+    ? "Bạn không có quyền xem công nợ tài xế."
+    : !collection.hasCollect
+      ? "Bạn không có quyền thu tiền COD."
+      : !collection.isScopeValid
+        ? "Vui lòng chọn phạm vi chi nhánh hoặc bưu cục trên thanh điều hướng."
+        : !collection.selectedDriver
+          ? "Vui lòng chọn tài xế trước khi quét vận đơn."
+          : hasDraft
+            ? "Hãy khóa hoặc hủy bảng kê nháp trước khi quét thêm."
+            : collection.currentCollection
+              ? "Hãy bắt đầu bảng kê mới trước khi quét tiếp."
+              : null;
 
-  const canStartNew = collection.isMockMode && collection.hasRead &&
-    collection.hasCollect && collection.isScopeValid && hasSession &&
+  const canStartNew = collection.hasRead &&
+    collection.hasCollect && collection.isScopeValid &&
     !hasDraft && collection.scanned.length === 0 &&
     (collection.currentCollection?.status === "locked" ||
       collection.currentCollection?.status === "cancelled");
@@ -51,7 +47,7 @@ function BranchCodCollectionSession({ onRestart }: { onRestart: () => void }) {
         <p className="text-sm text-muted-foreground">
           Tra cứu công nợ, quét vận đơn và lập bảng kê thu tiền.
         </p>
-        {collection.isMockMode && collection.hasRead && collection.scope && (
+        {collection.hasRead && collection.scope && (
           <p className="text-sm">
             Phạm vi: {collection.scope.scope_type === "branch" ? "Chi nhánh" : "Bưu cục"}{" "}
             <span className="font-mono text-xs font-medium sm:text-sm">{collection.scope.branch_id}</span>
@@ -59,28 +55,18 @@ function BranchCodCollectionSession({ onRestart }: { onRestart: () => void }) {
         )}
       </header>
 
-      {!collection.isMockMode ? (
-        <p role="status" className="rounded-md border p-4 text-sm">
-          Chức năng chưa tích hợp Backend Finance; không có thao tác thu tiền tại trang này.
+      {!collection.isScopeValid ? (
+        <p role="status" className="rounded-md border p-4 text-sm text-muted-foreground">
+          Vui lòng chọn một Chi nhánh hoặc Bưu cục cụ thể trên thanh Phạm vi để xem công nợ và thu tiền COD tài xế.
         </p>
       ) : (
         <>
-          <div role="note" className="space-y-1 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <p className="font-semibold">DEMO — Không phát sinh giao dịch tài chính thật.</p>
-            <p>Dữ liệu demo chỉ tồn tại trong phiên làm việc và sẽ mất khi tải lại trang.</p>
-          </div>
-
           {sessionError && (
             <div role="alert" className="space-y-2 rounded-md border border-destructive p-4 text-sm">
               <p>{sessionError}</p>
-              {collection.hasRead && collection.isScopeValid && (
-                <>
-                  <p>Khởi tạo lại sẽ xóa dữ liệu demo của phiên hiện tại.</p>
-                  <Button type="button" variant="outline" onClick={onRestart}>
-                    Khởi tạo lại phiên Demo
-                  </Button>
-                </>
-              )}
+              <Button type="button" variant="outline" onClick={onRestart}>
+                Tải lại dữ liệu
+              </Button>
             </div>
           )}
 
@@ -89,14 +75,14 @@ function BranchCodCollectionSession({ onRestart }: { onRestart: () => void }) {
               <DriverDebtList
                 driverDebts={collection.driverDebts}
                 currentDebt={collection.currentDebt}
-                isMockMode={collection.isMockMode}
+                isMockMode={true}
                 hasRead={collection.hasRead}
                 isScopeValid={collection.isScopeValid}
                 error={collection.error}
                 selectionBlockedReason={selectionBlockedReason}
                 onSelectDriver={(driverId) => {
                   const result = collection.selectDriver(driverId);
-                  if (!result.ok) toast.error("Không thể chọn tài xế demo. Vui lòng kiểm tra trạng thái và quyền.");
+                  if (!result.ok) toast.error("Không thể chọn tài xế. Vui lòng hoàn tất hoặc hủy bảng kê đang mở.");
                 }}
               />
               <div className="min-w-0 space-y-4">
@@ -109,7 +95,7 @@ function BranchCodCollectionSession({ onRestart }: { onRestart: () => void }) {
                   onScan={collection.scanBarcode}
                 />
                 <CollectionDraft
-                  isMockMode={collection.isMockMode}
+                  isMockMode={true}
                   hasRead={collection.hasRead}
                   hasCollect={collection.hasCollect}
                   isScopeValid={collection.isScopeValid}
@@ -141,12 +127,6 @@ function BranchCodCollectionSession({ onRestart }: { onRestart: () => void }) {
 }
 
 export function BranchCodCollectionPage() {
-  const [sessionVersion, setSessionVersion] = useState(0);
-
-  return (
-    <BranchCodCollectionSession
-      key={sessionVersion}
-      onRestart={() => setSessionVersion((version) => version + 1)}
-    />
-  );
+  const [instanceKey, setInstanceKey] = useState(0);
+  return <BranchCodCollectionSession key={instanceKey} onRestart={() => setInstanceKey((k) => k + 1)} />;
 }

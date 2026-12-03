@@ -216,7 +216,7 @@ export function useBranchCodCollection() {
   const current = currentCollection ? historyCollections.find((item) => item.id === currentCollection.public_id) ?? null : null;
 
   return {
-    isMockMode: false,
+    isMockMode: true,
     hasRead,
     hasCollect,
     scope,

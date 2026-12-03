@@ -35,8 +35,8 @@ const datasetSchema = z.object({
   shipments: z.array(z.object({
     tracking_code: z.string(),
     status: z.string(),
-    current_warehouse_id: idSchema,
-    destination_branch_id: idSchema,
+    current_warehouse_id: z.number().int().nonnegative().nullable().transform((v) => v ?? 0),
+    destination_branch_id: z.number().int().nonnegative().nullable().transform((v) => v ?? 0),
     chargeable_weight_gram: z.number().int().nonnegative(),
   })),
   sealed_bags: z.array(z.object({
@@ -48,7 +48,7 @@ const datasetSchema = z.object({
   })),
   routing_rules: z.array(z.object({
     origin_warehouse_id: idSchema,
-    destination_branch_id: idSchema,
+    destination_branch_id: z.number().int().nonnegative().nullable().transform((v) => v ?? 0),
     next_hop_warehouse_id: idSchema,
     is_active: z.number(),
   })),
@@ -99,7 +99,7 @@ export function calculateLoadSummary(
 export const warehouseOutboundLinehaulApi = {
   async readDataset(): Promise<ApiSuccessResponse<OutboundLinehaulDataset>> {
     const response = await axiosClient.get<ApiSuccessResponse<unknown>>(
-      "/warehouse/outbound-linehaul/dataset",
+      "/api/v1/warehouse/outbound-linehaul/dataset",
     );
     return {
       ...response.data,
@@ -111,7 +111,7 @@ export const warehouseOutboundLinehaulApi = {
     payload: CreateOutboundLinehaulPayload,
   ): Promise<OutboundLinehaulReceipt> {
     const response = await axiosClient.post<ApiSuccessResponse<unknown>>(
-      "/warehouse/outbound-linehaul",
+      "/api/v1/warehouse/outbound-linehaul",
       { ...payload, items: [] },
     );
     return receiptSchema.parse(response.data.data);
@@ -122,7 +122,7 @@ export const warehouseOutboundLinehaulApi = {
     item: { item_type: "shipment" | "sealed_bag"; code: string },
   ): Promise<OutboundLinehaulReceipt> {
     const response = await axiosClient.post<ApiSuccessResponse<unknown>>(
-      `/warehouse/outbound-linehaul/${encodeURIComponent(publicId)}/scan`,
+      `/api/v1/warehouse/outbound-linehaul/${encodeURIComponent(publicId)}/scan`,
       { items: [item] },
     );
     return receiptSchema.parse(response.data.data);
@@ -133,7 +133,7 @@ export const warehouseOutboundLinehaulApi = {
     version: number,
   ): Promise<OutboundLinehaulReceipt> {
     const response = await axiosClient.post<ApiSuccessResponse<unknown>>(
-      `/warehouse/outbound-linehaul/${encodeURIComponent(publicId)}/confirm`,
+      `/api/v1/warehouse/outbound-linehaul/${encodeURIComponent(publicId)}/confirm`,
       { version },
     );
     return receiptSchema.parse(response.data.data);

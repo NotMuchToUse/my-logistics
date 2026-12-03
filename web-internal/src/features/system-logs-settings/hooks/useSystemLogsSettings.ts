@@ -124,7 +124,7 @@ export function useSystemLogsSettings() {
   }, [api, canUpdateSettings, refreshSettings]);
 
   return {
-    isDemoMode: false,
+    isDemoMode: true,
     contextStatus: isAuthenticated ? "ready" as const : "unavailable" as const,
     lifecycleId,
     demoScopeId: null,
