@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { waybillPrintApi } from "../api/waybillPrint.api";
-import { WaybillError } from "../api/waybillPrint.mock";
+import { WaybillError } from "../api/waybillPrint.error";
 import { openPrintFrame } from "../utils/printFrame";
 import { selectPrintParcels } from "../utils/printSelection";
 import { createPendingOperation } from "../utils/pendingOperation";
@@ -88,7 +88,7 @@ export function useWaybillPrint(session: WaybillSession) {
     }
     const currentModel = modelRef.current;
     if (!currentModel || !source) {
-      const failure = new WaybillError("PRINT_DATA_NOT_READY", "Dữ liệu xem trước chưa sẵn sàng.");
+      const failure = new WaybillError("PRINT_DATA_NOT_READY", "Hãy tải vận đơn trước khi thao tác in.");
       setError(failure);
       return false;
     }

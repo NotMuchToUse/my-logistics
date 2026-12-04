@@ -39,8 +39,10 @@ final class NetworkOrgRepository
             $params[':is_active'] = (int) $filters['is_active'];
         }
         if (!empty($filters['search'])) {
-            $where[] = '(b.code LIKE :search OR b.name LIKE :search)';
-            $params[':search'] = '%' . trim((string) $filters['search']) . '%';
+            $where[] = '(b.code LIKE :search_code OR b.name LIKE :search_name)';
+            $search = '%' . trim((string) $filters['search']) . '%';
+            $params[':search_code'] = $search;
+            $params[':search_name'] = $search;
         }
 
         $whereSql = implode(' AND ', $where);
@@ -236,8 +238,10 @@ final class NetworkOrgRepository
             $params[':is_active'] = (int) $filters['is_active'];
         }
         if (!empty($filters['search'])) {
-            $where[] = '(w.code LIKE :search OR w.name LIKE :search)';
-            $params[':search'] = '%' . trim((string) $filters['search']) . '%';
+            $where[] = '(w.code LIKE :search_code OR w.name LIKE :search_name)';
+            $search = '%' . trim((string) $filters['search']) . '%';
+            $params[':search_code'] = $search;
+            $params[':search_name'] = $search;
         }
 
         $whereSql = implode(' AND ', $where);
@@ -439,12 +443,15 @@ final class NetworkOrgRepository
             $search = trim((string) $filters['search']);
             $digits = preg_replace('/\D+/', '', $search) ?? '';
             if (strlen($digits) >= 9) {
-                $where[] = '(u.full_name LIKE :search OR u.email LIKE :search OR u.employee_code LIKE :search OR u.phone_hash = :phone_hash)';
+                $where[] = '(u.full_name LIKE :search_name OR u.email LIKE :search_email OR u.employee_code LIKE :search_employee_code OR u.phone_hash = :phone_hash)';
                 $params[':phone_hash'] = Crypto::hashPhone($digits);
             } else {
-                $where[] = '(u.full_name LIKE :search OR u.email LIKE :search OR u.employee_code LIKE :search)';
+                $where[] = '(u.full_name LIKE :search_name OR u.email LIKE :search_email OR u.employee_code LIKE :search_employee_code)';
             }
-            $params[':search'] = '%' . $search . '%';
+            $searchPattern = '%' . $search . '%';
+            $params[':search_name'] = $searchPattern;
+            $params[':search_email'] = $searchPattern;
+            $params[':search_employee_code'] = $searchPattern;
         }
 
         $whereSql = implode(' AND ', $where);

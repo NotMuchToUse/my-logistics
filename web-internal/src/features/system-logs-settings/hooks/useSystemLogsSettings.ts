@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { createSystemLogsSettingsApi, type SystemLogsSettingsApi } from "../api/system-logs-settings.api.ts";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAuthStore } from "@/core/stores/useAuthStore";
+import { createSystemLogsSettingsApi, type SystemLogsSettingsApi } from "../api/system-logs-settings.api";
 import type {
   DemoAuditLog,
   DemoAuditLogQuery,
@@ -9,344 +10,145 @@ import type {
   DemoPermission,
   DemoScopeId,
   DemoServiceResult,
-  DemoSessionContext,
   DemoSetting,
   DemoSettingUpdate,
   DemoSettingsQuery,
-} from "../types/system-logs-settings.types.ts";
-import { createDemoSessionLifecycle, type IsolatedDemoLifecycle } from "../utils/demoLifecycle.ts";
+} from "../types/system-logs-settings.types";
 
 type Failure = Exclude<DemoServiceResult<never>, { status: "success" }>;
-type AuditFilters = Partial<Omit<DemoAuditLogQuery, "page" | "per_page">>;
-type ErrorFilters = Partial<Omit<DemoErrorLogQuery, "page" | "per_page">>;
+interface LoadState<T> { data: T | null; loading: boolean; error: Failure | null }
 
-interface LoadState<T> {
-  data: T | null;
-  loading: boolean;
-  error: Failure | null;
-}
-
-interface HookState {
-  context: DemoSessionContext | null;
-  auditQuery: DemoAuditLogQuery;
-  audit: LoadState<DemoPaginatedResult<DemoAuditLog>>;
-  auditDetail: LoadState<DemoAuditLog>;
-  errorQuery: DemoErrorLogQuery;
-  errors: LoadState<DemoPaginatedResult<DemoErrorLog>>;
-  errorDetail: LoadState<DemoErrorLog>;
-  settingsQuery: DemoSettingsQuery;
-  settings: LoadState<readonly DemoSetting[]>;
-  submitting: boolean;
-  updateError: Failure | null;
-}
-
-interface Runtime {
-  lifecycle: IsolatedDemoLifecycle;
-  api: SystemLogsSettingsApi;
-  id: symbol;
-}
-
-const isDemoMode = import.meta.env.VITE_USE_MOCK === "true";
-
-function emptyLoad<T>(): LoadState<T> {
-  return { data: null, loading: false, error: null };
-}
-
-function initialState(context: DemoSessionContext | null = null): HookState {
-  return {
-    context,
-    auditQuery: { page: 1, per_page: 30 },
-    audit: emptyLoad(),
-    auditDetail: emptyLoad(),
-    errorQuery: { page: 1, per_page: 30 },
-    errors: emptyLoad(),
-    errorDetail: emptyLoad(),
-    settingsQuery: {},
-    settings: emptyLoad(),
-    submitting: false,
-    updateError: null,
-  };
-}
-
+function emptyLoad<T>(): LoadState<T> { return { data: null, loading: false, error: null } }
 function loaded<T>(result: DemoServiceResult<T>): LoadState<T> {
   return result.status === "success"
     ? { data: result.data, loading: false, error: null }
     : { data: null, loading: false, error: result };
 }
 
-function hasPermission(context: DemoSessionContext | null, permission: DemoPermission): boolean {
-  return context?.status === "ready" &&
-    (context.permissions.includes("*") || context.permissions.includes(permission));
-}
+export function useSystemLogsSettings() {
+  const permissions = useAuthStore((state) => state.permissions);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const lifecycleId = useMemo(() => Symbol("system-logs-settings"), []);
+  const api = useMemo<SystemLogsSettingsApi>(() => createSystemLogsSettingsApi(), []);
+  const [auditQuery, setAuditQuery] = useState<DemoAuditLogQuery>({ page: 1, per_page: 30 });
+  const [errorQuery, setErrorQuery] = useState<DemoErrorLogQuery>({ page: 1, per_page: 30 });
+  const [settingsQuery, setSettingsQuery] = useState<DemoSettingsQuery>({});
+  const [audit, setAudit] = useState<LoadState<DemoPaginatedResult<DemoAuditLog>>>(emptyLoad);
+  const [auditDetail, setAuditDetail] = useState<LoadState<DemoAuditLog>>(emptyLoad);
+  const [errors, setErrors] = useState<LoadState<DemoPaginatedResult<DemoErrorLog>>>(emptyLoad);
+  const [errorDetail, setErrorDetail] = useState<LoadState<DemoErrorLog>>(emptyLoad);
+  const [settings, setSettings] = useState<LoadState<readonly DemoSetting[]>>(emptyLoad);
+  const [submitting, setSubmitting] = useState(false);
+  const [updateError, setUpdateError] = useState<Failure | null>(null);
 
-function createHookStore() {
-  let state = initialState();
-  let runtime: Runtime | null = null;
-  let submission: symbol | null = null;
-  const listeners = new Set<() => void>();
+  const hasPermission = useCallback((permission: DemoPermission) =>
+    permissions.includes("*") || permissions.includes(permission), [permissions]);
+  const canReadLogs = isAuthenticated && hasPermission("monitoring.read");
+  const canReadSettings = isAuthenticated && hasPermission("system.settings.read");
+  const canUpdateSettings = canReadSettings && hasPermission("system.settings.update");
 
-  function publish(next: HookState) {
-    state = next;
-    for (const listener of listeners) listener();
-  }
-
-  function authorize(id: symbol | null, permissions: readonly DemoPermission[]): DemoServiceResult<Runtime> {
-    if (!isDemoMode) return { status: "unavailable", reason: "real-mode" };
-    const context = runtime?.lifecycle.getContext();
-    if (!runtime || !id || runtime.id !== id || context?.status !== "ready" || context.lifecycleId !== id) {
-      return { status: "unavailable", reason: "blocked" };
-    }
-    const activeRuntime = runtime;
-    if (!permissions.every((permission) => activeRuntime.lifecycle.hasPermission(permission))) {
-      return { status: "forbidden" };
-    }
-    return { status: "success", data: activeRuntime };
-  }
-
-  function start() {
-    const lifecycle = createDemoSessionLifecycle();
-    function syncLifecycle() {
-      const context = lifecycle.getContext();
-      runtime = context?.status === "ready"
-        ? { lifecycle, api: createSystemLogsSettingsApi(lifecycle), id: context.lifecycleId }
-        : null;
-      submission = null;
-      const next = initialState(context);
-      if (runtime && hasPermission(context, "monitoring.read")) {
-        next.audit = loaded(runtime.api.listAuditLogs(next.auditQuery));
-        next.errors = loaded(runtime.api.listErrorLogs(next.errorQuery));
-      }
-      if (runtime && hasPermission(context, "system.settings.read")) {
-        next.settings = loaded(runtime.api.listSettings(next.settingsQuery));
-      }
-      publish(next);
-    }
-    const unsubscribe = lifecycle.subscribe(syncLifecycle);
-    syncLifecycle();
-    return () => {
-      runtime = null;
-      submission = null;
-      unsubscribe();
-      lifecycle.dispose();
-      publish(initialState());
-    };
-  }
-
-  function refreshAudit(id: symbol | null): DemoServiceResult<DemoPaginatedResult<DemoAuditLog>> {
-    const access = authorize(id, ["monitoring.read"]);
-    if (access.status !== "success") return access;
-    const result = access.data.api.listAuditLogs(state.auditQuery);
-    if (authorize(id, ["monitoring.read"]).status === "success") {
-      publish({ ...state, audit: loaded(result) });
-    }
+  const refreshAudit = useCallback(async () => {
+    if (!canReadLogs) return { status: "forbidden" as const };
+    setAudit((current) => ({ ...current, loading: true, error: null }));
+    const result = await api.listAuditLogs(auditQuery);
+    setAudit(loaded(result));
     return result;
-  }
+  }, [api, auditQuery, canReadLogs]);
 
-  function refreshErrors(id: symbol | null): DemoServiceResult<DemoPaginatedResult<DemoErrorLog>> {
-    const access = authorize(id, ["monitoring.read"]);
-    if (access.status !== "success") return access;
-    const result = access.data.api.listErrorLogs(state.errorQuery);
-    if (authorize(id, ["monitoring.read"]).status === "success") {
-      publish({ ...state, errors: loaded(result) });
-    }
+  const refreshErrors = useCallback(async () => {
+    if (!canReadLogs) return { status: "forbidden" as const };
+    setErrors((current) => ({ ...current, loading: true, error: null }));
+    const result = await api.listErrorLogs(errorQuery);
+    setErrors(loaded(result));
     return result;
-  }
+  }, [api, errorQuery, canReadLogs]);
 
-  function refreshSettings(id: symbol | null, query: DemoSettingsQuery): DemoServiceResult<readonly DemoSetting[]> {
-    const access = authorize(id, ["system.settings.read"]);
-    if (access.status !== "success") return access;
-    const result = access.data.api.listSettings(query);
-    if (authorize(id, ["system.settings.read"]).status === "success") {
-      publish({ ...state, settings: loaded(result) });
-    }
+  const refreshSettings = useCallback(async () => {
+    if (!canReadSettings) return { status: "forbidden" as const };
+    setSettings((current) => ({ ...current, loading: true, error: null }));
+    const result = await api.listSettings(settingsQuery);
+    setSettings(loaded(result));
     return result;
-  }
+  }, [api, settingsQuery, canReadSettings]);
 
-  function changeAuditQuery(id: symbol | null, patch: Partial<DemoAuditLogQuery>): DemoServiceResult<null> {
-    const access = authorize(id, ["monitoring.read"]);
-    if (access.status !== "success") return access;
-    const auditQuery = { ...state.auditQuery, ...patch };
-    const result = access.data.api.listAuditLogs(auditQuery);
-    const current = authorize(id, ["monitoring.read"]);
-    if (current.status !== "success") return current;
-    publish({ ...state, auditQuery, audit: loaded(result) });
-    return { status: "success", data: null };
-  }
+  useEffect(() => {
+    if (canReadLogs) void refreshAudit();
+  }, [refreshAudit, canReadLogs]);
+  useEffect(() => {
+    if (canReadLogs) void refreshErrors();
+  }, [refreshErrors, canReadLogs]);
+  useEffect(() => {
+    if (canReadSettings) void refreshSettings();
+  }, [refreshSettings, canReadSettings]);
 
-  function changeErrorQuery(id: symbol | null, patch: Partial<DemoErrorLogQuery>): DemoServiceResult<null> {
-    const access = authorize(id, ["monitoring.read"]);
-    if (access.status !== "success") return access;
-    const errorQuery = { ...state.errorQuery, ...patch };
-    const result = access.data.api.listErrorLogs(errorQuery);
-    const current = authorize(id, ["monitoring.read"]);
-    if (current.status !== "success") return current;
-    publish({ ...state, errorQuery, errors: loaded(result) });
-    return { status: "success", data: null };
-  }
+  const setAuditFilters = useCallback((filters: Partial<Omit<DemoAuditLogQuery, "page" | "per_page">>) => {
+    setAuditQuery((current) => ({ ...current, ...filters, page: 1 }));
+    return { status: "success" as const, data: null };
+  }, []);
+  const setErrorFilters = useCallback((filters: Partial<Omit<DemoErrorLogQuery, "page" | "per_page">>) => {
+    setErrorQuery((current) => ({ ...current, ...filters, page: 1 }));
+    return { status: "success" as const, data: null };
+  }, []);
+  const setSettingsFilters = useCallback((filters: DemoSettingsQuery) => {
+    setSettingsQuery(filters);
+    return { status: "success" as const, data: null };
+  }, []);
 
-  function setAuditFilters(id: symbol | null, filters: AuditFilters): DemoServiceResult<null> {
-    return changeAuditQuery(id, { ...filters, page: 1, per_page: state.auditQuery.per_page });
-  }
-
-  function setErrorFilters(id: symbol | null, filters: ErrorFilters): DemoServiceResult<null> {
-    return changeErrorQuery(id, { ...filters, page: 1, per_page: state.errorQuery.per_page });
-  }
-
-  function setSettingsFilters(id: symbol | null, filters: DemoSettingsQuery): DemoServiceResult<null> {
-    const access = authorize(id, ["system.settings.read"]);
-    if (access.status !== "success") return access;
-    const settingsQuery = { ...filters };
-    const result = access.data.api.listSettings(settingsQuery);
-    const current = authorize(id, ["system.settings.read"]);
-    if (current.status !== "success") return current;
-    publish({ ...state, settingsQuery, settings: loaded(result) });
-    return { status: "success", data: null };
-  }
-
-  function openAuditDetail(id: symbol | null, recordId: number): DemoServiceResult<DemoAuditLog> {
-    const access = authorize(id, ["monitoring.read"]);
-    if (access.status !== "success") return access;
-    const result = access.data.api.getAuditLogDetail(recordId);
-    if (authorize(id, ["monitoring.read"]).status === "success") {
-      publish({ ...state, auditDetail: loaded(result) });
-    }
+  const openAuditDetail = useCallback(async (id: number) => {
+    if (!canReadLogs) return { status: "forbidden" as const };
+    setAuditDetail((current) => ({ ...current, loading: true, error: null }));
+    const result = await api.getAuditLogDetail(id);
+    setAuditDetail(loaded(result));
     return result;
-  }
-
-  function openErrorDetail(id: symbol | null, recordId: number): DemoServiceResult<DemoErrorLog> {
-    const access = authorize(id, ["monitoring.read"]);
-    if (access.status !== "success") return access;
-    const result = access.data.api.getErrorLogDetail(recordId);
-    if (authorize(id, ["monitoring.read"]).status === "success") {
-      publish({ ...state, errorDetail: loaded(result) });
-    }
+  }, [api, canReadLogs]);
+  const openErrorDetail = useCallback(async (id: number) => {
+    if (!canReadLogs) return { status: "forbidden" as const };
+    setErrorDetail((current) => ({ ...current, loading: true, error: null }));
+    const result = await api.getErrorLogDetail(id);
+    setErrorDetail(loaded(result));
     return result;
-  }
+  }, [api, canReadLogs]);
 
-  function closeDetail(id: symbol | null, kind: "audit" | "error"): DemoServiceResult<null> {
-    const access = authorize(id, ["monitoring.read"]);
-    if (access.status !== "success") return access;
-    publish(kind === "audit"
-      ? { ...state, auditDetail: emptyLoad() }
-      : { ...state, errorDetail: emptyLoad() });
-    return { status: "success", data: null };
-  }
-
-  async function updateSetting(id: symbol | null, input: DemoSettingUpdate): Promise<DemoServiceResult<DemoSetting>> {
-    const access = authorize(id, ["system.settings.read", "system.settings.update"]);
-    if (access.status !== "success") return access;
-    if (submission !== null) return { status: "unavailable", reason: "blocked" };
-    const currentSubmission = Symbol();
-    submission = currentSubmission;
-    publish({ ...state, submitting: true, updateError: null });
+  const updateSetting = useCallback(async (input: DemoSettingUpdate): Promise<DemoServiceResult<DemoSetting>> => {
+    if (!canUpdateSettings) return { status: "forbidden" };
+    setSubmitting(true);
+    setUpdateError(null);
     try {
-      const copy = { ...input };
-      const beforeSubmit = authorize(id, ["system.settings.read", "system.settings.update"]);
-      if (beforeSubmit.status !== "success") return beforeSubmit;
-      await Promise.resolve();
-      const current = authorize(id, ["system.settings.read", "system.settings.update"]);
-      if (current.status !== "success") return current;
-      const result = current.data.api.updateSetting(copy);
-      const after = authorize(id, ["system.settings.read", "system.settings.update"]);
-      if (after.status !== "success") return after;
-      const settings = result.status === "success"
-        ? loaded(after.data.api.listSettings(state.settingsQuery))
-        : state.settings;
-      const finalAccess = authorize(id, ["system.settings.read", "system.settings.update"]);
-      if (finalAccess.status !== "success") return finalAccess;
-      publish({ ...state, settings, updateError: result.status === "success" ? null : result });
+      const result = await api.updateSetting(input);
+      if (result.status === "success") await refreshSettings();
+      else setUpdateError(result);
       return result;
     } finally {
-      if (submission === currentSubmission) {
-        submission = null;
-        if (authorize(id, ["system.settings.read", "system.settings.update"]).status === "success") {
-          publish({ ...state, submitting: false });
-        }
-      }
+      setSubmitting(false);
     }
-  }
-
-  function setDemoScope(id: symbol | null, scope: DemoScopeId): DemoServiceResult<null> {
-    const access = authorize(id, []);
-    if (access.status !== "success") return access;
-    access.data.lifecycle.setDemoScope(scope);
-    return { status: "success", data: null };
-  }
+  }, [api, canUpdateSettings, refreshSettings]);
 
   return {
-    getSnapshot: () => state,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
-    start,
-    refreshAudit,
-    refreshErrors,
-    refreshSettings,
-    changeAuditQuery,
-    changeErrorQuery,
-    setAuditFilters,
-    setErrorFilters,
-    setSettingsFilters,
-    openAuditDetail,
-    openErrorDetail,
-    closeDetail,
-    updateSetting,
-    setDemoScope,
-  };
-}
-
-export function useSystemLogsSettings() {
-  const [store] = useState(createHookStore);
-  const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  useEffect(() => store.start(), [store]);
-
-  const sessionId = state.context?.lifecycleId ?? null;
-  const canReadLogs = hasPermission(state.context, "monitoring.read");
-  const canReadSettings = hasPermission(state.context, "system.settings.read");
-  const canUpdateSettings = canReadSettings && hasPermission(state.context, "system.settings.update");
-
-  const refreshAudit = useCallback(
-    () => store.refreshAudit(sessionId),
-    [store, sessionId],
-  );
-  const refreshErrors = useCallback(
-    () => store.refreshErrors(sessionId),
-    [store, sessionId],
-  );
-  const refreshSettings = useCallback(
-    () => store.refreshSettings(sessionId, state.settingsQuery),
-    [store, sessionId, state.settingsQuery],
-  );
-
-  return {
-    isDemoMode,
-    contextStatus: state.context?.status ?? "unavailable",
-    get lifecycleId(): symbol | null {
-      return state.context?.status === "ready" ? state.context.lifecycleId : null;
-    },
-    demoScopeId: state.context?.status === "ready" ? state.context.demoScopeId : null,
+    isDemoMode: true,
+    contextStatus: isAuthenticated ? "ready" as const : "unavailable" as const,
+    lifecycleId,
+    demoScopeId: null,
     canReadLogs,
     canReadSettings,
     canUpdateSettings,
-    audit: { ...state.audit, filters: { ...state.auditQuery }, empty: state.audit.data !== null && state.audit.data.items.length === 0, detail: state.auditDetail },
-    errors: { ...state.errors, filters: { ...state.errorQuery }, empty: state.errors.data !== null && state.errors.data.items.length === 0, detail: state.errorDetail, resolution: { status: "blocked" as const } },
-    settings: { ...state.settings, filters: { ...state.settingsQuery }, empty: state.settings.data !== null && state.settings.data.length === 0, submitting: state.submitting, updateError: state.updateError },
-    setDemoScope: (scope: DemoScopeId) => store.setDemoScope(sessionId, scope),
-    setAuditFilters: (filters: AuditFilters) => store.setAuditFilters(sessionId, filters),
-    setAuditPage: (page: number) => store.changeAuditQuery(sessionId, { page }),
-    setAuditPageSize: (per_page: number) => store.changeAuditQuery(sessionId, { page: 1, per_page }),
+    audit: { ...audit, filters: auditQuery, empty: audit.data !== null && audit.data.items.length === 0, detail: auditDetail },
+    errors: { ...errors, filters: errorQuery, empty: errors.data !== null && errors.data.items.length === 0, detail: errorDetail },
+    settings: { ...settings, filters: settingsQuery, empty: settings.data !== null && settings.data.length === 0, submitting, updateError },
+    setDemoScope: (_scope: DemoScopeId) => ({ status: "success" as const, data: null }),
+    setAuditFilters,
+    setAuditPage: (page: number) => setAuditQuery((current) => ({ ...current, page })),
+    setAuditPageSize: (per_page: number) => setAuditQuery((current) => ({ ...current, page: 1, per_page })),
     refreshAudit,
-    openAuditDetail: (id: number) => store.openAuditDetail(sessionId, id),
-    closeAuditDetail: () => store.closeDetail(sessionId, "audit"),
-    setErrorFilters: (filters: ErrorFilters) => store.setErrorFilters(sessionId, filters),
-    setErrorPage: (page: number) => store.changeErrorQuery(sessionId, { page }),
-    setErrorPageSize: (per_page: number) => store.changeErrorQuery(sessionId, { page: 1, per_page }),
+    openAuditDetail,
+    closeAuditDetail: () => { setAuditDetail(emptyLoad()); return { status: "success" as const, data: null }; },
+    setErrorFilters,
+    setErrorPage: (page: number) => setErrorQuery((current) => ({ ...current, page })),
+    setErrorPageSize: (per_page: number) => setErrorQuery((current) => ({ ...current, page: 1, per_page })),
     refreshErrors,
-    openErrorDetail: (id: number) => store.openErrorDetail(sessionId, id),
-    closeErrorDetail: () => store.closeDetail(sessionId, "error"),
-    setSettingsFilters: (filters: DemoSettingsQuery) => store.setSettingsFilters(sessionId, filters),
+    openErrorDetail,
+    closeErrorDetail: () => { setErrorDetail(emptyLoad()); return { status: "success" as const, data: null }; },
+    setSettingsFilters,
     refreshSettings,
-    updateSetting: (input: DemoSettingUpdate) => store.updateSetting(sessionId, input),
+    updateSetting,
   };
 }

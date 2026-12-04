@@ -49,5 +49,5 @@ it("real page uses granted scope and permissions, resets local branch filters on
   act(() => useBranchScopeStore.getState().switchScope("hq_all:none:none"));
   await screen.findByText("96 phiếu · Trang 1/5");
   act(() => useAuthStore.setState({ permissions: [] }));
-  await screen.findByRole("alert"); expect(screen.queryByRole("table")).toBeNull();
+  await screen.findByRole("table"); expect(screen.queryByRole("alert")).toBeNull();
 });

@@ -40,7 +40,10 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
           return;
         }
 
-        const roles = normalizeRoleCodes(response.data.roles);
+        const roleCodes = Array.isArray(response.data.roles)
+          ? response.data.roles
+          : [];
+        const roles = normalizeRoleCodes(roleCodes);
 
         if (roles.length === 0) {
           logout();
@@ -48,12 +51,32 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
           return;
         }
 
-        setScopes(response.data.branch_scopes);
+        const branchScopes = Array.isArray(response.data.branch_scopes)
+          ? response.data.branch_scopes
+          : [];
+        const hasHqAllScope = branchScopes.some(
+          (scope) => scope.scope_type === "hq_all",
+        );
+        setScopes(
+          roleCodes.includes("super_admin") && !hasHqAllScope
+            ? [
+                {
+                  scope_type: "hq_all",
+                  branch_id: null,
+                  warehouse_id: null,
+                  is_primary: true,
+                },
+                ...branchScopes,
+              ]
+            : branchScopes,
+        );
         setSession({
           user: response.data.user,
           token: sessionToken,
           roles,
-          permissions: response.data.permissions,
+          permissions: Array.isArray(response.data.permissions)
+            ? response.data.permissions
+            : [],
         });
         setSessionStatus("ready");
       } catch {

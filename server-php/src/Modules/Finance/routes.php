@@ -80,6 +80,17 @@ return static function (Router $router): void {
     ]);
 
     // 2. Nộp tiền về Trung tâm & Kế toán HQ xác nhận (cash_remittances)
+    $router->post('/api/v1/finance/remittance-receipts', [$controller, 'uploadRemittanceReceipt'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'finance.remit'),
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->get('/api/v1/finance/remittance-receipts/{file_name}', [$controller, 'showRemittanceReceipt'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'finance.read'),
+        $branchScope,
+    ]);
     $router->get('/api/v1/finance/remittances', [$controller, 'indexRemittances'], [
         $auth,
         new PermissionMiddleware($pdo, 'finance.read'),

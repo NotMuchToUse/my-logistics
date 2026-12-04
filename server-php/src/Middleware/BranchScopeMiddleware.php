@@ -31,6 +31,7 @@ final class BranchScopeMiddleware implements MiddlewareInterface
             throw new ApiException('401_UNAUTHORIZED', 'Cần đăng nhập trước khi chọn phạm vi chi nhánh.');
         }
 
+        $hasSuperAdminRole = in_array('super_admin', $auth['roles'] ?? [], true);
         $statement = $this->pdo->prepare(
             'SELECT scope_type, branch_id, warehouse_id
              FROM user_branch_scopes
@@ -38,7 +39,7 @@ final class BranchScopeMiddleware implements MiddlewareInterface
         );
         $statement->execute([':user_id' => (int) $auth['user_id']]);
         $scopeRows = $statement->fetchAll(PDO::FETCH_ASSOC);
-        if ($scopeRows === []) {
+        if ($scopeRows === [] && !$hasSuperAdminRole) {
             throw new ApiException(
                 '403_BRANCH_SCOPE',
                 'Không có quyền thao tác trên chi nhánh/kho này',
@@ -50,7 +51,7 @@ final class BranchScopeMiddleware implements MiddlewareInterface
         $branchRoots = [];
         $postOfficeIds = [];
         $warehouseScopeRows = [];
-        $hasHqScope = false;
+        $hasHqScope = $hasSuperAdminRole;
         foreach ($scopeRows as $scopeRow) {
             $scopeType = (string) $scopeRow['scope_type'];
             $branchId = $this->positiveId($scopeRow['branch_id']);

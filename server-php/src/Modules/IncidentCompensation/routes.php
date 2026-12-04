@@ -39,6 +39,17 @@ return static function (Router $router): void {
     $branchScope = new BranchScopeMiddleware($pdo);
     $idempotency = new IdempotencyMiddleware($pdo);
     // 1. CRUD Sự cố vận đơn (shipment_incidents)
+    $router->get('/api/v1/shipment-incidents/options', [$controller, 'incidentOptions'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'shipment.read'),
+        $branchScope,
+    ]);
+    $router->post('/api/v1/shipment-incidents/evidence', [$controller, 'uploadIncidentEvidence'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'shipment.update_status'),
+        $branchScope,
+        $idempotency,
+    ]);
     $router->get('/api/v1/shipment-incidents', [$controller, 'indexIncidents'], [
         $auth,
         new PermissionMiddleware($pdo, 'shipment.read'),

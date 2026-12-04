@@ -168,6 +168,7 @@ export async function logoutApi(): Promise<ApiSuccessResponse<null>> {
 
   const response = await axiosClient.post<ApiSuccessResponse<null>>(
     "/api/v1/auth/logout",
+    {},
   );
 
   return response.data;

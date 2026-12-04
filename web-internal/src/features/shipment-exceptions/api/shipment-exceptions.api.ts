@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { USE_MOCK } from "@/core/api/axiosClient";
+import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import shipmentMock from "@/mocks/shipment.mock.json";
 import type {
   ApiErrorResponse,
@@ -154,17 +154,6 @@ function createTimestamp(): string {
   return new Date().toISOString();
 }
 
-function createBackendUnavailableError(): ApiErrorResponse {
-  return {
-    success: false,
-    error: {
-      code: "500_INTERNAL_ERROR",
-      message:
-        "Backend Shipment chưa khả dụng trên nhánh nhan; không thể tải dữ liệu vận đơn.",
-    },
-  };
-}
-
 function createInvalidQueryError(field: "page" | "per_page"): ApiErrorResponse {
   return {
     success: false,
@@ -221,14 +210,13 @@ export function getShipmentExceptionCapabilities(
 ): ShipmentExceptionCapabilities {
   if (!useMock) {
     return {
-      canViewList: false,
-      canOpenReturnModal: false,
-      canCreateReturnShipment: false,
-      canOpenForwardModal: false,
-      canCreateForwardShipment: false,
-      canApproveRedelivery: false,
-      unavailableReason:
-        "Backend Shipment chưa triển khai trên nhánh nhan.",
+      canViewList: true,
+      canOpenReturnModal: tab === "pending-return",
+      canCreateReturnShipment: tab === "pending-return",
+      canOpenForwardModal: true,
+      canCreateForwardShipment: true,
+      canApproveRedelivery: true,
+      unavailableReason: undefined,
     };
   }
 
@@ -257,27 +245,56 @@ export function getShipmentExceptionCapabilities(
   };
 }
 
+function mapLiveShipmentItem(row: Record<string, unknown>): ShipmentExceptionListItem {
+  return {
+    public_id: String(row.public_id ?? ""),
+    tracking_code: String(row.tracking_code ?? ""),
+    status: (row.status as ShipmentStatus) ?? "delivery_failed",
+    shipment_type: row.shipment_type as ShipmentExceptionListItem["shipment_type"],
+    recipient_name: row.recipient_name ? String(row.recipient_name) : undefined,
+    recipient_phone_masked: row.recipient_phone_masked ? String(row.recipient_phone_masked) : undefined,
+    origin_branch_id: Number(row.origin_branch_id ?? 1),
+    destination_branch_id: Number(row.destination_branch_id ?? 1),
+    current_branch_id: Number(row.current_branch_id ?? 1),
+    delivery_attempt_count: row.delivery_attempt_count !== undefined ? Number(row.delivery_attempt_count) : undefined,
+    cod_amount: (row.cod_amount as string | number) ?? 0,
+    version: Number(row.version ?? 1),
+    created_at: String(row.created_at ?? createTimestamp()),
+    note: row.note ? String(row.note) : undefined,
+    parent_shipment_id: row.parent_shipment_id ? Number(row.parent_shipment_id) : undefined,
+  };
+}
+
 export async function fetchShipmentExceptionsApi(
   input: ShipmentExceptionsApiQuery,
   useMock: boolean = USE_MOCK,
 ): Promise<ApiPaginationResponse<ShipmentExceptionListItem>> {
-  if (!useMock) {
-    throw createBackendUnavailableError();
-  }
-
-  if (
-    !Number.isSafeInteger(input.page) ||
-    input.page < 1
-  ) {
+  if (!Number.isSafeInteger(input.page) || input.page < 1) {
     throw createInvalidQueryError("page");
   }
-
-  if (
-    !Number.isSafeInteger(input.per_page) ||
-    input.per_page < 1 ||
-    input.per_page > 100
-  ) {
+  if (!Number.isSafeInteger(input.per_page) || input.per_page < 1 || input.per_page > 100) {
     throw createInvalidQueryError("per_page");
+  }
+
+  if (!useMock) {
+    const endpoint = input.tab === "pending-return"
+      ? "/api/v1/shipment-returns/pending"
+      : "/api/v1/shipments";
+    const params: Record<string, string | number> = {
+      page: input.page,
+      per_page: input.per_page,
+    };
+    if (input.tracking_code?.trim()) {
+      params.tracking_code = input.tracking_code.trim();
+    }
+    if (input.tab !== "pending-return") {
+      params.status = "delivery_failed";
+    }
+    const response = await axiosClient.get<ApiPaginationResponse<Record<string, unknown>>>(endpoint, { params });
+    return {
+      ...response.data,
+      data: (response.data.data ?? []).map(mapLiveShipmentItem),
+    };
   }
 
   const fixture = mockFixtureSchema.parse(shipmentMock);
@@ -285,13 +302,8 @@ export async function fetchShipmentExceptionsApi(
   const filteredRows = fixture.pagination_response.data
     .filter((row) => filterByTab(input.tab, row.status))
     .filter((row) => {
-      if (!trackingCode) {
-        return true;
-      }
-
-      return row.tracking_code
-        .toLocaleLowerCase("vi-VN")
-        .includes(trackingCode);
+      if (!trackingCode) return true;
+      return row.tracking_code.toLocaleLowerCase("vi-VN").includes(trackingCode);
     })
     .map(mapListItem);
 
@@ -320,7 +332,31 @@ export async function getShipmentInheritedInfo(
   useMock: boolean = USE_MOCK,
 ): Promise<ShipmentInheritedInfo | null> {
   if (!useMock) {
-    throw createBackendUnavailableError();
+    const response = await axiosClient.get<{ data: Record<string, unknown> }>(
+      `/api/v1/shipments/${encodeURIComponent(publicId)}`,
+    );
+    const detail = response.data.data;
+    if (!detail) return null;
+    return {
+      public_id: String(detail.public_id ?? publicId),
+      tracking_code: String(detail.tracking_code ?? ""),
+      shipment_type: detail.shipment_type as ShipmentInheritedInfo["shipment_type"],
+      sender_name: String(detail.sender_name ?? ""),
+      sender_phone_masked: String(detail.sender_phone_masked ?? ""),
+      sender_address: String(detail.sender_address ?? ""),
+      sender_province_id: Number(detail.sender_province_id ?? 1),
+      sender_district_id: Number(detail.sender_district_id ?? 1),
+      sender_ward_id: Number(detail.sender_ward_id ?? 1),
+      parcel_count: Number(detail.parcel_count ?? 1),
+      cod_amount: (detail.cod_amount as string | number) ?? 0,
+      recipient_name: String(detail.recipient_name ?? ""),
+      recipient_phone_masked: String(detail.recipient_phone_masked ?? ""),
+      recipient_address: String(detail.recipient_address ?? ""),
+      recipient_province_id: Number(detail.recipient_province_id ?? 1),
+      recipient_district_id: Number(detail.recipient_district_id ?? 1),
+      recipient_ward_id: Number(detail.recipient_ward_id ?? 1),
+      destination_branch_id: Number(detail.destination_branch_id ?? 1),
+    };
   }
 
   const fixture = mockFixtureSchema.parse(shipmentMock);
@@ -352,21 +388,42 @@ export async function getShipmentInheritedInfo(
   };
 }
 
+async function fetchCurrentShipmentVersion(publicId: string): Promise<number> {
+  const response = await axiosClient.get<{ data: { version?: number } }>(
+    `/api/v1/shipments/${encodeURIComponent(publicId)}`,
+  );
+  return Number(response.data?.data?.version ?? 1);
+}
+
 export async function createReturnShipmentApi(
-  _publicId: string,
-): Promise<never> {
-  throw createBackendUnavailableError();
+  publicId: string,
+): Promise<unknown> {
+  const version = await fetchCurrentShipmentVersion(publicId);
+  const response = await axiosClient.post(
+    `/api/v1/shipments/${encodeURIComponent(publicId)}/return-process`,
+    { action: "create_return_shipment", version },
+  );
+  return response.data;
 }
 
 export async function createForwardShipmentApi(
-  _publicId: string,
-  _request: ForwardShipmentRequest,
-): Promise<never> {
-  throw createBackendUnavailableError();
+  publicId: string,
+  request: ForwardShipmentRequest,
+): Promise<unknown> {
+  const response = await axiosClient.post(
+    `/api/v1/shipments/${encodeURIComponent(publicId)}/forward`,
+    request,
+  );
+  return response.data;
 }
 
 export async function approveRedeliveryApi(
-  _publicId: string,
-): Promise<never> {
-  throw createBackendUnavailableError();
+  publicId: string,
+): Promise<unknown> {
+  const version = await fetchCurrentShipmentVersion(publicId);
+  const response = await axiosClient.post(
+    `/api/v1/shipments/${encodeURIComponent(publicId)}/return-process`,
+    { action: "redeliver", version },
+  );
+  return response.data;
 }

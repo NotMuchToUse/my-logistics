@@ -22,18 +22,18 @@ const rangeFields = {
 
 export const trackingRangeInputSchema = z.object({
   ...rangeFields,
-  branch_id: positiveIdStringSchema.nullable(),
+  branch_id: positiveIdStringSchema,
 }).strict().superRefine((value, context) => {
   if (/^\d+$/.test(value.start_number) && /^\d+$/.test(value.end_number)
-      && BigInt(value.start_number) > BigInt(value.end_number)) {
-    context.addIssue({ code: "custom", path: ["end_number"], message: "Số kết thúc phải lớn hơn hoặc bằng số bắt đầu." });
+      && BigInt(value.start_number) >= BigInt(value.end_number)) {
+    context.addIssue({ code: "custom", path: ["end_number"], message: "Số kết thúc phải lớn hơn số bắt đầu." });
   }
 });
 
 export const trackingRangeRecordSchema = z.object({
   ...rangeFields,
   id: positiveIdStringSchema,
-  branch_id: positiveIdStringSchema.nullable(),
+  branch_id: positiveIdStringSchema,
   current_number: unsignedBigIntStringSchema,
   status: trackingRangeStatusSchema,
   created_at: z.string().min(1),

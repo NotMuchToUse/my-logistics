@@ -149,7 +149,6 @@ export interface DemoErrorLogQuery {
   to?: string;
 }
 
-export type DemoErrorResolutionState = { status: "blocked" };
 
 export interface DemoSettingBase {
   id: number;

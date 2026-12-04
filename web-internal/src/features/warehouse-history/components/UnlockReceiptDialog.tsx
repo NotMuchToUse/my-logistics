@@ -23,7 +23,7 @@ export function UnlockReceiptDialog({ receipt, context, onClose, onRefresh }: { 
       if (updated.public_id !== receipt.public_id || updated.status !== "unlocked" || !Number.isSafeInteger(updated.version) || updated.version <= receipt.version) throw new Error("Invalid unlock response");
       if (mounted.current) {
         onRefresh();
-        toast.success("Đã mở khóa phiếu mô phỏng.");
+        toast.success("Đã mở khóa phiếu.");
         onClose();
       }
     } catch (error) {
@@ -37,7 +37,7 @@ export function UnlockReceiptDialog({ receipt, context, onClose, onRefresh }: { 
         } else {
           if (code === "422_VALIDATION_ERROR" && details?.unlock_reason?.[0]) form.setError("unlock_reason", { message: details.unlock_reason[0] });
           else form.setError("root", { message });
-          if (!["422_VALIDATION_ERROR", "400_BAD_REQUEST", "CONTRACT_BLOCKED"].includes(code)) setUncertain(true);
+          if (!["422_VALIDATION_ERROR", "400_BAD_REQUEST"].includes(code)) setUncertain(true);
         }
       }
     } finally {
@@ -49,7 +49,7 @@ export function UnlockReceiptDialog({ receipt, context, onClose, onRefresh }: { 
   return <Dialog open onOpenChange={(open) => { if (!open && !flight.current) close(); }}>
     <DialogContent showCloseButton={!busy} onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} onPointerDownOutside={(event) => { if (busy) event.preventDefault(); }}>
       <DialogTitle>Mở khóa phiếu xuất kho</DialogTitle>
-      <DialogDescription>{receipt.receipt_code} — Mô phỏng thao tác nhạy cảm. Production phải ghi nhật ký kiểm toán; demo không ghi audit log thật.</DialogDescription>
+      <DialogDescription>{receipt.receipt_code} — Chỉ phiếu xuất chưa bàn giao thực tế mới được mở khóa.</DialogDescription>
       <form className="space-y-4" onSubmit={(event) => { void form.handleSubmit(submit)(event); }}>
         <label htmlFor="unlock-reason" className="block text-sm font-medium">Lý do mở khóa (tối đa 500 ký tự)</label>
         <textarea id="unlock-reason" className="min-h-28 w-full rounded-md border p-3 text-base focus-visible:ring-2 focus-visible:ring-ring sm:text-sm" disabled={busy || uncertain} aria-invalid={!!form.formState.errors.unlock_reason} aria-describedby="unlock-error" {...form.register("unlock_reason")} />

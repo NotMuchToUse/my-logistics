@@ -258,7 +258,7 @@ test("export fetches every page with applied filters, sorting, and current Branc
   assert.deepEqual(calls[0].requestScope, scope);
 });
 
-test("export aborts on context change and never sends MOCK ONLY filters to API mode", async () => {
+test("export aborts on context change and serializes branch filters for API requests", async () => {
   let calls = 0;
   await assert.rejects(
     collectShipmentsForExport({
@@ -278,21 +278,20 @@ test("export aborts on context change and never sends MOCK ONLY filters to API m
   assert.equal(calls, 1);
 
   calls = 0;
-  await assert.rejects(
-    collectShipmentsForExport({
-      filters: { ...defaultFilters, origin_branch_id: "3" },
-      sorting,
-      branchFiltersSupported: false,
-      scope,
-      signal: new AbortController().signal,
-      isContextCurrent: () => true,
-      fetchPage: async () => {
-        calls += 1;
-        return response([], 1, 0);
-      },
-    }),
-  );
-  assert.equal(calls, 0);
+  const branchFilteredRows = await collectShipmentsForExport({
+    filters: { ...defaultFilters, origin_branch_id: "3" },
+    sorting,
+    branchFiltersSupported: false,
+    scope,
+    signal: new AbortController().signal,
+    isContextCurrent: () => true,
+    fetchPage: async () => {
+      calls += 1;
+      return response([], 1, 0);
+    },
+  });
+  assert.deepEqual(branchFilteredRows, []);
+  assert.equal(calls, 1);
 });
 
 test("export rejects over-limit, duplicate, and changing pagination results", async () => {

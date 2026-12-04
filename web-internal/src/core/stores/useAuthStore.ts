@@ -54,6 +54,7 @@ export const useAuthStore = create<AuthState>()(
         normalizeRoleCodes(get().roles).includes(role),
       hasPermission: (code) => {
         if (get().isAdminPreview()) return true;
+        if (normalizeRoleCodes(get().roles).includes("system_admin")) return true;
         const permissions = get().permissions;
         return permissions.includes("*") || permissions.includes(code);
       },

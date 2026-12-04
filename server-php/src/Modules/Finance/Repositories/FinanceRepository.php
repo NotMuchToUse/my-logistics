@@ -38,7 +38,8 @@ final class FinanceRepository
             "SELECT u.id, u.public_id, u.employee_code, u.full_name, u.phone_masked, u.is_active
              FROM users u
              INNER JOIN user_has_roles uhr ON uhr.user_id = u.id
-             INNER JOIN roles r ON r.id = uhr.role_id AND r.code = 'driver'
+             INNER JOIN roles r ON r.id = uhr.role_id
+                 AND r.code IN ('driver', 'pickup_delivery_driver')
              WHERE u.id = :id AND u.deleted_at IS NULL
              LIMIT 1"
         );
@@ -54,10 +55,12 @@ final class FinanceRepository
     public function findCustomerById(int $customerId): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, public_id, customer_code, name, phone_masked, customer_type, branch_id
+            "SELECT id, public_id, customer_code,
+                    COALESCE(NULLIF(company_name, ''), full_name) AS name,
+                    phone_masked, customer_type, NULL AS branch_id
              FROM customers
              WHERE id = :id AND deleted_at IS NULL
-             LIMIT 1'
+             LIMIT 1"
         );
         $stmt->execute([':id' => $customerId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -101,7 +104,8 @@ final class FinanceRepository
             $params[':tracking_code'] = '%' . $query['tracking_code'] . '%';
         }
 
-        $sql = 'SELECT ct.id AS cod_id, ct.shipment_id, ct.driver_id, ct.cod_amount, ct.collected_amount,
+        $sql = 'SELECT ct.id AS cod_id, ct.shipment_id, ct.driver_id,
+                       ct.expected_amount AS cod_amount, ct.collected_amount,
                        ct.collected_at, ct.status, ct.collection_id,
                        s.public_id AS shipment_public_id, s.tracking_code, s.current_branch_id,
                        s.recipient_name, s.recipient_phone_masked, s.delivered_at,
@@ -177,12 +181,11 @@ final class FinanceRepository
         $offset = ($filters['page'] - 1) * $filters['per_page'];
         $sql = "SELECT cc.*, b.code AS branch_code, b.name AS branch_name,
                        du.employee_code AS driver_code, du.full_name AS driver_name, du.phone_masked AS driver_phone_masked,
-                       cu.full_name AS created_by_name, lu.full_name AS locked_by_name, cau.full_name AS cancelled_by_name
+                       cu.full_name AS created_by_name, NULL AS locked_by_name, cau.full_name AS cancelled_by_name
                 FROM cash_collections cc
                 INNER JOIN branches b ON b.id = cc.branch_id
                 LEFT JOIN users du ON du.id = cc.driver_id
-                LEFT JOIN users cu ON cu.id = cc.created_by
-                LEFT JOIN users lu ON lu.id = cc.locked_by
+                LEFT JOIN users cu ON cu.id = cc.accountant_id
                 LEFT JOIN users cau ON cau.id = cc.cancelled_by
                 WHERE {$whereSql}
                 ORDER BY cc.id DESC
@@ -209,11 +212,11 @@ final class FinanceRepository
     {
         $stmt = $this->pdo->prepare(
             'INSERT INTO cash_collections (
-                public_id, collection_code, branch_id, driver_id, shipment_count, total_amount,
-                status, note, version, created_by, updated_by, created_at, updated_at
+                public_id, collection_code, branch_id, driver_id, accountant_id,
+                shipment_count, total_amount, status, version, created_at, updated_at
             ) VALUES (
-                :public_id, :collection_code, :branch_id, :driver_id, 0, 0,
-                :status, :note, 1, :created_by, :updated_by, NOW(), NOW()
+                :public_id, :collection_code, :branch_id, :driver_id, :accountant_id,
+                0, 0, :status, 1, NOW(), NOW()
             )'
         );
         $stmt->execute([
@@ -222,9 +225,7 @@ final class FinanceRepository
             ':branch_id' => $data['branch_id'],
             ':driver_id' => $data['driver_id'],
             ':status' => $data['status'] ?? 'draft',
-            ':note' => $data['note'],
-            ':created_by' => $data['created_by'],
-            ':updated_by' => $data['created_by'],
+            ':accountant_id' => $data['created_by'],
         ]);
 
         return (int) $this->pdo->lastInsertId();
@@ -237,12 +238,11 @@ final class FinanceRepository
     {
         $sql = 'SELECT cc.*, b.code AS branch_code, b.name AS branch_name,
                        du.employee_code AS driver_code, du.full_name AS driver_name, du.phone_masked AS driver_phone_masked,
-                       cu.full_name AS created_by_name, lu.full_name AS locked_by_name, cau.full_name AS cancelled_by_name
+                       cu.full_name AS created_by_name, NULL AS locked_by_name, cau.full_name AS cancelled_by_name
                 FROM cash_collections cc
                 INNER JOIN branches b ON b.id = cc.branch_id
                 LEFT JOIN users du ON du.id = cc.driver_id
-                LEFT JOIN users cu ON cu.id = cc.created_by
-                LEFT JOIN users lu ON lu.id = cc.locked_by
+                LEFT JOIN users cu ON cu.id = cc.accountant_id
                 LEFT JOIN users cau ON cau.id = cc.cancelled_by
                 WHERE cc.public_id = :public_id
                 LIMIT 1' . ($forUpdate ? ' FOR UPDATE' : '');
@@ -274,7 +274,8 @@ final class FinanceRepository
             return null;
         }
 
-        $sql = 'SELECT ct.*, s.public_id AS shipment_public_id, s.tracking_code, s.current_branch_id,
+        $sql = 'SELECT ct.*, ct.expected_amount AS cod_amount,
+                       s.public_id AS shipment_public_id, s.tracking_code, s.current_branch_id,
                        s.recipient_name, s.recipient_phone_masked, s.delivered_at
                 FROM cod_transactions ct
                 INNER JOIN shipments s ON s.id = ct.shipment_id
@@ -293,13 +294,11 @@ final class FinanceRepository
         $stmt = $this->pdo->prepare(
             'UPDATE cod_transactions
              SET collection_id = :collection_id,
-                 updated_by = :updated_by,
                  updated_at = NOW()
              WHERE id = :id'
         );
         $stmt->execute([
             ':collection_id' => $collectionId,
-            ':updated_by' => $updatedBy,
             ':id' => $codId,
         ]);
     }
@@ -309,12 +308,10 @@ final class FinanceRepository
         $stmt = $this->pdo->prepare(
             'UPDATE cod_transactions
              SET collection_id = NULL,
-                 updated_by = :updated_by,
                  updated_at = NOW()
              WHERE id = :id'
         );
         $stmt->execute([
-            ':updated_by' => $updatedBy,
             ':id' => $codId,
         ]);
     }
@@ -324,13 +321,11 @@ final class FinanceRepository
         $stmt = $this->pdo->prepare(
             'UPDATE cod_transactions
              SET collection_id = NULL,
-                 updated_by = :updated_by,
                  updated_at = NOW()
              WHERE collection_id = :collection_id'
         );
         $stmt->execute([
             ':collection_id' => $collectionId,
-            ':updated_by' => $updatedBy,
         ]);
     }
 
@@ -342,15 +337,13 @@ final class FinanceRepository
                      SELECT COUNT(*) FROM cod_transactions ct WHERE ct.collection_id = cc.id
                  ),
                  total_amount = (
-                     SELECT COALESCE(SUM(COALESCE(ct.collected_amount, ct.cod_amount)), 0)
+                     SELECT COALESCE(SUM(COALESCE(ct.collected_amount, ct.expected_amount)), 0)
                      FROM cod_transactions ct WHERE ct.collection_id = cc.id
                  ),
-                 updated_by = :updated_by,
                  updated_at = NOW()
              WHERE cc.id = :id'
         );
         $stmt->execute([
-            ':updated_by' => $updatedBy,
             ':id' => $collectionId,
         ]);
     }
@@ -360,12 +353,10 @@ final class FinanceRepository
         $stmt = $this->pdo->prepare(
             'UPDATE cash_collections
              SET version = version + 1,
-                 updated_by = :updated_by,
                  updated_at = NOW()
              WHERE id = :id'
         );
         $stmt->execute([
-            ':updated_by' => $updatedBy,
             ':id' => $collectionId,
         ]);
     }
@@ -375,7 +366,8 @@ final class FinanceRepository
      */
     public function listCodTransactionsByCollectionId(int $collectionId, bool $forUpdate = false): array
     {
-        $sql = 'SELECT ct.*, s.public_id AS shipment_public_id, s.tracking_code,
+        $sql = 'SELECT ct.*, ct.expected_amount AS cod_amount,
+                       s.public_id AS shipment_public_id, s.tracking_code,
                        s.current_branch_id, s.recipient_name, s.recipient_phone_masked, s.delivered_at
                 FROM cod_transactions ct
                 INNER JOIN shipments s ON s.id = ct.shipment_id
@@ -396,14 +388,12 @@ final class FinanceRepository
                  collected_amount = :collected_amount,
                  collected_at = NOW(),
                  status = 'collected_by_branch',
-                 updated_by = :updated_by,
                  updated_at = NOW()
              WHERE id = :id"
         );
         $stmt->execute([
             ':collection_id' => $collectionId,
             ':collected_amount' => $amount,
-            ':updated_by' => $updatedBy,
             ':id' => $codId,
         ]);
     }
@@ -413,18 +403,14 @@ final class FinanceRepository
         $stmt = $this->pdo->prepare(
             "UPDATE cash_collections
              SET status = 'locked',
-                 locked_by = :locked_by,
+                 accountant_id = :accountant_id,
                  locked_at = NOW(),
-                 note = COALESCE(:note, note),
                  version = version + 1,
-                 updated_by = :updated_by,
                  updated_at = NOW()
              WHERE id = :id"
         );
         $stmt->execute([
-            ':locked_by' => $lockedBy,
-            ':note' => $note,
-            ':updated_by' => $lockedBy,
+            ':accountant_id' => $lockedBy,
             ':id' => $collectionId,
         ]);
     }
@@ -438,14 +424,12 @@ final class FinanceRepository
                  cancelled_at = NOW(),
                  cancel_reason = :cancel_reason,
                  version = version + 1,
-                 updated_by = :updated_by,
                  updated_at = NOW()
              WHERE id = :id"
         );
         $stmt->execute([
             ':cancelled_by' => $cancelledBy,
             ':cancel_reason' => $cancelReason,
-            ':updated_by' => $cancelledBy,
             ':id' => $collectionId,
         ]);
     }
@@ -470,11 +454,11 @@ final class FinanceRepository
                 $ph[] = $k;
                 $params[$k] = $bid;
             }
-            $where[] = 'cr.source_branch_id IN (' . implode(', ', $ph) . ')';
+            $where[] = 'cr.from_branch_id IN (' . implode(', ', $ph) . ')';
         }
 
         if ($filters['source_branch_id'] !== null) {
-            $where[] = 'cr.source_branch_id = :source_branch_id';
+            $where[] = 'cr.from_branch_id = :source_branch_id';
             $params[':source_branch_id'] = $filters['source_branch_id'];
         }
         if ($filters['status'] !== null) {
@@ -500,13 +484,20 @@ final class FinanceRepository
         $total = (int) $countStmt->fetchColumn();
 
         $offset = ($filters['page'] - 1) * $filters['per_page'];
-        $sql = "SELECT cr.*, sb.code AS source_branch_code, sb.name AS source_branch_name,
+        $sql = "SELECT cr.*, cr.from_branch_id AS source_branch_id, cr.to_branch_id AS target_branch_id,
+                       (SELECT COUNT(*) FROM cash_remittance_items count_items
+                        WHERE count_items.remittance_id = cr.id) AS collection_count,
+                       (SELECT COALESCE(SUM(count_collections.shipment_count), 0)
+                        FROM cash_remittance_items count_items
+                        INNER JOIN cash_collections count_collections ON count_collections.id = count_items.collection_id
+                        WHERE count_items.remittance_id = cr.id) AS shipment_count,
+                       sb.code AS source_branch_code, sb.name AS source_branch_name,
                        tb.code AS target_branch_code, tb.name AS target_branch_name,
                        cu.full_name AS created_by_name, vu.full_name AS verified_by_name
                 FROM cash_remittances cr
-                INNER JOIN branches sb ON sb.id = cr.source_branch_id
-                LEFT JOIN branches tb ON tb.id = cr.target_branch_id
-                LEFT JOIN users cu ON cu.id = cr.created_by
+                INNER JOIN branches sb ON sb.id = cr.from_branch_id
+                LEFT JOIN branches tb ON tb.id = cr.to_branch_id
+                LEFT JOIN users cu ON cu.id = cr.submitted_by
                 LEFT JOIN users vu ON vu.id = cr.verified_by
                 WHERE {$whereSql}
                 ORDER BY cr.id DESC
@@ -531,36 +522,32 @@ final class FinanceRepository
      */
     public function insertRemittance(array $data): int
     {
+        $status = $data['status'] ?? 'draft';
+        $submittedAt = $status === 'submitted' ? 'NOW()' : 'NULL';
         $stmt = $this->pdo->prepare(
-            'INSERT INTO cash_remittances (
-                public_id, remittance_code, source_branch_id, target_branch_id,
-                collection_count, shipment_count, total_amount, transfer_method,
-                bank_name, bank_account_no, bank_reference_no, receipt_image_url,
-                status, note, version, created_by, updated_by, created_at, updated_at
+            "INSERT INTO cash_remittances (
+                public_id, remittance_code, from_branch_id, to_branch_id, submitted_by,
+                total_amount, transfer_method, bank_name, bank_account_no, bank_reference_no,
+                receipt_image_url, status, submitted_at, version, created_at, updated_at
             ) VALUES (
-                :public_id, :remittance_code, :source_branch_id, :target_branch_id,
-                :collection_count, :shipment_count, :total_amount, :transfer_method,
-                :bank_name, :bank_account_no, :bank_reference_no, :receipt_image_url,
-                :status, :note, 1, :created_by, :updated_by, NOW(), NOW()
-            )'
+                :public_id, :remittance_code, :source_branch_id, :target_branch_id, :submitted_by,
+                :total_amount, :transfer_method, :bank_name, :bank_account_no, :bank_reference_no,
+                :receipt_image_url, :status, {$submittedAt}, 1, NOW(), NOW()
+            )"
         );
         $stmt->execute([
             ':public_id' => $data['public_id'],
             ':remittance_code' => $data['remittance_code'],
             ':source_branch_id' => $data['source_branch_id'],
             ':target_branch_id' => $data['target_branch_id'],
-            ':collection_count' => $data['collection_count'],
-            ':shipment_count' => $data['shipment_count'],
+            ':submitted_by' => $status === 'submitted' ? $data['created_by'] : null,
             ':total_amount' => $data['total_amount'],
             ':transfer_method' => $data['transfer_method'],
             ':bank_name' => $data['bank_name'],
             ':bank_account_no' => $data['bank_account_no'],
             ':bank_reference_no' => $data['bank_reference_no'],
             ':receipt_image_url' => $data['receipt_image_url'],
-            ':status' => $data['status'] ?? 'draft',
-            ':note' => $data['note'],
-            ':created_by' => $data['created_by'],
-            ':updated_by' => $data['created_by'],
+            ':status' => $status,
         ]);
 
         return (int) $this->pdo->lastInsertId();
@@ -607,13 +594,20 @@ final class FinanceRepository
      */
     public function findRemittanceByPublicId(string $publicId, bool $forUpdate = false): ?array
     {
-        $sql = 'SELECT cr.*, sb.code AS source_branch_code, sb.name AS source_branch_name,
+        $sql = 'SELECT cr.*, cr.from_branch_id AS source_branch_id, cr.to_branch_id AS target_branch_id,
+                       (SELECT COUNT(*) FROM cash_remittance_items count_items
+                        WHERE count_items.remittance_id = cr.id) AS collection_count,
+                       (SELECT COALESCE(SUM(count_collections.shipment_count), 0)
+                        FROM cash_remittance_items count_items
+                        INNER JOIN cash_collections count_collections ON count_collections.id = count_items.collection_id
+                        WHERE count_items.remittance_id = cr.id) AS shipment_count,
+                       sb.code AS source_branch_code, sb.name AS source_branch_name,
                        tb.code AS target_branch_code, tb.name AS target_branch_name,
                        cu.full_name AS created_by_name, vu.full_name AS verified_by_name
                 FROM cash_remittances cr
-                INNER JOIN branches sb ON sb.id = cr.source_branch_id
-                LEFT JOIN branches tb ON tb.id = cr.target_branch_id
-                LEFT JOIN users cu ON cu.id = cr.created_by
+                INNER JOIN branches sb ON sb.id = cr.from_branch_id
+                LEFT JOIN branches tb ON tb.id = cr.to_branch_id
+                LEFT JOIN users cu ON cu.id = cr.submitted_by
                 LEFT JOIN users vu ON vu.id = cr.verified_by
                 WHERE cr.public_id = :public_id
                 LIMIT 1' . ($forUpdate ? ' FOR UPDATE' : '');
@@ -658,13 +652,13 @@ final class FinanceRepository
         $extras = [];
         $params = [
             ':status' => $status,
-            ':note' => $note,
-            ':updated_by' => $updatedBy,
             ':id' => $remittanceId,
         ];
 
         if ($markSubmitted) {
             $extras[] = 'submitted_at = NOW()';
+            $extras[] = 'submitted_by = :submitted_by';
+            $params[':submitted_by'] = $updatedBy;
         }
         if ($markVerified) {
             $extras[] = 'verified_by = :verified_by';
@@ -673,7 +667,6 @@ final class FinanceRepository
         }
         if ($rejectReason !== null) {
             $extras[] = 'reject_reason = :reject_reason';
-            $extras[] = 'rejected_at = NOW()';
             $params[':reject_reason'] = $rejectReason;
         }
 
@@ -681,9 +674,7 @@ final class FinanceRepository
         $stmt = $this->pdo->prepare(
             "UPDATE cash_remittances
              SET status = :status,
-                 note = COALESCE(:note, note),
                  version = version + 1,
-                 updated_by = :updated_by,
                  updated_at = NOW(){$extraSql}
              WHERE id = :id"
         );
@@ -694,17 +685,12 @@ final class FinanceRepository
     {
         $stmt = $this->pdo->prepare(
             "UPDATE cod_transactions
-             SET remittance_id = :remittance_id,
-                 remitted_at = NOW(),
-                 status = 'remitted_to_hq',
-                 updated_by = :updated_by,
+             SET status = 'remitted_to_hq',
                  updated_at = NOW()
              WHERE collection_id = :collection_id"
         );
         $stmt->execute([
-            ':remittance_id' => $remittanceId,
             ':collection_id' => $collectionId,
-            ':updated_by' => $updatedBy,
         ]);
     }
 
@@ -714,12 +700,10 @@ final class FinanceRepository
             "UPDATE cash_collections
              SET status = 'unlocked',
                  version = version + 1,
-                 updated_by = :updated_by,
                  updated_at = NOW()
              WHERE id = :id"
         );
         $stmt->execute([
-            ':updated_by' => $updatedBy,
             ':id' => $collectionId,
         ]);
     }
@@ -739,12 +723,30 @@ final class FinanceRepository
                 return ['items' => [], 'total' => 0];
             }
             $ph = [];
+            $allPh = [];
             foreach (array_values($allowedBranchIds) as $i => $bid) {
                 $k = ":aci_{$i}";
                 $ph[] = $k;
                 $params[$k] = $bid;
+                $allK = ":aic_{$i}";
+                $allPh[] = $allK;
+                $params[$allK] = $bid;
             }
-            $where[] = 'c.branch_id IN (' . implode(', ', $ph) . ')';
+            $where[] = 'EXISTS (
+                SELECT 1
+                FROM customer_invoice_items scope_item
+                INNER JOIN shipments scope_shipment ON scope_shipment.id = scope_item.shipment_id
+                WHERE scope_item.invoice_id = ci.id
+                  AND scope_shipment.current_branch_id IN (' . implode(', ', $ph) . ')
+            )';
+            $where[] = 'NOT EXISTS (
+                SELECT 1
+                FROM customer_invoice_items out_of_scope_item
+                INNER JOIN shipments out_of_scope_shipment ON out_of_scope_shipment.id = out_of_scope_item.shipment_id
+                WHERE out_of_scope_item.invoice_id = ci.id
+                  AND (out_of_scope_shipment.current_branch_id IS NULL
+                       OR out_of_scope_shipment.current_branch_id NOT IN (' . implode(', ', $allPh) . '))
+            )';
         }
 
         if ($filters['customer_id'] !== null) {
@@ -771,7 +773,13 @@ final class FinanceRepository
         $total = (int) $countStmt->fetchColumn();
 
         $offset = ($filters['page'] - 1) * $filters['per_page'];
-        $sql = "SELECT ci.*, c.customer_code, c.name AS customer_name, c.phone_masked AS customer_phone_masked,
+        $sql = "SELECT ci.*, c.customer_code,
+                       COALESCE(NULLIF(c.company_name, ''), c.full_name) AS customer_name,
+                       c.phone_masked AS customer_phone_masked,
+                       (SELECT MIN(scope_shipment.current_branch_id)
+                        FROM customer_invoice_items scope_item
+                        INNER JOIN shipments scope_shipment ON scope_shipment.id = scope_item.shipment_id
+                        WHERE scope_item.invoice_id = ci.id) AS customer_branch_id,
                        su.full_name AS settled_by_name
                 FROM customer_invoices ci
                 INNER JOIN customers c ON c.id = ci.customer_id
@@ -802,14 +810,14 @@ final class FinanceRepository
         $stmt = $this->pdo->prepare(
             'INSERT INTO customer_invoices (
                 public_id, invoice_code, customer_id, billing_period_start, billing_period_end,
-                due_date, direction, total_freight_ngtts, total_cod_collected,
-                compensation_offset_amount, net_payable_amount, status, note,
-                version, created_by, updated_by, created_at, updated_at
+                total_shipments, total_freight_ngtts, total_cod_collected,
+                compensation_offset_amount, net_payable_amount, direction, due_date, status,
+                version, created_by, created_at, updated_at
             ) VALUES (
                 :public_id, :invoice_code, :customer_id, :billing_period_start, :billing_period_end,
-                :due_date, :direction, :total_freight_ngtts, :total_cod_collected,
-                :compensation_offset_amount, :net_payable_amount, :status, :note,
-                1, :created_by, :updated_by, NOW(), NOW()
+                :total_shipments, :total_freight_ngtts, :total_cod_collected,
+                :compensation_offset_amount, :net_payable_amount, :direction, :due_date, :status,
+                1, :created_by, NOW(), NOW()
             )'
         );
         $stmt->execute([
@@ -818,16 +826,15 @@ final class FinanceRepository
             ':customer_id' => $data['customer_id'],
             ':billing_period_start' => $data['billing_period_start'],
             ':billing_period_end' => $data['billing_period_end'],
-            ':due_date' => $data['due_date'],
-            ':direction' => $data['direction'],
+            ':total_shipments' => $data['total_shipments'],
             ':total_freight_ngtts' => $data['total_freight_ngtts'],
             ':total_cod_collected' => $data['total_cod_collected'],
             ':compensation_offset_amount' => $data['compensation_offset_amount'],
             ':net_payable_amount' => $data['net_payable_amount'],
+            ':direction' => $data['direction'],
+            ':due_date' => $data['due_date'],
             ':status' => $data['status'] ?? 'issued',
-            ':note' => $data['note'],
             ':created_by' => $data['created_by'],
-            ':updated_by' => $data['created_by'],
         ]);
 
         return (int) $this->pdo->lastInsertId();
@@ -840,15 +847,14 @@ final class FinanceRepository
     {
         $stmt = $this->pdo->prepare(
             'INSERT INTO customer_invoice_items (
-                invoice_id, shipment_id, cod_transaction_id, freight_amount, cod_amount, net_amount, created_at
+                invoice_id, shipment_id, freight_amount, cod_amount, net_amount, created_at
             ) VALUES (
-                :invoice_id, :shipment_id, :cod_transaction_id, :freight_amount, :cod_amount, :net_amount, NOW()
+                :invoice_id, :shipment_id, :freight_amount, :cod_amount, :net_amount, NOW()
             )'
         );
         $stmt->execute([
             ':invoice_id' => $invoiceId,
             ':shipment_id' => $item['shipment_id'],
-            ':cod_transaction_id' => $item['cod_transaction_id'] ?? null,
             ':freight_amount' => $item['freight_amount'],
             ':cod_amount' => $item['cod_amount'],
             ':net_amount' => $item['net_amount'],
@@ -864,9 +870,10 @@ final class FinanceRepository
     {
         $stmt = $this->pdo->prepare(
             "SELECT s.id AS shipment_id, s.tracking_code, s.status AS shipment_status,
-                    COALESCE(s.freight_fee, s.total_fee, 0) AS freight_amount,
+                    s.current_branch_id AS branch_id,
+                    COALESCE(s.total_freight_amount, 0) AS freight_amount,
                     COALESCE(ct.id, NULL) AS cod_transaction_id,
-                    COALESCE(ct.collected_amount, ct.cod_amount, s.cod_amount, 0) AS cod_amount,
+                    COALESCE(ct.collected_amount, ct.expected_amount, s.cod_amount, 0) AS cod_amount,
                     ct.status AS cod_status
              FROM shipments s
              LEFT JOIN cod_transactions ct ON ct.shipment_id = s.id
@@ -895,8 +902,14 @@ final class FinanceRepository
      */
     public function findCustomerInvoiceByPublicId(string $publicId, bool $forUpdate = false): ?array
     {
-        $sql = 'SELECT ci.*, c.customer_code, c.name AS customer_name, c.phone_masked AS customer_phone_masked,
-                       c.branch_id AS customer_branch_id, su.full_name AS settled_by_name
+        $sql = 'SELECT ci.*, c.customer_code,
+                       COALESCE(NULLIF(c.company_name, \'\'), c.full_name) AS customer_name,
+                       c.phone_masked AS customer_phone_masked,
+                       (SELECT MIN(scope_shipment.current_branch_id)
+                        FROM customer_invoice_items scope_item
+                        INNER JOIN shipments scope_shipment ON scope_shipment.id = scope_item.shipment_id
+                        WHERE scope_item.invoice_id = ci.id) AS customer_branch_id,
+                       su.full_name AS settled_by_name
                 FROM customer_invoices ci
                 INNER JOIN customers c ON c.id = ci.customer_id
                 LEFT JOIN users su ON su.id = ci.settled_by
@@ -916,7 +929,8 @@ final class FinanceRepository
     public function listCustomerInvoiceItems(int $invoiceId): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT cii.*, s.tracking_code, s.status AS shipment_status
+            'SELECT cii.*, s.tracking_code, s.status AS shipment_status,
+                    s.current_branch_id AS branch_id
              FROM customer_invoice_items cii
              INNER JOIN shipments s ON s.id = cii.shipment_id
              WHERE cii.invoice_id = :invoice_id
@@ -936,14 +950,12 @@ final class FinanceRepository
                  settled_at = NOW(),
                  payment_reference = COALESCE(:payment_reference, payment_reference),
                  version = version + 1,
-                 updated_by = :updated_by,
                  updated_at = NOW()
              WHERE id = :id"
         );
         $stmt->execute([
             ':settled_by' => $settledBy,
             ':payment_reference' => $paymentReference,
-            ':updated_by' => $settledBy,
             ':id' => $invoiceId,
         ]);
     }
@@ -952,17 +964,16 @@ final class FinanceRepository
     {
         $stmt = $this->pdo->prepare(
             "UPDATE cod_transactions ct
-             INNER JOIN customer_invoice_items cii ON cii.cod_transaction_id = ct.id
+             INNER JOIN customer_invoice_items cii ON cii.shipment_id = ct.shipment_id
              SET ct.customer_invoice_id = :invoice_id,
                  ct.settled_to_customer_at = NOW(),
                  ct.status = 'settled_to_customer',
-                 ct.updated_by = :updated_by,
                  ct.updated_at = NOW()
-             WHERE cii.invoice_id = :invoice_id_where AND cii.cod_transaction_id IS NOT NULL"
+             WHERE cii.invoice_id = :invoice_id_where
+               AND cii.cod_amount > 0"
         );
         $stmt->execute([
             ':invoice_id' => $invoiceId,
-            ':updated_by' => $updatedBy,
             ':invoice_id_where' => $invoiceId,
         ]);
     }

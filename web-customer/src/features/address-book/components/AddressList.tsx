@@ -18,7 +18,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import type { AddressBookCatalogs } from "../api/address-book.api";
-import type { AddressBookMockRecord } from "../api/address-book.api";
+import type { AddressBookRecord } from "../api/address-book.api";
 import type { AddressBookTypeFilter } from "../types/address-book.types";
 import type { useAddressBook } from "../hooks/useAddressBook";
 import { AddressCard, type AddressCardGeographyNames } from "./AddressCard";
@@ -37,8 +37,6 @@ type AddressBookListState = Pick<
   | "hasNoFilteredAddresses"
   | "isSavingAddress"
   | "isDeletingAddress"
-  | "dataSource"
-  | "mockNotice"
   | "capabilities"
   | "reloadAddresses"
   | "openAddForm"
@@ -108,7 +106,7 @@ function createGeographyIndexes(
 }
 
 function resolveAddressGeography(
-  address: AddressBookMockRecord,
+  address: AddressBookRecord,
   indexes: GeographyIndexes,
 ): AddressCardGeographyNames {
   const provinceId = getIdentifierKey(address.province_id);
@@ -183,8 +181,6 @@ export function AddressList({
     hasNoFilteredAddresses,
     isSavingAddress,
     isDeletingAddress,
-    dataSource,
-    mockNotice,
     capabilities,
     reloadAddresses,
     openAddForm,
@@ -260,19 +256,6 @@ export function AddressList({
           )}
         </div>
       </header>
-
-      {dataSource === "mock" && mockNotice && (
-        <aside
-          className="space-y-1 rounded-lg border border-border bg-muted/40 p-4 text-sm"
-          aria-label="Thông tin dữ liệu minh họa"
-        >
-          <p className="font-medium">Dữ liệu minh họa</p>
-          <p className="text-muted-foreground">{mockNotice}</p>
-          <p className="text-muted-foreground">
-            {capabilities.defaultAddressNotice}
-          </p>
-        </aside>
-      )}
 
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-2">
@@ -414,7 +397,7 @@ export function AddressList({
           <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
             {filteredAddresses.map((address) => (
               <AddressCard
-                key={address.mock_id}
+                key={address.public_id}
                 address={address}
                 geography={resolveAddressGeography(
                   address,
@@ -422,9 +405,7 @@ export function AddressList({
                 )}
                 canEdit={capabilities.canEditAddress}
                 canDelete={capabilities.canDeleteAddress(address)}
-                canSetDefault={capabilities.canSetDefaultAddress}
                 actionUnavailableMessage={actionUnavailableMessage}
-                defaultAddressNotice={capabilities.defaultAddressNotice}
                 isSaving={isSavingAddress}
                 isDeleting={isDeletingAddress}
                 onEdit={openEditForm}

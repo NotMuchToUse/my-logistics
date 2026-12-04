@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { useAuthStore } from "@/core/stores/useAuthStore";
-import { USE_MOCK } from "@/core/api/axiosClient";
 import { ContactFields, DraftInput, DraftSelect } from "../components/DraftFields";
 import { shipmentDraftSchema, type ShipmentDraft } from "../schemas/shipment-create.schema";
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "../constants/shipment-create.constants";
@@ -70,10 +69,10 @@ export function ShipmentCreatePage() {
   const values = form.getValues();
   const summary = summarizeParcels(values.parcels ?? []);
   const vas = useShipmentOptions("value-added-services");
-  const quote = USE_MOCK ? calculateMockShipmentQuote(values) : null;
-  const route = USE_MOCK ? getMockRouteFixture(values.sender.provinceId, values.receiver.provinceId) : null;
-  const cargoCategory = USE_MOCK ? getMockCargoCategory(values.cargoCategoryId) : null;
-  const canCollectAtCounter = USE_MOCK && (isAdminPreview || canMockCollectAtCounter(roles));
+  const quote = calculateMockShipmentQuote(values);
+  const route = getMockRouteFixture(values.sender.provinceId, values.receiver.provinceId);
+  const cargoCategory = getMockCargoCategory(values.cargoCategoryId);
+  const canCollectAtCounter = isAdminPreview || canMockCollectAtCounter(roles);
   const [counterCollected, setCounterCollected] = useState(false);
   const [previewSnapshot, setPreviewSnapshot] = useState<string | null>(null);
   const [createdRecord, setCreatedRecord] = useState<{ snapshot: string; result: MockShipmentCreateResult } | null>(null);
@@ -89,7 +88,7 @@ export function ShipmentCreatePage() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  if (!USE_MOCK || (!isAdminPreview && !roles.some((role) => role === "receptionist" || role === "coordinator"))) return <section className="space-y-4"><h1 className="text-xl font-semibold sm:text-2xl">Tạo vận đơn</h1><p role="status">Chức năng chưa sẵn sàng cho tài khoản này. Vui lòng liên hệ quản trị viên.</p></section>;
+  if (!isAdminPreview && !roles.some((role) => role === "receptionist" || role === "coordinator" || role === "system_admin")) return <section className="space-y-4"><h1 className="text-xl font-semibold sm:text-2xl">Tạo vận đơn</h1><p role="status">Chức năng chưa sẵn sàng cho tài khoản này. Vui lòng liên hệ quản trị viên.</p></section>;
 
   const previewShipment = async () => {
     const valid = await form.trigger();

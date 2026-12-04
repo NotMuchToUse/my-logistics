@@ -73,7 +73,6 @@ before(async () => {
   await once(apiServer, "listening");
 
   const address = apiServer.address();
-  process.env.VITE_USE_MOCK = "false";
   process.env.VITE_API_BASE_URL = `http://127.0.0.1:${address.port}`;
   viteServer = await createViteServer({
     configFile: path.resolve("vite.config.ts"),
@@ -101,7 +100,6 @@ before(async () => {
   );
   axiosClient = clientModule.default;
   authStore = storeModule.useCustomerAuthStore;
-  assert.equal(clientModule.USE_MOCK, false);
 });
 
 after(async () => {
@@ -111,11 +109,10 @@ after(async () => {
     await once(apiServer, "close");
   }
   delete process.env.VITE_API_BASE_URL;
-  delete process.env.VITE_USE_MOCK;
   delete globalThis.window;
 });
 
-test("Real login returns the intercepted success envelope without Mock credentials", async () => {
+test("login returns the backend success envelope", async () => {
   scenario = "login-success";
   const response = await authApi.loginApi({
     email: "test-customer@example.invalid",
@@ -150,7 +147,7 @@ test("Real login 401 fails and clears the previous local session", async () => {
   assert.equal(authStore.getState().isAuthenticated, false);
 });
 
-test("a missing registration consent is sent to Backend validation and not Mocked", async () => {
+test("a missing registration consent is sent to backend validation", async () => {
   scenario = "register-no-consent";
 
   await assert.rejects(

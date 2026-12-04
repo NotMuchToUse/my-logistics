@@ -7,31 +7,20 @@ import {
 } from "@/components/ui/card";
 import {
   formatTrackingDate,
-  getBranchLocation,
-  getBranchNameAndCode,
   getShipmentStatusLabel,
   getTrackingTimestamp,
-  getTimelineBranchIds,
 } from "@/features/tracking/constants/tracking.constants";
-import type { PublicTrackingShipment } from "@/features/tracking/types/tracking.types";
+import type { ShipmentStatusHistoryItem } from "@/features/tracking/types/tracking.types";
 
 interface ShipmentTimelineProps {
-  shipment: Pick<
-    PublicTrackingShipment,
-    | "shipment_status_history"
-    | "origin_branch_id"
-    | "destination_branch_id"
-  >;
+  shipment: {
+    timeline?: ShipmentStatusHistoryItem[];
+    shipment_status_history?: ShipmentStatusHistoryItem[];
+  };
 }
 
 export function ShipmentTimeline({ shipment }: ShipmentTimelineProps) {
-  const history = shipment.shipment_status_history
-    .filter(
-      (item) =>
-        item.is_public_visible === undefined ||
-        item.is_public_visible === true ||
-        item.is_public_visible === 1,
-    )
+  const history = (shipment.timeline ?? shipment.shipment_status_history ?? [])
     .slice()
     .sort(
       (first, second) =>
@@ -52,11 +41,6 @@ export function ShipmentTimeline({ shipment }: ShipmentTimelineProps) {
         ) : (
           <ol className="space-y-0">
             {history.map((item, index) => {
-              const branchIds = getTimelineBranchIds(
-                item.to_status,
-                shipment,
-              );
-
               return (
                 <li
                   key={`${item.occurred_at}-${item.to_status}-${index}`}
@@ -85,19 +69,16 @@ export function ShipmentTimeline({ shipment }: ShipmentTimelineProps) {
                     </p>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                       <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                      {branchIds.map((branchId, branchIndex) => (
+                      {item.branch_name && (
                         <span
-                          key={branchId}
                           className="inline-flex items-center gap-2"
                         >
-                          {branchIndex > 0 && <span aria-hidden="true">→</span>}
                           <span>
-                            {getBranchNameAndCode(branchId)}
-                            {getBranchLocation(branchId) &&
-                              ` — ${getBranchLocation(branchId)}`}
+                            {item.branch_name}
+                            {item.branch_code ? ` · ${item.branch_code}` : ""}
                           </span>
                         </span>
-                      ))}
+                      )}
                     </div>
                   </div>
                 </li>

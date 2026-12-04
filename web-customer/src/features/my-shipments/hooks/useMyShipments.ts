@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
 import {
   cancelPickupRequestApi,
   fetchCustomerShipmentsApi,
@@ -28,7 +27,6 @@ function getErrorMessage(error: unknown): string {
 }
 
 export function useMyShipments() {
-  const owner = useCustomerAuthStore((state) => state.customer?.public_id ?? state.user?.public_id ?? "anonymous");
   const [data, setData] = useState<CustomerShipmentsData>({
     shipments: [],
     pickupRequests: [],
@@ -84,14 +82,9 @@ export function useMyShipments() {
       setError(null);
 
       try {
-        if (request.version === undefined) {
-          throw new Error("Không thể hủy vì bản ghi thiếu version hiện tại.");
-        }
         const cancelledRequest = await cancelPickupRequestApi(
-          owner,
           request.public_id,
           reason,
-          request.version,
         );
         setData((current) => ({
           ...current,
@@ -99,28 +92,6 @@ export function useMyShipments() {
             item.public_id === cancelledRequest.public_id
               ? cancelledRequest
               : item,
-          ),
-          shipments: current.shipments.map((shipment) =>
-            shipment.tracking_code === cancelledRequest.tracking_code &&
-            shipment.status === "pending_pickup"
-              ? {
-                  ...shipment,
-                  status: "cancelled",
-                  shipment_status_history: [
-                    ...shipment.shipment_status_history,
-                    {
-                      from_status: "pending_pickup",
-                      to_status: "cancelled",
-                      description: "Yêu cầu lấy hàng đã được khách hàng hủy.",
-                      is_public_visible: 1,
-                      occurred_at: new Date()
-                        .toISOString()
-                        .replace("T", " ")
-                        .slice(0, 19),
-                    },
-                  ],
-                }
-              : shipment,
           ),
         }));
         return true;
@@ -145,7 +116,7 @@ export function useMyShipments() {
         setCancellingPublicId(null);
       }
     },
-    [loadData, owner],
+    [loadData],
   );
 
   return {

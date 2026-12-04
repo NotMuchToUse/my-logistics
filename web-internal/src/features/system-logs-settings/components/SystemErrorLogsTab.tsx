@@ -79,9 +79,7 @@ function SeverityBadge({ level }: { level: DemoErrorSeverity }) {
 function failureMessage(failure: Failure): string {
   if (failure.status === "forbidden") return "Bạn không có quyền xem nhật ký lỗi kỹ thuật.";
   if (failure.status === "validation") return "Dữ liệu yêu cầu không hợp lệ.";
-  return failure.reason === "real-mode"
-    ? "Chế độ dữ liệu thật chưa khả dụng."
-    : "Phiên Demo không còn khả dụng. Vui lòng thử lại.";
+  return "Phiên đăng nhập không còn khả dụng. Vui lòng thử lại.";
 }
 
 function formatTime(value: string): string {
@@ -109,14 +107,13 @@ export function SystemErrorLogsTab({ controller }: SystemErrorLogsTabProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const id = useId();
   const [message, setMessage] = useState<{ owner: typeof refreshErrors; text: string } | null>(null);
-  const available = isDemoMode && contextStatus === "ready" && canReadLogs && lifecycleId !== null;
+  const available = contextStatus === "ready" && canReadLogs && lifecycleId !== null;
   const [draftState, setDraftState] = useState(() => ({
     owner: lifecycleId,
     values: available ? draftFromFilters(errors.filters) : emptyDraft,
   }));
   let draft = draftState.values;
   if (draftState.owner !== lifecycleId) {
-    // Discard the previous lifecycle's draft before React commits this render.
     draft = available ? draftFromFilters(errors.filters) : emptyDraft;
     setDraftState({ owner: lifecycleId, values: draft });
   }
@@ -181,14 +178,13 @@ export function SystemErrorLogsTab({ controller }: SystemErrorLogsTabProps) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight">Nhật ký lỗi kỹ thuật</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Tra cứu lỗi hệ thống trong dữ liệu mô phỏng.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Tra cứu lỗi kỹ thuật đã ghi trong hệ thống.</p>
         </div>
-        <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">DEMO — dữ liệu giả lập</Badge>
       </div>
 
       {!available ? (
         <div role="status" className="rounded-md border bg-muted/30 p-5 text-sm text-muted-foreground">
-          {!isDemoMode ? "Chế độ dữ liệu thật chưa khả dụng." : contextStatus !== "ready" || lifecycleId === null ? "Phiên Demo chưa sẵn sàng." : "Bạn không có quyền xem nhật ký lỗi kỹ thuật."}
+          {!isDemoMode ? "Dữ liệu nhật ký lỗi chưa khả dụng." : contextStatus !== "ready" || lifecycleId === null ? "Phiên làm việc chưa sẵn sàng." : "Bạn không có quyền xem nhật ký lỗi kỹ thuật."}
         </div>
       ) : (
         <>
@@ -205,7 +201,7 @@ export function SystemErrorLogsTab({ controller }: SystemErrorLogsTabProps) {
               </div>
               <div className="space-y-1.5">
                 <label htmlFor={`${id}-code`} className="text-sm font-medium">Mã lỗi</label>
-                <Input id={`${id}-code`} name="error_code" maxLength={100} value={draft.error_code} onChange={(event) => changeDraft("error_code", event.target.value)} placeholder="Mã lỗi Demo" />
+                <Input id={`${id}-code`} name="error_code" maxLength={100} value={draft.error_code} onChange={(event) => changeDraft("error_code", event.target.value)} placeholder="Nhập mã lỗi" />
               </div>
               <div className="space-y-1.5">
                 <label htmlFor={`${id}-keyword`} className="text-sm font-medium">Từ khóa</label>
@@ -226,28 +222,17 @@ export function SystemErrorLogsTab({ controller }: SystemErrorLogsTabProps) {
             </div>
           </form>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/30 p-3">
-            <div className="text-sm text-muted-foreground">
-              <p>Trạng thái xử lý không được cung cấp.</p>
-              <p id={`${id}-resolution-reason`}>Chưa hỗ trợ cập nhật trạng thái xử lý lỗi.</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" size="sm" disabled aria-describedby={`${id}-resolution-reason`}>Đánh dấu đã xử lý</Button>
-              <Button type="button" variant="outline" size="sm" disabled aria-describedby={`${id}-resolution-reason`}>Mở lại</Button>
-            </div>
-          </div>
-
           {displayError && (
             <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{displayError}</div>
           )}
-          {errors.detail.loading && <div role="status" className="text-sm text-muted-foreground">Đang tải chi tiết Demo...</div>}
+          {errors.detail.loading && <div role="status" className="text-sm text-muted-foreground">Đang tải chi tiết...</div>}
           {errors.loading ? (
-            <div role="status" className="rounded-md border p-6 text-center text-sm text-muted-foreground">Đang tải nhật ký lỗi Demo...</div>
+            <div role="status" className="rounded-md border p-6 text-center text-sm text-muted-foreground">Đang tải nhật ký lỗi...</div>
           ) : errors.error ? null : errors.empty ? (
             <div role="status" className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">Không tìm thấy nhật ký lỗi phù hợp.</div>
           ) : errors.data ? (
             <Table className="min-w-[72rem]">
-              <TableCaption className="sr-only">Danh sách nhật ký lỗi kỹ thuật Demo</TableCaption>
+              <TableCaption className="sr-only">Danh sách nhật ký lỗi kỹ thuật</TableCaption>
               <TableHeader>
                 <TableRow>
                   <TableHead scope="col">ID</TableHead>
@@ -255,7 +240,7 @@ export function SystemErrorLogsTab({ controller }: SystemErrorLogsTabProps) {
                   <TableHead scope="col">Mức độ</TableHead>
                   <TableHead scope="col">Mã lỗi</TableHead>
                   <TableHead scope="col">Nội dung lỗi</TableHead>
-                  <TableHead scope="col">Metadata Demo</TableHead>
+                  <TableHead scope="col">Metadata</TableHead>
                   <TableHead scope="col">Trạng thái xử lý</TableHead>
                   <TableHead scope="col">Chi tiết</TableHead>
                 </TableRow>
@@ -276,7 +261,7 @@ export function SystemErrorLogsTab({ controller }: SystemErrorLogsTabProps) {
                     <TableCell>
                       <Button type="button" variant="outline" size="sm" aria-label={`Xem chi tiết lỗi ${row.id}`} onClick={(event) => {
                         triggerRef.current = event.currentTarget;
-                        reportFailure(openErrorDetail(row.id));
+                        void openErrorDetail(row.id).then(reportFailure);
                       }}>
                         <Eye aria-hidden="true" className="h-4 w-4" />Chi tiết
                       </Button>
@@ -292,12 +277,12 @@ export function SystemErrorLogsTab({ controller }: SystemErrorLogsTabProps) {
               <span>Tổng số: {pagination.total} bản ghi</span>
               <div className="flex flex-wrap items-center gap-2">
                 <label htmlFor={`${id}-page-size`}>Số dòng</label>
-                <select id={`${id}-page-size`} value={errors.filters.per_page} onChange={(event) => reportFailure(setErrorPageSize(Number(event.target.value)))} className="h-9 rounded-md border border-input bg-background px-2">
+                <select id={`${id}-page-size`} value={errors.filters.per_page} onChange={(event) => setErrorPageSize(Number(event.target.value))} className="h-9 rounded-md border border-input bg-background px-2">
                   {[5, 10, 20, 30, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
                 </select>
-                <Button type="button" variant="outline" size="icon" aria-label="Trang trước" disabled={errors.loading || pagination.page <= 1} onClick={() => reportFailure(setErrorPage(pagination.page - 1))}><ChevronLeft aria-hidden="true" className="h-4 w-4" /></Button>
+                <Button type="button" variant="outline" size="icon" aria-label="Trang trước" disabled={errors.loading || pagination.page <= 1} onClick={() => setErrorPage(pagination.page - 1)}><ChevronLeft aria-hidden="true" className="h-4 w-4" /></Button>
                 <span aria-live="polite">Trang {pagination.total_pages === 0 ? 0 : pagination.page} / {pagination.total_pages}</span>
-                <Button type="button" variant="outline" size="icon" aria-label="Trang tiếp theo" disabled={errors.loading || pagination.page >= pagination.total_pages} onClick={() => reportFailure(setErrorPage(pagination.page + 1))}><ChevronRight aria-hidden="true" className="h-4 w-4" /></Button>
+                <Button type="button" variant="outline" size="icon" aria-label="Trang tiếp theo" disabled={errors.loading || pagination.page >= pagination.total_pages} onClick={() => setErrorPage(pagination.page + 1)}><ChevronRight aria-hidden="true" className="h-4 w-4" /></Button>
               </div>
             </div>
           )}
@@ -316,16 +301,16 @@ export function SystemErrorLogsTab({ controller }: SystemErrorLogsTabProps) {
           {detail && (
             <>
               <DialogHeader>
-                <DialogTitle>Chi tiết lỗi Demo #{detail.id}</DialogTitle>
-                <DialogDescription>Thông tin lỗi và metadata giả lập, chỉ dùng để xem.</DialogDescription>
+                <DialogTitle>Chi tiết lỗi #{detail.id}</DialogTitle>
+                <DialogDescription>Thông tin chi tiết lỗi kỹ thuật được hệ thống ghi nhận.</DialogDescription>
               </DialogHeader>
               <dl className="grid gap-3 rounded-md border bg-muted/20 p-4 text-sm sm:grid-cols-2">
                 <div><dt className="text-muted-foreground">Thời gian</dt><dd>{formatTime(detail.created_at)}</dd></div>
                 <div><dt className="text-muted-foreground">Mức độ</dt><dd><SeverityBadge level={detail.level} /></dd></div>
                 <div><dt className="text-muted-foreground">Mã lỗi</dt><dd className="break-all font-mono">{detail.error_code}</dd></div>
                 <div><dt className="text-muted-foreground">Trạng thái xử lý</dt><dd>Không có dữ liệu</dd></div>
-                <div><dt className="text-muted-foreground">Phương thức Demo</dt><dd className="break-all">{detail.method ?? "—"}</dd></div>
-                <div><dt className="text-muted-foreground">Đường dẫn Demo</dt><dd className="break-all">{detail.path ?? "—"}</dd></div>
+                <div><dt className="text-muted-foreground">Phương thức</dt><dd className="break-all">{detail.method ?? "—"}</dd></div>
+                <div><dt className="text-muted-foreground">Đường dẫn</dt><dd className="break-all">{detail.path ?? "—"}</dd></div>
                 <div className="sm:col-span-2"><dt className="text-muted-foreground">Nội dung lỗi</dt><dd className="whitespace-pre-wrap break-all">{detail.message}</dd></div>
               </dl>
             </>

@@ -1,4 +1,3 @@
-import { toast } from "sonner";
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import networkOrgMock from "@/mocks/networkOrg.mock.json";
 import type {
@@ -68,35 +67,24 @@ export const networkOrgLocations: NetworkOrgLocations = {
 let nextBranchId = Math.max(...mockBranches.map(({ id }) => id)) + 1;
 let nextWarehouseId = Math.max(...mockWarehouses.map(({ id }) => id)) + 1;
 
-async function runWithDevMock<T>(
-  entity: string,
+async function runWithMockOrApi<T>(
+  _entity: string,
   mockOperation: () => T,
   apiOperation: () => Promise<T>,
 ): Promise<T> {
   if (USE_MOCK) {
     return mockOperation();
   }
-
-  if (!import.meta.env.DEV) {
-    return apiOperation();
-  }
-
-  try {
-    return await apiOperation();
-  } catch (error) {
-    console.warn(`Không gọi được API ${entity}; chuyển sang dữ liệu mẫu dev.`, error);
-    toast.warning(`Không kết nối được API ${entity}; đang dùng dữ liệu mẫu trên máy.`);
-    return mockOperation();
-  }
+  return apiOperation();
 }
 
 export function getBranches(): Promise<Branch[]> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "chi nhánh",
     () => mockBranches.map((branch) => ({ ...branch })),
     async () => {
       const response = await axiosClient.get<ApiPaginationResponse<Branch>>(
-        "/api/v1/admin/branches",
+        "/api/v1/branches",
         { params: { page: 1, per_page: 100 } },
       );
       return response.data.data;
@@ -105,7 +93,7 @@ export function getBranches(): Promise<Branch[]> {
 }
 
 export function createBranch(input: BranchInput): Promise<Branch> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "chi nhánh",
     () => {
       const branch: Branch = {
@@ -118,7 +106,7 @@ export function createBranch(input: BranchInput): Promise<Branch> {
     },
     async () => {
       const response = await axiosClient.post<ApiSuccessResponse<Branch>>(
-        "/api/v1/admin/branches",
+        "/api/v1/branches",
         input,
       );
       return response.data.data;
@@ -127,22 +115,24 @@ export function createBranch(input: BranchInput): Promise<Branch> {
 }
 
 export function updateBranch(
-  id: number,
-  input: BranchInput,
+  publicId: string,
+  input: Partial<BranchInput>,
 ): Promise<Branch> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "chi nhánh",
     () => {
-      const index = mockBranches.findIndex((branch) => branch.id === id);
+      const index = mockBranches.findIndex(
+        (branch) => branch.public_id === publicId,
+      );
       if (index < 0) {
-        throw new Error(`Không tìm thấy đơn vị mạng lưới ${id}.`);
+        throw new Error(`Không tìm thấy đơn vị mạng lưới ${publicId}.`);
       }
       mockBranches[index] = { ...mockBranches[index], ...input };
       return { ...mockBranches[index] };
     },
     async () => {
       const response = await axiosClient.patch<ApiSuccessResponse<Branch>>(
-        `/api/v1/admin/branches/${id}`,
+        `/api/v1/branches/${encodeURIComponent(publicId)}`,
         input,
       );
       return response.data.data;
@@ -150,31 +140,36 @@ export function updateBranch(
   );
 }
 
-export function deleteBranch(id: number): Promise<void> {
-  return runWithDevMock(
+export function deactivateBranch(publicId: string): Promise<Branch> {
+  return runWithMockOrApi(
     "chi nhánh",
     () => {
-      const index = mockBranches.findIndex((branch) => branch.id === id);
+      const index = mockBranches.findIndex(
+        (branch) => branch.public_id === publicId,
+      );
       if (index < 0) {
-        throw new Error(`Không tìm thấy đơn vị mạng lưới ${id}.`);
+        throw new Error(`Không tìm thấy đơn vị mạng lưới ${publicId}.`);
       }
-      mockBranches.splice(index, 1);
+      mockBranches[index] = { ...mockBranches[index], is_active: 0 };
+      return { ...mockBranches[index] };
     },
     async () => {
-      await axiosClient.delete<ApiSuccessResponse<null>>(
-        `/api/v1/admin/branches/${id}`,
+      const response = await axiosClient.patch<ApiSuccessResponse<Branch>>(
+        `/api/v1/branches/${encodeURIComponent(publicId)}`,
+        { is_active: 0 },
       );
+      return response.data.data;
     },
   );
 }
 
 export function getWarehouses(): Promise<Warehouse[]> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "kho bãi",
     () => mockWarehouses.map((warehouse) => ({ ...warehouse })),
     async () => {
       const response = await axiosClient.get<ApiPaginationResponse<Warehouse>>(
-        "/api/v1/admin/warehouses",
+        "/api/v1/warehouses",
         { params: { page: 1, per_page: 100 } },
       );
       return response.data.data;
@@ -183,7 +178,7 @@ export function getWarehouses(): Promise<Warehouse[]> {
 }
 
 export function createWarehouse(input: WarehouseInput): Promise<Warehouse> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "kho bãi",
     () => {
       const warehouse: Warehouse = {
@@ -196,7 +191,7 @@ export function createWarehouse(input: WarehouseInput): Promise<Warehouse> {
     },
     async () => {
       const response = await axiosClient.post<ApiSuccessResponse<Warehouse>>(
-        "/api/v1/admin/warehouses",
+        "/api/v1/warehouses",
         input,
       );
       return response.data.data;
@@ -205,22 +200,24 @@ export function createWarehouse(input: WarehouseInput): Promise<Warehouse> {
 }
 
 export function updateWarehouse(
-  id: number,
-  input: WarehouseInput,
+  publicId: string,
+  input: Partial<WarehouseInput>,
 ): Promise<Warehouse> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "kho bãi",
     () => {
-      const index = mockWarehouses.findIndex((warehouse) => warehouse.id === id);
+      const index = mockWarehouses.findIndex(
+        (warehouse) => warehouse.public_id === publicId,
+      );
       if (index < 0) {
-        throw new Error(`Không tìm thấy kho ${id}.`);
+        throw new Error(`Không tìm thấy kho ${publicId}.`);
       }
       mockWarehouses[index] = { ...mockWarehouses[index], ...input };
       return { ...mockWarehouses[index] };
     },
     async () => {
       const response = await axiosClient.patch<ApiSuccessResponse<Warehouse>>(
-        `/api/v1/admin/warehouses/${id}`,
+        `/api/v1/warehouses/${encodeURIComponent(publicId)}`,
         input,
       );
       return response.data.data;
@@ -228,20 +225,25 @@ export function updateWarehouse(
   );
 }
 
-export function deleteWarehouse(id: number): Promise<void> {
-  return runWithDevMock(
+export function deactivateWarehouse(publicId: string): Promise<Warehouse> {
+  return runWithMockOrApi(
     "kho bãi",
     () => {
-      const index = mockWarehouses.findIndex((warehouse) => warehouse.id === id);
+      const index = mockWarehouses.findIndex(
+        (warehouse) => warehouse.public_id === publicId,
+      );
       if (index < 0) {
-        throw new Error(`Không tìm thấy kho ${id}.`);
+        throw new Error(`Không tìm thấy kho ${publicId}.`);
       }
-      mockWarehouses.splice(index, 1);
+      mockWarehouses[index] = { ...mockWarehouses[index], is_active: 0 };
+      return { ...mockWarehouses[index] };
     },
     async () => {
-      await axiosClient.delete<ApiSuccessResponse<null>>(
-        `/api/v1/admin/warehouses/${id}`,
+      const response = await axiosClient.patch<ApiSuccessResponse<Warehouse>>(
+        `/api/v1/warehouses/${encodeURIComponent(publicId)}`,
+        { is_active: 0 },
       );
+      return response.data.data;
     },
   );
 }

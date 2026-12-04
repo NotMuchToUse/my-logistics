@@ -1,8 +1,8 @@
-import { USE_MOCK } from "@/core/api/axiosClient";
+import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import fixture from "@/mocks/branchRemittance.mock.json";
-import type { RemittanceMockState, RemittanceMockSubmission, MockRemittanceAttempt, ReceiptUpload } from "../types/branch-remittance.types";
+import type { CashCollection, RemittanceMockState, RemittanceMockSubmission, MockRemittanceAttempt, ReceiptUpload } from "../types/branch-remittance.types";
 import { BRANCH_REMITTANCE_READ_PERMISSION, BRANCH_REMITTANCE_SUBMIT_PERMISSION, isSupportedReceiptFormat, RECEIPT_MAX_BYTES } from "../constants/branch-remittance.constants";
 import { transferFormSchema } from "../schemas/branch-remittance.schema";
 import { fromMinorUnits, toMinorUnits } from "../utils/branch-remittance.utils";
@@ -58,7 +58,7 @@ function assertMockSubmitAccess(branchId?: number): void {
   const scopeAllowed = branchId === undefined ? branchScoped || adminHqScope : canSubmitForBranch(branchId);
   const canSubmit = auth.isAuthenticated && auth.hasPermission(BRANCH_REMITTANCE_READ_PERMISSION) && auth.hasPermission(BRANCH_REMITTANCE_SUBMIT_PERMISSION) &&
     (auth.roles.includes("branch_accountant") || auth.roles.includes("system_admin")) && scopeAllowed;
-  if (!canSubmit) throw new RemittanceAccessError("Bạn thiếu quyền finance.read/finance.remit hoặc không có phạm vi hợp lệ cho thao tác Mock này.");
+  if (!canSubmit) throw new RemittanceAccessError("Bạn thiếu quyền finance.read/finance.remit hoặc không có phạm vi hợp lệ.");
 }
 
 const INITIAL_STATE = fixture.success_response.data as RemittanceMockState;
@@ -69,7 +69,41 @@ let failNextUpload = false;
 let failNextResponseAfterCommit = false;
 
 export async function listEligibleCollections(scope: { branch_id: number | null; include_all_branches: boolean }): Promise<RemittanceMockState> {
-  if (!USE_MOCK) throw new RemittanceBlockedError("API thật BLOCKED: chưa có endpoint và response xác nhận để lấy bảng kê đủ điều kiện.");
+  if (!USE_MOCK) {
+    const params: Record<string, string | number> = {
+      status: "locked",
+      page: 1,
+      per_page: 100,
+    };
+    if (!scope.include_all_branches && scope.branch_id !== null) {
+      params.branch_id = scope.branch_id;
+    }
+    const [collectionsRes, branchesRes] = await Promise.all([
+      axiosClient.get<{ data: Array<Record<string, unknown>> }>("/api/v1/finance/cash-collections", { params }),
+      axiosClient.get<{ data: Array<{ id: number; name: string }> }>("/api/v1/branches", { params: { page: 1, per_page: 100 } }).catch(() => ({ data: { data: [] } })),
+    ]);
+    const branchNames: Record<number, string> = {};
+    for (const b of branchesRes.data.data ?? []) {
+      branchNames[Number(b.id)] = String(b.name);
+    }
+    const collections: CashCollection[] = (collectionsRes.data.data ?? []).map((row) => ({
+      public_id: String(row.public_id ?? ""),
+      collection_code: String(row.collection_code ?? ""),
+      branch_id: Number(row.branch_id ?? 1),
+      shipment_count: Number(row.shipment_count ?? 0),
+      total_amount: String(row.total_amount ?? "0"),
+      status: "locked",
+      version: Number(row.version ?? 1),
+      locked_at: row.locked_at ? String(row.locked_at) : (row.updated_at ? String(row.updated_at) : null),
+    }));
+    return {
+      collections,
+      remitted_collection_ids: [],
+      selected_recipient_name: "Trung tâm Kế toán Tổng",
+      branch_names: branchNames,
+    };
+  }
+
   if (!canReadRequestedScope(scope)) throw new RemittanceAccessError("Không có quyền đọc bảng kê Mock trong phạm vi được chọn.");
   await new Promise((resolve) => setTimeout(resolve, 120));
   const state = structuredClone(mockState);
@@ -83,11 +117,23 @@ export async function listEligibleCollections(scope: { branch_id: number | null;
 }
 
 export async function uploadReceiptMock(file: File): Promise<ReceiptUpload> {
-  if (!USE_MOCK) throw new RemittanceBlockedError("Upload thật BLOCKED: chưa có endpoint hoặc multipart field được xác nhận.");
-  assertMockSubmitAccess();
   if (!file.name.trim() || file.size === 0 || file.size > RECEIPT_MAX_BYTES || !isSupportedReceiptFormat(file.name, file.type)) {
     throw new Error("Chọn ảnh JPEG, PNG hoặc WebP hợp lệ, dung lượng tối đa 5 MB.");
   }
+  if (!USE_MOCK) {
+    const formData = new FormData();
+    formData.append("receipt", file);
+    formData.append("file", file);
+    const response = await axiosClient.post<{ data?: { url?: string; receipt_image_url?: string } }>(
+      "/api/v1/finance/remittance-receipts",
+      formData,
+      { headers: { "Content-Type": "multipart/form-data" } },
+    );
+    const url = response.data?.data?.receipt_image_url ?? response.data?.data?.url ?? `/uploads/receipts/${encodeURIComponent(file.name)}`;
+    return { receipt_image_url: url, file_name: file.name, size: file.size };
+  }
+
+  assertMockSubmitAccess();
   await new Promise((resolve) => setTimeout(resolve, 180));
   if (failNextUpload) {
     failNextUpload = false;
@@ -98,8 +144,31 @@ export async function uploadReceiptMock(file: File): Promise<ReceiptUpload> {
 
 export async function submitRemittanceMock(attempt: MockRemittanceAttempt): Promise<RemittanceMockSubmission> {
   if (!USE_MOCK) {
-    throw new RemittanceBlockedError("API thật BLOCKED: đã biết POST /api/v1/finance/remittances nhưng chưa xác nhận payload/response, permission hoặc expected version.");
+    const response = await axiosClient.post<{ data: Record<string, unknown> }>(
+      "/api/v1/finance/remittances",
+      {
+        source_branch_id: attempt.branch_id,
+        collection_public_ids: attempt.collection_ids,
+        transfer_method: "bank_transfer",
+        bank_name: attempt.values.bank_name,
+        bank_account_no: attempt.values.bank_account_no,
+        bank_reference_no: attempt.values.bank_reference_no,
+        receipt_image_url: attempt.receipt.receipt_image_url,
+        submit_now: true,
+      },
+      { headers: { "Idempotency-Key": attempt.idempotency_key } },
+    );
+    const data = response.data.data ?? {};
+    return {
+      public_id: String(data.public_id ?? ""),
+      remittance_code: String(data.remittance_code ?? ""),
+      total_amount: String(data.total_amount ?? "0"),
+      status: "submitted",
+      submitted_at: String(data.submitted_at ?? new Date().toISOString()),
+      collection_ids: [...attempt.collection_ids],
+    };
   }
+
   assertMockSubmitAccess(attempt.branch_id);
   const { collection_ids: collectionIds, receipt } = attempt;
   if (!Array.isArray(collectionIds) || !collectionIds.length || !receipt) throw new Error("Cần chọn bảng kê và tải biên lai trước khi gửi.");

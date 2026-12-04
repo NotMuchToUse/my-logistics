@@ -51,7 +51,7 @@ export interface PrintCommand {
 }
 
 export interface PrintReceipt {
-  requestId: string;
+  printedAt: string;
   message: string;
 }
 

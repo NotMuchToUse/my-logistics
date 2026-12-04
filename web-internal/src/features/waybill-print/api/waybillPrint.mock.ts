@@ -2,14 +2,8 @@ import type { PrintCommand, PrintReceipt, TrackingRangeInput, TrackingRangeRecor
 import { trackingRangeInputSchema, trackingRangeRecordSchema } from "../schemas/trackingRange.schema.ts";
 import { rangesIntersect } from "../utils/trackingRange.utils.ts";
 import { selectPrintParcels } from "../utils/printSelection.ts";
-
-export class WaybillError extends Error {
-  readonly code: string;
-  readonly details: Record<string, string[]>;
-  constructor(code: string, message: string, details: Record<string, string[]> = {}) {
-    super(message); this.code = code; this.details = details;
-  }
-}
+import { WaybillError } from "./waybillPrint.error.ts";
+export { WaybillError } from "./waybillPrint.error.ts";
 
 export function assertMockAccess(session: WaybillSession, action: "print" | "ranges") {
   if (!session.authenticated) throw new WaybillError("401_UNAUTHORIZED", "Vui lòng đăng nhập lại.");
@@ -44,9 +38,8 @@ export function createWaybillMock(model: WaybillPrintModel, seed: TrackingRangeR
     state.replay.set(key, { signature, result: structuredClone(result) });
     return result;
   }
-  function assertBranch(session: WaybillSession, branch: string | null) {
-    if (branch === null && !session.allBranches) throw new WaybillError("403_BRANCH_SCOPE", "Chỉ phạm vi toàn hệ thống mới được quản lý dải dùng chung.");
-    if (branch !== null && !session.allBranches && !session.allowedBranchIds.includes(branch)) {
+  function assertBranch(session: WaybillSession, branch: string) {
+    if (!session.allBranches && !session.allowedBranchIds.includes(branch)) {
       throw new WaybillError("403_BRANCH_SCOPE", "Chi nhánh không thuộc phạm vi được cấp.");
     }
   }
@@ -61,13 +54,13 @@ export function createWaybillMock(model: WaybillPrintModel, seed: TrackingRangeR
       selectPrintParcels(model, command);
       return mutate(session, key, JSON.stringify({ action: "print", command }), () => {
         const state = partition(session); state.logCount++;
-        return { requestId: `MOCK-PRINT-${state.logCount}`, message: "Đã ghi nhận yêu cầu in minh họa (chưa gửi Backend)." };
+        return { printedAt: new Date().toISOString(), message: "Đã ghi nhận yêu cầu in minh họa (chưa gửi Backend)." };
       });
     },
     list(session: WaybillSession) {
       assertMockAccess(session, "ranges");
       const visible = partition(session).ranges.filter((row) =>
-        session.allBranches || row.branch_id === null || row.branch_id === session.branchId,
+        session.allBranches || row.branch_id === session.branchId,
       );
       return structuredClone(visible);
     },
@@ -88,12 +81,12 @@ export function createWaybillMock(model: WaybillPrintModel, seed: TrackingRangeR
         }
         if (current) assertBranch(session, current.branch_id);
         // Conservative mock-only rule: used/exhausted ranges cannot be rewritten.
-        if (current && (current.status !== "active" || BigInt(current.current_number) >= BigInt(current.start_number))) throw new WaybillError("422_VALIDATION_ERROR", "Bản mô phỏng chỉ cho sửa dải đang hoạt động và chưa cấp mã.");
+        if (current && (current.status !== "active" || BigInt(current.current_number) > BigInt(current.start_number))) throw new WaybillError("422_VALIDATION_ERROR", "Bản mô phỏng chỉ cho sửa dải đang hoạt động và chưa cấp mã.");
         if (state.ranges.some((row) => row.id !== id && row.prefix === input.prefix && rangesIntersect(row, input))) throw new WaybillError("422_VALIDATION_ERROR", "Khoảng số giao nhau với dải cùng tiền tố (chính sách Mock).", { start_number: ["Khoảng số bị trùng."] });
         if (current && current.start_number !== input.start_number) throw new WaybillError("422_VALIDATION_ERROR", "Không thay đổi số bắt đầu của dải đã tạo.");
         const now = new Date().toISOString();
         const nextId = (state.ranges.reduce((max, row) => BigInt(row.id) > max ? BigInt(row.id) : max, 0n) + 1n).toString();
-        const row = trackingRangeRecordSchema.parse({ ...input, id: current?.id ?? nextId, current_number: current?.current_number ?? (BigInt(input.start_number) - 1n).toString(), status: current?.status ?? "active", created_at: current?.created_at ?? now, updated_at: now });
+        const row = trackingRangeRecordSchema.parse({ ...input, id: current?.id ?? nextId, current_number: current?.current_number ?? input.start_number, status: current?.status ?? "active", created_at: current?.created_at ?? now, updated_at: now });
         state.ranges = current ? state.ranges.map((item) => item.id === id ? row : item) : [...state.ranges, row];
         return structuredClone(row);
       });
@@ -104,7 +97,7 @@ export function createWaybillMock(model: WaybillPrintModel, seed: TrackingRangeR
         const row = partition(session).ranges.find((item) => item.id === id);
         if (!row) throw new WaybillError("404_NOT_FOUND", "Không tìm thấy dải mã.");
         assertBranch(session, row.branch_id);
-        row.status = "inactive"; row.updated_at = new Date().toISOString();
+        row.status = "suspended"; row.updated_at = new Date().toISOString();
         return structuredClone(row);
       });
     },

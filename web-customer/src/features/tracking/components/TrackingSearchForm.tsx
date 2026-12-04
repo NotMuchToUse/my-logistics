@@ -1,11 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Search, Sparkles } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MOCK_TRACKING_CODE } from "@/features/tracking/constants/tracking.constants";
 import {
   trackingSearchSchema,
   type TrackingSearchFormValues,
@@ -80,24 +79,9 @@ export function TrackingSearchForm({
           {errors.tracking_codes.message}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <span>Thử nhanh:</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            setValue("tracking_codes", MOCK_TRACKING_CODE, {
-              shouldValidate: true,
-              shouldDirty: true,
-            })
-          }
-        >
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-          {MOCK_TRACKING_CODE}
-        </Button>
-        <span>Ngăn cách nhiều mã bằng dấu phẩy.</span>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        Ngăn cách nhiều mã bằng dấu phẩy.
+      </p>
     </form>
   );
 }

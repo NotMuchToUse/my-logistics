@@ -1,43 +1,61 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateLoadSummary,
-  createWarehouseOutboundLinehaulApi,
+  validateScannedItem,
 } from "../api/warehouse-outbound-linehaul.api";
 import { mawbNumberSchema } from "../schemas/warehouse-outbound-linehaul.schema";
-import type { OutboundScannedItem } from "../types/warehouse-outbound-linehaul.types";
+import type {
+  OutboundLinehaulDataset,
+  OutboundScannedItem,
+} from "../types/warehouse-outbound-linehaul.types";
 
-const api = createWarehouseOutboundLinehaulApi(true);
+const dataset: OutboundLinehaulDataset = {
+  warehouses: [
+    { id: 1, code: "WH-CT", name: "Kho Cần Thơ" },
+    { id: 2, code: "WH-HCM", name: "Kho TP.HCM" },
+    { id: 3, code: "WH-DN", name: "Kho Đà Nẵng" },
+  ],
+  vehicles: [],
+  partners: [],
+  shipments: [{
+    tracking_code: "VS26112300002",
+    status: "in_warehouse",
+    current_warehouse_id: 1,
+    destination_branch_id: 20,
+    chargeable_weight_gram: 800,
+  }],
+  sealed_bags: [{
+    seal_number: "SEAL-CT-001",
+    origin_warehouse_id: 1,
+    destination_warehouse_id: 2,
+    chargeable_weight_gram: 850000,
+    is_sealed: true,
+  }],
+  routing_rules: [{
+    origin_warehouse_id: 1,
+    destination_branch_id: 20,
+    next_hop_warehouse_id: 2,
+    is_active: 1,
+  }],
+};
 
-describe("warehouse outbound linehaul demo", () => {
-  it("recognizes a valid route and flags a wrong route", async () => {
-    const valid = await api.scanCode("VS26112300002", 2, 3);
-    const wrong = await api.scanCode("VS26112300002", 2, 1);
-    const scopedOrigin = await api.scanCode("DEMO-VS-WH1-0001", 1, 2);
+describe("warehouse outbound linehaul", () => {
+  it("recognizes expected routes and flags route mismatches", () => {
+    const valid = validateScannedItem("VS26112300002", 1, 2, dataset);
+    const wrong = validateScannedItem("VS26112300002", 1, 3, dataset);
 
     expect(valid.is_wrong_route).toBe(false);
-    expect(valid.expected_next_hop_warehouse_id).toBe(3);
+    expect(valid.expected_next_hop_warehouse_id).toBe(2);
     expect(wrong.is_wrong_route).toBe(true);
-    expect(scopedOrigin.is_wrong_route).toBe(false);
   });
 
-  it("accepts only sealed bags scanned from their origin warehouse", async () => {
-    const bag = await api.scanCode("MOCK-SEAL-001", 2, 1);
+  it("accepts sealed bags only from their origin warehouse", () => {
+    const bag = validateScannedItem("SEAL-CT-001", 1, 2, dataset);
 
     expect(bag.item_type).toBe("sealed_bag");
     expect(bag.is_wrong_route).toBe(false);
-    await expect(api.scanCode("MOCK-SEAL-001", 1, 2)).rejects.toThrow(
+    expect(() => validateScannedItem("SEAL-CT-001", 2, 1, dataset)).toThrow(
       "Túi Seal không thuộc kho xuất hiện tại.",
-    );
-  });
-
-  it("blocks API mode rather than sending an unconfirmed request", async () => {
-    const blockedApi = createWarehouseOutboundLinehaulApi(false);
-
-    await expect(blockedApi.readDataset()).rejects.toThrow(
-      "API xuất kho trung chuyển chưa được triển khai",
-    );
-    await expect(blockedApi.scanCode("VS26112300002", 2, 3)).rejects.toThrow(
-      "API xuất kho trung chuyển chưa được triển khai",
     );
   });
 
@@ -49,35 +67,25 @@ describe("warehouse outbound linehaul demo", () => {
         code: "VS26112300002",
         status: "in_warehouse",
         chargeable_weight_gram: 800,
-        expected_next_hop_warehouse_id: 3,
+        expected_next_hop_warehouse_id: 2,
         is_wrong_route: false,
         scanned_at: "2026-11-28T00:00:00.000Z",
       },
       {
-        item_key: "sealed_bag:MOCK-SEAL-001",
+        item_key: "sealed_bag:SEAL-CT-001",
         item_type: "sealed_bag",
-        code: "MOCK-SEAL-001",
+        code: "SEAL-CT-001",
         status: "sealed",
         chargeable_weight_gram: 850000,
-        expected_next_hop_warehouse_id: 1,
-        is_wrong_route: false,
-        scanned_at: "2026-11-28T00:00:00.000Z",
-      },
-      {
-        item_key: "sealed_bag:MOCK-SEAL-002",
-        item_type: "sealed_bag",
-        code: "MOCK-SEAL-002",
-        status: "sealed",
-        chargeable_weight_gram: 750000,
-        expected_next_hop_warehouse_id: 1,
+        expected_next_hop_warehouse_id: 2,
         is_wrong_route: false,
         scanned_at: "2026-11-28T00:00:00.000Z",
       },
     ];
 
-    expect(calculateLoadSummary(items, "1500.00")).toMatchObject({
-      total_weight_gram: 1600800,
-      max_payload_gram: 1500000,
+    expect(calculateLoadSummary(items, "800.00")).toMatchObject({
+      total_weight_gram: 850800,
+      max_payload_gram: 800000,
       is_overloaded: true,
     });
   });

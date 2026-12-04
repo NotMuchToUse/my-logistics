@@ -248,12 +248,12 @@ export function AuditLogsTab({ controller }: AuditLogsTabProps) {
           )}
           {audit.detail.loading && <div role="status" className="text-sm text-muted-foreground">Đang tải chi tiết Demo...</div>}
           {audit.loading ? (
-            <div role="status" className="rounded-md border p-6 text-center text-sm text-muted-foreground">Đang tải nhật ký Demo...</div>
+            <div role="status" className="rounded-md border p-6 text-center text-sm text-muted-foreground">Đang tải nhật ký...</div>
           ) : audit.error ? null : audit.empty ? (
             <div role="status" className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">Không tìm thấy nhật ký phù hợp.</div>
           ) : audit.data ? (
             <Table className="min-w-[66rem]">
-              <TableCaption className="sr-only">Danh sách nhật ký kiểm toán Demo</TableCaption>
+              <TableCaption className="sr-only">Danh sách nhật ký kiểm toán</TableCaption>
               <TableHeader>
                 <TableRow>
                   <TableHead scope="col">ID</TableHead>
@@ -262,7 +262,7 @@ export function AuditLogsTab({ controller }: AuditLogsTabProps) {
                   <TableHead scope="col">Hành động</TableHead>
                   <TableHead scope="col">Tên bảng</TableHead>
                   <TableHead scope="col">Record ID</TableHead>
-                  <TableHead scope="col">Scope Demo</TableHead>
+                  <TableHead scope="col">Phạm vi</TableHead>
                   <TableHead scope="col">Chi tiết</TableHead>
                 </TableRow>
               </TableHeader>
@@ -279,7 +279,7 @@ export function AuditLogsTab({ controller }: AuditLogsTabProps) {
                     <TableCell>
                       <Button type="button" variant="outline" size="sm" aria-label={`Xem chi tiết nhật ký ${row.id}`} onClick={(event) => {
                         triggerRef.current = event.currentTarget;
-                        reportFailure(openAuditDetail(row.id));
+                        void openAuditDetail(row.id).then(reportFailure);
                       }}>
                         <Eye aria-hidden="true" className="h-4 w-4" />Chi tiết
                       </Button>
@@ -295,12 +295,12 @@ export function AuditLogsTab({ controller }: AuditLogsTabProps) {
               <span>Tổng số: {pagination.total} bản ghi</span>
               <div className="flex flex-wrap items-center gap-2">
                 <label htmlFor={`${id}-page-size`}>Số dòng</label>
-                <select id={`${id}-page-size`} value={audit.filters.per_page} onChange={(event) => reportFailure(setAuditPageSize(Number(event.target.value)))} className="h-9 rounded-md border border-input bg-background px-2">
+                <select id={`${id}-page-size`} value={audit.filters.per_page} onChange={(event) => setAuditPageSize(Number(event.target.value))} className="h-9 rounded-md border border-input bg-background px-2">
                   {[5, 10, 20, 30, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
                 </select>
-                <Button type="button" variant="outline" size="icon" aria-label="Trang trước" disabled={audit.loading || pagination.page <= 1} onClick={() => reportFailure(setAuditPage(pagination.page - 1))}><ChevronLeft aria-hidden="true" className="h-4 w-4" /></Button>
+                <Button type="button" variant="outline" size="icon" aria-label="Trang trước" disabled={audit.loading || pagination.page <= 1} onClick={() => setAuditPage(pagination.page - 1)}><ChevronLeft aria-hidden="true" className="h-4 w-4" /></Button>
                 <span aria-live="polite">Trang {pagination.total_pages === 0 ? 0 : pagination.page} / {pagination.total_pages}</span>
-                <Button type="button" variant="outline" size="icon" aria-label="Trang tiếp theo" disabled={audit.loading || pagination.page >= pagination.total_pages} onClick={() => reportFailure(setAuditPage(pagination.page + 1))}><ChevronRight aria-hidden="true" className="h-4 w-4" /></Button>
+                <Button type="button" variant="outline" size="icon" aria-label="Trang tiếp theo" disabled={audit.loading || pagination.page >= pagination.total_pages} onClick={() => setAuditPage(pagination.page + 1)}><ChevronRight aria-hidden="true" className="h-4 w-4" /></Button>
               </div>
             </div>
           )}
@@ -328,7 +328,7 @@ export function AuditLogsTab({ controller }: AuditLogsTabProps) {
                 <div><dt className="text-muted-foreground">Hành động</dt><dd><ActionBadge action={detail.action} /></dd></div>
                 <div><dt className="text-muted-foreground">Tên bảng</dt><dd className="break-all font-mono">{detail.table_name}</dd></div>
                 <div><dt className="text-muted-foreground">Record ID</dt><dd>{detail.record_id ?? "—"}</dd></div>
-                <div><dt className="text-muted-foreground">Scope Demo</dt><dd>{detail.scope.label} ({detail.scope.id})</dd></div>
+                <div><dt className="text-muted-foreground">Phạm vi</dt><dd>{detail.scope.label} ({detail.scope.id})</dd></div>
               </dl>
               <JsonDiffViewer oldValues={detail.old_values} newValues={detail.new_values} />
             </>

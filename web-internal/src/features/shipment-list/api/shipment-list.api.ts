@@ -3,7 +3,7 @@ import shipmentListMock from "@/mocks/shipment-list.mock.json";
 import { createShipmentListApi } from "./shipment-list.service";
 
 export const shipmentListCapabilities = {
-  branchFilters: USE_MOCK,
+  branchFilters: true,
   branchScopeMockData: USE_MOCK,
   warehouseScopeMockData: false,
   forwarding: false,

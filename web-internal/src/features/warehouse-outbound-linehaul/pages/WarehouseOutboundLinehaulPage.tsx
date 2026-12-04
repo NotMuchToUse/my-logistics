@@ -3,10 +3,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   FileCheck2,
-  FlaskConical,
   LoaderCircle,
   PackagePlus,
-  ShieldAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +18,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { USE_MOCK } from "@/core/api/axiosClient";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { OutboundLinehaulItems } from "../components/OutboundLinehaulItems";
 import { OutboundLinehaulSetup } from "../components/OutboundLinehaulSetup";
@@ -32,7 +29,7 @@ function formatWeight(weightGram: number): string {
   })} kg`;
 }
 
-function WarehouseOutboundLinehaulDemo() {
+export function WarehouseOutboundLinehaulPage() {
   const activeWarehouseId = useBranchScopeStore((state) => state.activeWarehouseId);
   const model = useWarehouseOutboundLinehaul(activeWarehouseId);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
@@ -41,7 +38,7 @@ function WarehouseOutboundLinehaulDemo() {
     return (
       <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground" role="status">
         <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-        Đang tải dữ liệu demo...
+        Đang tải dữ liệu kho...
       </div>
     );
   }
@@ -51,7 +48,7 @@ function WarehouseOutboundLinehaulDemo() {
       <section className="space-y-4">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Xuất kho trung chuyển</h1>
         <p role="alert" className="rounded-md border border-destructive/40 p-4 text-sm text-destructive">
-          {model.errorMessage ?? "Không tải được dữ liệu demo."}
+          {model.errorMessage ?? "Không tải được dữ liệu kho."}
         </p>
       </section>
     );
@@ -66,9 +63,8 @@ function WarehouseOutboundLinehaulDemo() {
     void model.addScannedCode();
   }
 
-  function handleConfirm() {
-    model.confirmDraft();
-    if (model.canConfirm) setConfirmDialogOpen(false);
+  async function handleConfirm() {
+    if (await model.confirmDraft()) setConfirmDialogOpen(false);
   }
 
   return (
@@ -79,15 +75,6 @@ function WarehouseOutboundLinehaulDemo() {
           Chọn kho nhận, phương tiện hoặc đối tác, rồi quét vận đơn và túi Seal vào phiếu nháp.
         </p>
       </header>
-
-      <div role="note" className="flex gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-        <FlaskConical className="h-5 w-5 shrink-0" aria-hidden="true" />
-        <p>
-          CHẾ ĐỘ DEMO — Dữ liệu chỉ tồn tại trong phiên trang này. API
-          {" "}<code>/api/v1/warehouse/outbound-linehaul</code> chưa được triển khai;
-          thao tác chốt dưới đây không ghi phiếu thật.
-        </p>
-      </div>
 
       {model.errorMessage && (
         <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
@@ -101,7 +88,7 @@ function WarehouseOutboundLinehaulDemo() {
             <div className="flex items-start gap-3">
               <CheckCircle2 className="mt-0.5 h-5 w-5 text-emerald-700" aria-hidden="true" />
               <div>
-                <h2 className="font-semibold">Phiếu demo đã chốt trong phiên</h2>
+                <h2 className="font-semibold">Phiếu xuất kho đã chốt</h2>
                 <p className="text-sm text-muted-foreground">
                   {model.confirmation.receipt_code} · {model.confirmation.item_count} mã ·{" "}
                   {formatWeight(model.confirmation.total_weight_gram)}
@@ -109,29 +96,38 @@ function WarehouseOutboundLinehaulDemo() {
               </div>
             </div>
             <Button type="button" variant="outline" onClick={model.resetDraft}>
-              Tạo phiếu demo khác
+              Tạo phiếu khác
             </Button>
           </CardContent>
         </Card>
       ) : (
         <>
-          <OutboundLinehaulSetup
-            originWarehouse={model.originWarehouse}
-            targetWarehouseId={model.targetWarehouseId}
-            warehouses={model.dataset.warehouses}
-            onTargetWarehouseChange={model.setTargetWarehouseId}
-            transportMode={model.transportMode}
-            onTransportModeChange={model.setTransportMode}
-            vehicles={model.dataset.vehicles.filter((vehicle) => vehicle.status === "available")}
-            vehicleId={model.vehicleId}
-            onVehicleChange={model.setVehicleId}
-            partners={model.dataset.partners.filter((partner) => partner.is_active === 1)}
-            partnerId={model.partnerId}
-            onPartnerChange={model.setPartnerId}
-            mawbNumber={model.mawbNumber}
-            onMawbNumberChange={model.setMawbNumber}
-            isMawbRequired={model.isMawbRequired}
-          />
+          {model.targetWarehouseId !== null ? (
+            <fieldset disabled={Boolean(model.receipt)} className="min-w-0 space-y-6 disabled:opacity-70">
+              <legend className="sr-only">Thiết lập phiếu xuất kho trung chuyển</legend>
+              <OutboundLinehaulSetup
+                originWarehouse={model.originWarehouse}
+                targetWarehouseId={model.targetWarehouseId}
+                warehouses={model.dataset.warehouses}
+                onTargetWarehouseChange={model.setTargetWarehouseId}
+                transportMode={model.transportMode}
+                onTransportModeChange={model.setTransportMode}
+                vehicles={model.dataset.vehicles.filter((vehicle) => vehicle.status === "available")}
+                vehicleId={model.vehicleId}
+                onVehicleChange={model.setVehicleId}
+                partners={model.dataset.partners.filter((partner) => partner.is_active === 1)}
+                partnerId={model.partnerId}
+                onPartnerChange={model.setPartnerId}
+                mawbNumber={model.mawbNumber}
+                onMawbNumberChange={model.setMawbNumber}
+                isMawbRequired={model.isMawbRequired}
+              />
+            </fieldset>
+          ) : (
+            <p role="alert" className="rounded-md border border-destructive/40 p-4 text-sm text-destructive">
+              Cần ít nhất hai kho trong phạm vi được phân quyền để tạo phiếu trung chuyển.
+            </p>
+          )}
 
           <Card>
             <CardHeader>
@@ -148,13 +144,17 @@ function WarehouseOutboundLinehaulDemo() {
                     id="linehaul-scan-code"
                     value={model.scanCode}
                     onChange={(event) => model.setScanCode(event.target.value)}
-                    placeholder="Ví dụ: VS26112300002 hoặc MOCK-SEAL-001"
+                    placeholder="Nhập mã vận đơn hoặc mã Seal"
                     autoComplete="off"
-                    disabled={Boolean(model.confirmation)}
+                    disabled={Boolean(model.confirmation) || model.isSaving}
                   />
                 </div>
-                <Button type="submit" className="sm:mt-7" disabled={!model.scanCode.trim()}>
-                  Thêm vào phiếu nháp
+                <Button
+                  type="submit"
+                  className="sm:mt-7"
+                  disabled={!model.scanCode.trim() || model.isSaving || Boolean(model.confirmation)}
+                >
+                  {model.isSaving ? "Đang lưu..." : "Thêm vào phiếu nháp"}
                 </Button>
               </form>
             </CardContent>
@@ -194,7 +194,7 @@ function WarehouseOutboundLinehaulDemo() {
               ) : (
                 <p className="text-sm text-muted-foreground">
                   {model.transportMode === "partner"
-                    ? "Tải trọng đối tác không có trong dữ liệu mô phỏng; cần xác nhận theo hợp đồng vận chuyển."
+                    ? "Tải trọng đối tác được kiểm soát theo hợp đồng vận chuyển."
                     : "Chọn một phương tiện đang sẵn sàng để kiểm tra tải trọng."}
                 </p>
               )}
@@ -205,8 +205,8 @@ function WarehouseOutboundLinehaulDemo() {
             <div role="alert" className="flex gap-3 rounded-md border border-destructive bg-destructive/5 p-4 text-sm text-destructive">
               <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
               <p>
-                Có {wrongRouteCount} mã sai tuyến hoặc chưa có tuyến mẫu tới kho nhận.
-                Kiểm tra cảnh báo và gỡ mã không phù hợp trước khi chốt.
+                Có {wrongRouteCount} mã sai tuyến hoặc chưa có quy tắc tuyến tới kho nhận.
+                Kiểm tra tuyến trước khi chốt.
               </p>
             </div>
           )}
@@ -214,22 +214,22 @@ function WarehouseOutboundLinehaulDemo() {
           <OutboundLinehaulItems
             items={model.items}
             warehouses={model.dataset.warehouses}
-            onRemove={model.removeItem}
-            disabled={Boolean(model.confirmation)}
           />
 
           <div className="flex flex-col gap-2 sm:items-end">
             <Button
               type="button"
               className="w-full sm:w-auto"
-              disabled={!model.canConfirm}
+              disabled={!model.canConfirm || model.isSaving}
               onClick={() => setConfirmDialogOpen(true)}
             >
               <FileCheck2 className="mr-2 h-4 w-4" aria-hidden="true" />
               Chốt phiếu xuất kho
             </Button>
             <p className="text-sm text-muted-foreground">
-              Phiếu vẫn là bản nháp cho tới khi xác nhận chốt.
+              {model.receipt
+                ? `Phiếu nháp ${model.receipt.receipt_code} đã được lưu trên máy chủ.`
+                : "Phiếu sẽ được tạo trên máy chủ khi quét mã đầu tiên."}
             </p>
           </div>
 
@@ -239,18 +239,16 @@ function WarehouseOutboundLinehaulDemo() {
                 <DialogTitle>Xác nhận chốt phiếu xuất kho?</DialogTitle>
                 <DialogDescription>
                   Chốt {model.items.length} mã hàng, tổng tải {formatWeight(model.loadSummary.total_weight_gram)}.
-                  {hasWrongRoute
-                    ? ` Cảnh báo: còn ${wrongRouteCount} mã sai tuyến.`
-                    : ""}
-                  {" "}Đây chỉ là xác nhận mô phỏng trong phiên, không ghi vào Backend.
+                  {hasWrongRoute ? ` Cảnh báo: còn ${wrongRouteCount} mã sai tuyến.` : ""}
+                  {" "}Trạng thái vận đơn sẽ được cập nhật trên hệ thống.
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setConfirmDialogOpen(false)}>
                   Quay lại
                 </Button>
-                <Button type="button" onClick={handleConfirm}>
-                  Xác nhận chốt demo
+                <Button type="button" onClick={() => void handleConfirm()} disabled={model.isSaving}>
+                  {model.isSaving ? "Đang chốt..." : "Xác nhận chốt"}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -259,23 +257,4 @@ function WarehouseOutboundLinehaulDemo() {
       )}
     </section>
   );
-}
-
-export function WarehouseOutboundLinehaulPage() {
-  if (!USE_MOCK) {
-    return (
-      <section className="min-w-0 space-y-4">
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Xuất kho trung chuyển</h1>
-        <div role="alert" className="flex gap-3 rounded-md border p-4 text-sm sm:p-6">
-          <ShieldAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <p>
-            Chức năng đang khóa ở chế độ API vì Backend chưa có endpoint xuất kho trung chuyển.
-            Không gửi request hoặc giả lập kết quả API.
-          </p>
-        </div>
-      </section>
-    );
-  }
-
-  return <WarehouseOutboundLinehaulDemo />;
 }

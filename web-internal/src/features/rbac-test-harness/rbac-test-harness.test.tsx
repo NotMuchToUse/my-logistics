@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import {
@@ -36,6 +36,7 @@ function renderSidebar() {
 describe("RBAC integration harness", () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllEnvs();
     useAuthStore.setState({
       user: null,
       token: null,
@@ -55,7 +56,12 @@ describe("RBAC integration harness", () => {
     expect(ROLE_CODES).toHaveLength(13);
     expect(normalizeRoleCodes(ROLE_CODES)).toEqual([...ROLE_CODES]);
     expect(
-      normalizeRoleCodes(["SUPER_ADMIN", "HQ_OPERATOR", "not-a-role"]),
+      normalizeRoleCodes([
+        "SUPER_ADMIN",
+        "super_admin",
+        "HQ_OPERATOR",
+        "not-a-role",
+      ]),
     ).toEqual(["system_admin", "hq_accountant"]);
   });
 
@@ -120,6 +126,22 @@ describe("RBAC integration harness", () => {
     expect(
       screen.queryByRole("link", { name: "Nhập vận đơn hàng loạt" }),
     ).toBeNull();
+  });
+
+  it("shows operational navigation to API-authenticated super admins without a wildcard permission", () => {
+    vi.stubEnv("VITE_USE_MOCK", "false");
+    useAuthStore.setState({
+      roles: normalizeRoleCodes(["super_admin"]),
+      permissions: ["shipment.read", "finance.read", "reports.read"],
+      isAuthenticated: true,
+    });
+
+    renderSidebar();
+
+    expect(screen.getByRole("link", { name: "Tạo vận đơn" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Nhập kho" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Thu COD tại bưu cục" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Báo cáo & phân tích" })).toBeTruthy();
   });
 
   it("normalizes real 401/403/422 responses and retains validation details", () => {

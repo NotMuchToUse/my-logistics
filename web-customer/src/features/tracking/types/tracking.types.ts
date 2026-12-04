@@ -2,25 +2,46 @@ export interface ShipmentStatusHistoryItem {
   from_status: string | null;
   to_status: string;
   description: string;
-  is_public_visible?: number | boolean;
+  branch_code?: string | null;
+  branch_name?: string | null;
   occurred_at: string;
+}
+
+export interface TrackingParty {
+  name: string | null;
+  phone_masked: string | null;
+  province_name?: string | null;
+  district_name?: string | null;
+}
+
+export interface TrackingBranch {
+  code: string | null;
+  name: string | null;
 }
 
 export interface PublicTrackingShipment {
   public_id: string;
   tracking_code: string;
+  shipment_type: string;
   status: string;
-  sender_name: string;
-  sender_phone_masked: string;
-  recipient_name: string;
-  recipient_phone_masked: string;
-  origin_branch_id: number;
-  destination_branch_id: number;
-  service_type_id: number;
+  is_priority: boolean;
+  service: TrackingBranch;
+  sender: TrackingParty;
+  recipient: TrackingParty;
+  origin_branch: TrackingBranch;
+  destination_branch: TrackingBranch;
+  parcel_count: number;
+  total_actual_weight_gram: number;
+  chargeable_weight_gram: number;
+  payment_method: string;
+  total_freight_amount: string;
+  cod_amount: string;
+  sla_deadline_at: string | null;
+  picked_up_at: string | null;
+  cancelled_at: string | null;
   created_at: string;
-  updated_at?: string;
-  delivered_at?: string;
-  shipment_status_history: ShipmentStatusHistoryItem[];
+  delivered_at: string | null;
+  timeline: ShipmentStatusHistoryItem[];
 }
 
 export interface TrackingSearchResult {

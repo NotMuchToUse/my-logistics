@@ -16,12 +16,12 @@ const routerSource = fs.readFileSync(
   "utf8",
 );
 
-test("filters use shared hook state, explicit apply/reset, and disable MOCK ONLY branches in API mode", () => {
+test("filters use shared hook state, explicit apply/reset, and enable branch filters for API requests", () => {
   assert.match(filtersSource, /list\.updateDraftFilter/);
   assert.match(filtersSource, /list\.applyFilters\(\)/);
   assert.match(filtersSource, /list\.resetFilters/);
-  assert.match(filtersSource, /!list\.capabilities\.branchFilters/);
-  assert.match(filtersSource, /MOCK ONLY/);
+  assert.match(filtersSource, /disabled=\{!list\.canRead\}/);
+  assert.match(filtersSource, /Lọc theo bưu cục gửi và nhận\./);
   for (const label of [
     "Mã vận đơn",
     "SĐT người gửi/nhận",

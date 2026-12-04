@@ -369,7 +369,7 @@ final class ReportRepository
              LEFT JOIN branches b ON b.id = {$branchExpr}
              WHERE {$whereSql}
              GROUP BY {$branchExpr}, b.code, b.name
-             ORDER BY (driver_holding_amount + branch_holding_amount) DESC"
+             ORDER BY driver_holding_amount DESC, branch_holding_amount DESC"
         );
         $branchStmt->execute($params);
         $byBranch = array_map(static fn (array $r): array => [
@@ -385,7 +385,7 @@ final class ReportRepository
         $customerStmt = $this->pdo->prepare(
             "SELECT s.customer_id,
                     COALESCE(c.customer_code, '') AS customer_code,
-                    COALESCE(c.name, 'Khách lẻ') AS customer_name,
+                    COALESCE(c.full_name, 'Khách lẻ') AS customer_name,
                     COUNT(*) AS shipment_count,
                     COALESCE(SUM({$amountExpr}), 0) AS unsettled_cod_amount,
                     COALESCE(SUM({$feeExpr}), 0) AS freight_amount
@@ -393,7 +393,7 @@ final class ReportRepository
              INNER JOIN shipments s ON s.id = ct.shipment_id
              LEFT JOIN customers c ON c.id = s.customer_id
              WHERE {$whereSql} AND ct.status IN ('pending', 'driver_holding', 'collected_by_branch', 'remitted_to_hq')
-             GROUP BY s.customer_id, c.customer_code, c.name
+             GROUP BY s.customer_id, c.customer_code, c.full_name
              ORDER BY unsettled_cod_amount DESC"
         );
         $customerStmt->execute($params);

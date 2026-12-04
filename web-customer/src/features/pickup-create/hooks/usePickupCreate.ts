@@ -3,8 +3,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
-import { createPickup, loadPickupOptions } from "../api/pickup.api";
-import { normalizeDraft } from "../api/pickup.mock";
+import {
+  createPickup,
+  loadPickupOptions,
+  normalizePickupDraft,
+} from "../api/pickup.api";
 import { getOrCreatePickupAttempt } from "../api/pickup-attempt";
 import { DEFAULT_PICKUP_VALUES } from "../constants/pickup.constants";
 import { pickupSchema } from "../schemas/pickup.schema";
@@ -48,7 +51,7 @@ export function usePickupCreate() {
     try {
       attempt.current = getOrCreatePickupAttempt(
         attempt.current,
-        normalizeDraft(values),
+        normalizePickupDraft(values),
       );
       const response = await createPickup(attempt.current.draft, attempt.current.key);
       if (useCustomerAuthStore.getState().customer?.public_id !== currentOwner) return;
@@ -59,7 +62,7 @@ export function usePickupCreate() {
     } catch (error: unknown) {
       if (useCustomerAuthStore.getState().customer?.public_id !== currentOwner) return;
       const failure = pickupError(error);
-      const fields: (keyof PickupDraft)[] = ["handoverMode", "addressId", "branchPublicId", "parcelCount", "weightGram"];
+      const fields: (keyof PickupDraft)[] = ["handoverMode", "addressId", "parcelCount", "weightGram"];
       for (const field of fields) {
         if (failure.details[field]?.[0]) form.setError(field, { type: "server", message: failure.details[field][0] });
       }

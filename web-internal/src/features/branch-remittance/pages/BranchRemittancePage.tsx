@@ -58,13 +58,7 @@ function BranchRemittanceContent() {
         <Badge variant="outline" className="w-fit">{state.branchName ?? "Chưa chọn chi nhánh"}</Badge>
       </header>
 
-      {!state.canMock ? (
-        <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          API thật BLOCKED: chưa có endpoint danh sách, request/response ghi phiếu và upload được xác nhận. Không gửi request và không tự chuyển sang Mock.
-        </div>
-      ) : (
-        <div role="status" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Mock Mode: dữ liệu và thao tác chỉ mô phỏng trong phiên trình duyệt; chưa đồng bộ Backend.</div>
-      )}
+      {state.canMock ? (<div role="status" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Mock Mode: dữ liệu và thao tác chỉ mô phỏng trong phiên trình duyệt; chưa đồng bộ Backend.</div>) : null}
 
       {!state.permitted ? (
         <div role="alert" className="flex gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">

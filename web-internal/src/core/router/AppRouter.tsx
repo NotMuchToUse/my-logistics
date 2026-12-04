@@ -152,7 +152,11 @@ export function AppRouter() {
           <Route path="compensations" element={<CompensationsPage />} />
           <Route
             path="driver-gps-monitor"
-            element={<DriverGpsMonitorPage />}
+            element={
+              <ScopePermissionGuard permission="monitoring.read">
+                <DriverGpsMonitorPage />
+              </ScopePermissionGuard>
+            }
           />
           <Route
             path="reports-analytics"

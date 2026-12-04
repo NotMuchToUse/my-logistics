@@ -21,6 +21,7 @@ final class MonitoringService
         $items = array_map(static fn (array $r): array => [
             'id' => (int) $r['id'],
             'driver_id' => isset($r['driver_id']) ? (int) $r['driver_id'] : null,
+            'branch_id' => isset($r['branch_id']) ? (int) $r['branch_id'] : null,
             'driver_code' => $r['driver_code'] ?? '',
             'driver_name' => $r['driver_name'] ?? '',
             'driver_phone_masked' => $r['driver_phone_masked'] ?? '',

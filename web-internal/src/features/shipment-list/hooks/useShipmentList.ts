@@ -240,19 +240,6 @@ export function useShipmentList() {
       setFilterError(parsed.error);
       return false;
     }
-    if (
-      !branchFiltersSupported &&
-      (parsed.data.origin_branch_id !== "" ||
-        parsed.data.destination_branch_id !== "")
-    ) {
-      setFilterError(
-        new Error(
-          "Bộ lọc chi nhánh gửi/nhận chưa được Backend hỗ trợ; chỉ khả dụng ở Mock Mode.",
-        ),
-      );
-      return false;
-    }
-
     setAppliedFilters(parsed.data);
     setPageState(1);
     setItems([]);

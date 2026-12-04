@@ -5,6 +5,7 @@ export type ScopeAction = "view" | "operate" | "approve";
 
 const ROLE_ALIASES: Record<string, RoleCode> = {
   SUPER_ADMIN: "system_admin",
+  super_admin: "system_admin",
   HQ_OPERATOR: "hq_accountant",
 };
 

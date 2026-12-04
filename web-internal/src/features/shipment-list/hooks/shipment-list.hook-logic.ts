@@ -36,28 +36,14 @@ export function createDefaultShipmentFilters(): ShipmentFilterValues {
   };
 }
 
-export class MockOnlyShipmentFilterError extends Error {
-  constructor() {
-    super("Bộ lọc chi nhánh gửi/nhận chỉ khả dụng ở Mock Mode.");
-    this.name = "MockOnlyShipmentFilterError";
-  }
-}
-
 export function buildShipmentListQuery(
   inputFilters: ShipmentFilterValues,
   page: number,
   perPage: number,
   sorting: ShipmentListSorting,
-  branchFiltersSupported: boolean,
+  _branchFiltersSupported: boolean,
 ): ShipmentListApiQuery {
   const filters = shipmentFilterSchema.parse(inputFilters);
-  const hasMockOnlyBranchFilters =
-    filters.origin_branch_id !== "" || filters.destination_branch_id !== "";
-
-  if (!branchFiltersSupported && hasMockOnlyBranchFilters) {
-    throw new MockOnlyShipmentFilterError();
-  }
-
   const query: ShipmentListApiQuery = {
     page,
     per_page: perPage,

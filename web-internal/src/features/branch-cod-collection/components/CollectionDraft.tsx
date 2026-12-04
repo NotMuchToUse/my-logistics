@@ -137,13 +137,13 @@ function CollectionDraftContent(props: CollectionDraftProps) {
 
   if (pending && !validPending) setPending(null);
 
-  function showResult(result: ReturnType<Hook["createCollection"]>, success: string) {
+  async function showResult(resultOrPromise: Promise<{ ok: boolean }> | { ok: boolean }, success: string) { const result = await resultOrPromise;
     if (result.ok) {
       setError(null);
       setMessage(success);
     } else {
       setMessage(null);
-      setError("Không thể thực hiện thao tác demo. Vui lòng kiểm tra trạng thái và quyền.");
+      setError("Không thể thực hiện thao tác. Vui lòng kiểm tra trạng thái và quyền.");
     }
   }
 
@@ -161,14 +161,14 @@ function CollectionDraftContent(props: CollectionDraftProps) {
       };
     } else {
       if (!current || current.status !== "draft" || (action === "lock" ? !props.canLock : !props.canCancel)) return;
-      const details = `Bảng kê demo ${current.id}; tài xế ${currentDriver}; ${current.items.length} vận đơn; tổng ${formatVndCurrency(current.totalAmount)}.`;
+      const details = `Bảng kê ${current.id}; tài xế ${currentDriver}; ${current.items.length} vận đơn; tổng ${formatVndCurrency(current.totalAmount)}.`;
       next = {
         action,
         scopeKey: currentScopeKey,
         signature: JSON.stringify(current),
         collectionId: current.id,
         description: action === "lock"
-          ? `${details} Bảng kê demo đã khóa không thể chỉnh sửa hoặc hủy. Đây không phải thao tác thu tiền thật.`
+          ? `${details} Bảng kê đã khóa không thể chỉnh sửa hoặc hủy. Đây không phải thao tác thu tiền thật.`
           : `${details} Hủy demo không thay đổi công nợ demo; có thể lập bảng kê mới. Không có giao dịch thu tiền thật.`,
       };
     }
@@ -197,26 +197,26 @@ function CollectionDraftContent(props: CollectionDraftProps) {
     submittingRef.current = false;
   }
 
-  function confirm() {
+  async function confirm() {
     if (!pending || submittingRef.current || !pendingValid(pending, props)) return;
     submittingRef.current = true;
     const result = pending.action === "clear"
-      ? props.onClearScanned()
+      ? await props.onClearScanned()
       : pending.action === "lock" && pending.collectionId
-        ? props.onLock(pending.collectionId)
+        ? await props.onLock(pending.collectionId)
         : pending.action === "cancel" && pending.collectionId
-          ? props.onCancel(pending.collectionId)
+          ? await props.onCancel(pending.collectionId)
           : { ok: false as const, reason: "invalid_state" as const };
     if (!result.ok) {
       submittingRef.current = false;
-      showResult(result, "");
+      await showResult(result, "");
       return;
     }
     if (focusReturnRef.current) focusReturnRef.current.succeeded = true;
-    showResult(result, pending.action === "lock"
-      ? "Đã khóa bảng kê demo; không thu tiền thật."
+    await showResult(result, pending.action === "lock"
+      ? "Đã khóa bảng kê; không thu tiền thật."
       : pending.action === "cancel"
-        ? "Đã hủy bảng kê demo; công nợ demo không thay đổi."
+        ? "Đã hủy bảng kê; công nợ demo không thay đổi."
         : "Đã xóa danh sách quét demo.");
     setPending(null);
   }
@@ -262,9 +262,9 @@ function CollectionDraftContent(props: CollectionDraftProps) {
       {!visible ? (
         <p role="status" className="text-sm text-muted-foreground">
           {!props.isMockMode
-            ? "Bảng kê demo chỉ khả dụng trong chế độ Mock."
+            ? "Bảng kê chỉ khả dụng trong chế độ Mock."
             : !props.hasRead
-              ? "Bạn không có quyền xem bảng kê demo."
+              ? "Bạn không có quyền xem bảng kê."
               : "Vui lòng chọn phạm vi chi nhánh hoặc bưu cục hợp lệ."}
         </p>
       ) : (
@@ -322,8 +322,8 @@ function CollectionDraftContent(props: CollectionDraftProps) {
                           variant="outline"
                           size="sm"
                           disabled={!props.hasCollect}
-                          aria-label={`Xóa vận đơn ${item.barcode} khỏi danh sách demo`}
-                          onClick={() => showResult(props.onRemoveScanned(item.shipmentId), "Đã xóa vận đơn khỏi danh sách demo.")}
+                          aria-label={`Xóa vận đơn ${item.barcode} khỏi danh sách`}
+                          onClick={() => showResult(props.onRemoveScanned(item.shipmentId), "Đã xóa vận đơn khỏi danh sách.")}
                         >
                           Xóa
                         </Button>
@@ -341,32 +341,32 @@ function CollectionDraftContent(props: CollectionDraftProps) {
                 <Button type="button" variant="outline" disabled={!props.hasCollect || items.length === 0} onClick={(event) => openDialog("clear", event)}>
                   Xóa danh sách quét
                 </Button>
-                <Button type="button" disabled={!props.hasCollect || !props.canCreate} onClick={() => showResult(props.onCreate(), "Đã lập bảng kê demo; chưa thu tiền thật.")}>
-                  Lập bảng kê Demo
+                <Button type="button" disabled={!props.hasCollect || !props.canCreate} onClick={() => showResult(props.onCreate(), "Đã lập bảng kê; chưa thu tiền thật.")}>
+                  Lập bảng kê COD
                 </Button>
               </>
             )}
             {current?.status === "draft" && (
               <>
                 <Button type="button" disabled={!props.hasCollect || !props.canLock} onClick={(event) => openDialog("lock", event)}>
-                  Khóa bảng kê Demo
+                  Khóa bảng kê
                 </Button>
                 <Button type="button" variant="outline" disabled={!props.hasCollect || !props.canCancel} onClick={(event) => openDialog("cancel", event)}>
-                  Hủy bảng kê Demo
+                  Hủy bảng kê
                 </Button>
               </>
             )}
             {(current?.status === "locked" || current?.status === "cancelled") && (
-              <Button ref={newCollectionRef} type="button" variant="outline" disabled={!props.hasCollect || !props.canStartNew} onClick={() => showResult(props.onStartNew(), "Sẵn sàng lập bảng kê demo mới.")}>
+              <Button ref={newCollectionRef} type="button" variant="outline" disabled={!props.hasCollect || !props.canStartNew} onClick={() => showResult(props.onStartNew(), "Sẵn sàng lập bảng kê mới.")}>
                 Bắt đầu bảng kê mới
               </Button>
             )}
           </div>
 
           <div className="min-w-0 space-y-2">
-            <h3 className="font-semibold">Lịch sử bảng kê demo trong phiên</h3>
+            <h3 className="font-semibold">Lịch sử bảng kê trong phiên</h3>
             {props.history.filter((entry) => sameScope(entry.scope, props.scope)).length === 0 ? (
-              <p className="text-sm text-muted-foreground">Chưa có bảng kê demo.</p>
+              <p className="text-sm text-muted-foreground">Chưa có bảng kê.</p>
             ) : (
               <Table>
                 <TableHeader>
@@ -399,7 +399,7 @@ function CollectionDraftContent(props: CollectionDraftProps) {
         <DialogContent ref={dialogRef} onCloseAutoFocus={handleCloseAutoFocus}>
           <DialogHeader>
             <DialogTitle>
-              {pending?.action === "lock" ? "Khóa bảng kê Demo" : pending?.action === "cancel" ? "Hủy bảng kê Demo" : "Xóa danh sách quét demo"}
+              {pending?.action === "lock" ? "Khóa bảng kê" : pending?.action === "cancel" ? "Hủy bảng kê" : "Xóa danh sách quét demo"}
             </DialogTitle>
             <DialogDescription>{pending?.description}</DialogDescription>
           </DialogHeader>
@@ -407,7 +407,7 @@ function CollectionDraftContent(props: CollectionDraftProps) {
           <DialogFooter>
             <Button type="button" variant="outline" onClick={closeDialog}>Quay lại</Button>
             <Button type="button" variant="destructive" disabled={!validPending} onClick={confirm}>
-              {pending?.action === "lock" ? "Khóa bảng kê Demo" : pending?.action === "cancel" ? "Hủy bảng kê Demo" : "Xóa danh sách demo"}
+              {pending?.action === "lock" ? "Khóa bảng kê" : pending?.action === "cancel" ? "Hủy bảng kê" : "Xóa danh sách"}
             </Button>
           </DialogFooter>
         </DialogContent>

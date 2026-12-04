@@ -137,8 +137,12 @@ final class PublicPortalRepository
         if (isset($filters['accepts_counter_dropoff']) && $filters['accepts_counter_dropoff'] !== '') {$where[] = 'b.accepts_counter_dropoff = :accepts_counter_dropoff';
             $params[':accepts_counter_dropoff'] = (int)$filters['accepts_counter_dropoff'];
         }
-        if (!empty($filters['search'])) {$where[] = '(b.name LIKE :search OR b.address_line LIKE :search OR b.code LIKE :search)';
-            $params[':search'] = '\%' . trim((string) $filters['search']) . '%';
+        if (!empty($filters['search'])) {
+            $where[] = '(b.name LIKE :search_name OR b.address_line LIKE :search_address OR b.code LIKE :search_code)';
+            $searchPattern = '%' . trim((string) $filters['search']) . '%';
+            $params[':search_name'] = $searchPattern;
+            $params[':search_address'] = $searchPattern;
+            $params[':search_code'] = $searchPattern;
         }
 
         $latRaw = $filters['latitude'] ?? $filters['lat'] ?? null;

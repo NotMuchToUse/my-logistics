@@ -875,6 +875,13 @@ final class FinanceService
                 );
             }
 
+            foreach ($eligible as $row) {
+                $this->assertCustomerBranchScope(
+                    isset($row['branch_id']) ? (int) $row['branch_id'] : null,
+                    $scopeContext,
+                );
+            }
+
             $totalFreight = 0.0;
             $totalCod = 0.0;
             $lineItems = [];
@@ -912,6 +919,7 @@ final class FinanceService
                 'customer_id' => (int) $customer['id'],
                 'billing_period_start' => $payload['billing_period_start'],
                 'billing_period_end' => $payload['billing_period_end'],
+                'total_shipments' => count($lineItems),
                 'due_date' => $payload['due_date'],
                 'direction' => $direction,
                 'total_freight_ngtts' => $totalFreight,
@@ -972,6 +980,12 @@ final class FinanceService
         );
 
         $items = $this->repository->listCustomerInvoiceItems((int) $invoice['id']);
+        foreach ($items as $item) {
+            $this->assertCustomerBranchScope(
+                isset($item['branch_id']) ? (int) $item['branch_id'] : null,
+                $scopeContext,
+            );
+        }
 
         return [
             ...$this->formatCustomerInvoice($invoice),
@@ -1000,6 +1014,14 @@ final class FinanceService
 
             if ($invoice['customer_branch_id'] !== null) {
                 $this->assertBranchInScope((int) $invoice['customer_branch_id'], $scopeContext);
+            }
+
+            $items = $this->repository->listCustomerInvoiceItems((int) $invoice['id']);
+            foreach ($items as $item) {
+                $this->assertCustomerBranchScope(
+                    isset($item['branch_id']) ? (int) $item['branch_id'] : null,
+                    $scopeContext,
+                );
             }
 
             if ($payload['version'] !== null && (int) $invoice['version'] !== (int) $payload['version']) {

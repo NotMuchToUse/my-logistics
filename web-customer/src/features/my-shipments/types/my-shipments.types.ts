@@ -49,9 +49,9 @@ export interface PickupRequestRecord {
   kind: "pickup_request";
   public_id: string;
   request_code: string;
-  status: PickupRequestStatus | "pending_pickup";
+  status: PickupRequestStatus;
   tracking_code?: string;
-  pickup_type?: string;
+  pickup_type: string;
   pickup_address?: string;
   created_at: string;
   version: number;

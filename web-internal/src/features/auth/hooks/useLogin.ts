@@ -12,19 +12,22 @@ export function useLogin() {
 
   async function login(credentials: LoginCredentials): Promise<void> {
     const response = await loginApi(credentials);
-    const roles = normalizeRoleCodes(response.data.roles);
+    const data = response.data;
+    const roles = normalizeRoleCodes(
+      Array.isArray(data.roles) ? data.roles : [],
+    );
 
     if (roles.length === 0) {
       throw new Error("Tài khoản không có vai trò được phép đăng nhập.");
     }
 
     setSession({
-      user: response.data.user,
-      token: response.data.access_token,
+      user: data.user,
+      token: data.access_token,
       roles,
-      permissions: response.data.permissions,
+      permissions: Array.isArray(data.permissions) ? data.permissions : [],
     });
-    setScopes(response.data.branch_scopes);
+    setScopes(Array.isArray(data.branch_scopes) ? data.branch_scopes : []);
     navigate("/shipment-list", { replace: true });
   }
 

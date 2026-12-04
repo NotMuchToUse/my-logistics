@@ -18,7 +18,7 @@ export interface BranchDistrict {
 export interface LogisticsBranch {
   id: number;
   public_id: string;
-  parent_branch_id: number | null;
+  parent_branch_id?: number | null;
   code: string;
   name: string;
   branch_type: string;
@@ -26,12 +26,14 @@ export interface LogisticsBranch {
   district_id: number;
   ward_id: number;
   address_line: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
+  province_name?: string | null;
+  district_name?: string | null;
   operating_hours?: string;
-  hotline_phone?: string;
+  hotline_phone?: string | null;
   accepts_counter_dropoff: number | boolean;
-  is_active: number | boolean;
+  is_active?: number | boolean;
 }
 
 export interface PublicBranchDirectory {

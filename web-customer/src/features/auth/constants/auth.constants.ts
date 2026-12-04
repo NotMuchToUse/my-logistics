@@ -1,13 +1,3 @@
-export const MOCK_LOGIN_CREDENTIALS = {
-  email: "khachhang@vietstar.test",
-  password: "Vietstar123!",
-} as const;
-
-export const MOCK_CUSTOMER_TEST_CREDENTIALS = {
-  email: "khachhang.e2e@vietstar.test",
-  password: MOCK_LOGIN_CREDENTIALS.password,
-} as const;
-
 export const AUTH_FORM_LABELS = {
   fullName: "Họ và tên",
   email: "Email",

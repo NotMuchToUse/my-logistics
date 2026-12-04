@@ -1,6 +1,5 @@
 import { Settings } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
@@ -47,10 +46,10 @@ export function OpsConfigPage() {
             className={
               USE_MOCK
                 ? "w-fit rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800"
-                : "w-fit rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-800"
+                : "w-fit rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800"
             }
           >
-            {USE_MOCK ? "MOCK ONLY" : "API thật BLOCKED"}
+            {USE_MOCK ? "MOCK ONLY" : "Đang kết nối API"}
           </span>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -59,26 +58,7 @@ export function OpsConfigPage() {
         </p>
       </header>
 
-      {!USE_MOCK ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <p>
-            API thật BLOCKED: chưa xác nhận method, payload, response, lookup
-            và permission mapping. Không gửi request hoặc tự động chuyển sang
-            Mock Mode.
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full sm:w-auto"
-            onClick={() => void config.reloadLookups()}
-          >
-            Thử tải lại
-          </Button>
-        </div>
-      ) : (
+      {USE_MOCK ? (
         <p
           role="status"
           className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
@@ -86,7 +66,7 @@ export function OpsConfigPage() {
           Mock Mode: thay đổi được lưu trong phiên làm việc hiện tại; chưa
           đồng bộ Backend.
         </p>
-      )}
+      ) : null}
 
       {config.lookupError ? (
         <p role="alert" className="text-sm text-destructive">
@@ -112,7 +92,7 @@ export function OpsConfigPage() {
             state={config.slaDeadlines}
             lookups={config.lookups}
             lookupLoading={config.lookupLoading}
-            canEdit={USE_MOCK}
+            canEdit={canManage}
           />
         </TabsContent>
 
@@ -121,7 +101,7 @@ export function OpsConfigPage() {
             state={config.routingRules}
             lookups={config.lookups}
             lookupLoading={config.lookupLoading}
-            canEdit={USE_MOCK}
+            canEdit={canManage}
           />
         </TabsContent>
 
@@ -136,14 +116,14 @@ export function OpsConfigPage() {
               </TabsTrigger>
             </TabsList>
             <TabsContent value="partners" className="mt-4 min-w-0">
-              <PartnersPanel state={config.partners} canEdit={USE_MOCK} />
+              <PartnersPanel state={config.partners} canEdit={canManage} />
             </TabsContent>
             <TabsContent value="vehicles" className="mt-4 min-w-0">
               <VehiclesPanel
                 state={config.vehicles}
                 lookups={config.lookups}
                 lookupLoading={config.lookupLoading}
-                canEdit={USE_MOCK}
+                canEdit={canManage}
               />
             </TabsContent>
           </Tabs>

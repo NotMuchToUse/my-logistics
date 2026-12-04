@@ -1,4 +1,4 @@
-import { WaybillError } from "../api/waybillPrint.mock.ts";
+import { WaybillError } from "../api/waybillPrint.error.ts";
 
 /** Locks synchronously; ambiguous errors retain the exact snapshot and UUID for explicit retry. */
 export function createPendingOperation<T, R>(
