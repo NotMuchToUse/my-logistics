@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../features/auth_shift/presentation/auth_shift_controller.dart';
 import '../../features/auth_shift/presentation/driver_profile_screen.dart';
 import '../../features/auth_shift/presentation/shift_dashboard_screen.dart';
+import '../../features/first_mile_pickup/presentation/pickup_list_screen.dart';
 import '../config/app_theme.dart';
 
 class DriverShellScaffold extends ConsumerStatefulWidget {
@@ -39,8 +40,9 @@ class _DriverShellScaffoldState extends ConsumerState<DriverShellScaffold> {
           icon: LucideIcons.packagePlus,
           page: ShiftRequiredGate(
             title: 'Lấy hàng (First-mile)',
-            subtitle: 'Sẵn sàng lắp module KHA-60: Nhận lệnh, tạo đơn nhanh & chụp biên lai trắng.',
+            subtitle: 'Lấy hàng First-mile',
             onGoToShift: () => setState(() => _index = 0),
+            child: const PickupListScreen(),
           ),
         ),
       );

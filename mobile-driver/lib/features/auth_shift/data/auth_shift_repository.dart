@@ -146,6 +146,21 @@ class AuthShiftRepository {
     );
   }
 
+  Future<void> syncShiftStatus(DriverShiftState state) async {
+    try {
+      await _apiClient.dio.post(
+        '/driver/shifts/status',
+        data: {
+          'status': state.status.name,
+          'vehicle_plate': state.vehiclePlate,
+          'device_id': state.deviceId,
+        },
+      );
+    } catch (_) {
+      // Giữ trạng thái cục bộ nếu thiết bị đang ngoại tuyến
+    }
+  }
+
   Future<void> saveShift(String userPublicId, DriverShiftState state) async {
     await _prefs.setString('$_shiftPrefixKey$userPublicId', state.encode());
     if (state.branchId != null && state.branchId!.isNotEmpty) {

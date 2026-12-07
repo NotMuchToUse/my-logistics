@@ -49,8 +49,7 @@ dependencies:
   geolocator: ^14.0.1
   permission_handler: ^13.0.2
   connectivity_plus: ^7.3.2
-  lucide_icons: ^0.257.0
-
+  lucide_icons_flutter: ^4.0.5
 dev_dependencies:
   flutter_test:
     sdk: flutter

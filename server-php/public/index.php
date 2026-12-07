@@ -29,6 +29,7 @@ try {
         'NetworkOrg',
         'Customer',
         'Pickup',
+        'Driver',
         'Shipment',
         'Warehouse',
         'Finance',
