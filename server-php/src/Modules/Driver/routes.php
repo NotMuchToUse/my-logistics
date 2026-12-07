@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Core\Database;
+use App\Core\Router;
+use App\Middleware\AuthMiddleware;
+use App\Middleware\BranchScopeMiddleware;
+use App\Middleware\IdempotencyMiddleware;
+use App\Middleware\PermissionMiddleware;
+use App\Middleware\RoleMiddleware;
+use App\Modules\Driver\Controllers\DriverController;
+use App\Modules\Driver\Repositories\DriverPickupRepository;
+use App\Modules\Shipment\Repositories\PricingLookupRepository;
+use App\Modules\Shipment\Repositories\ShipmentRepository;
+use App\Modules\Shipment\Repositories\TrackingRangeRepository;
+use App\Modules\Shipment\Services\ShipmentPricingService;
+
+return static function (Router $router): void {
+    $pdo = Database::getConnection();
+    $controller = new DriverController(
+        new DriverPickupRepository(
+            $pdo,
+            new ShipmentRepository($pdo),
+            new TrackingRangeRepository($pdo),
+            new ShipmentPricingService(new PricingLookupRepository($pdo)),
+        ),
+    );
+
+    $auth = new AuthMiddleware($pdo);
+    $branchScope = new BranchScopeMiddleware($pdo);
+    $idempotency = new IdempotencyMiddleware($pdo);
+    $driverRole = new RoleMiddleware(['pickup_delivery_driver', 'linehaul_driver']);
+    $pickupRead = new PermissionMiddleware($pdo, 'pickup.read_assigned');
+    $pickupUpdate = new PermissionMiddleware($pdo, 'pickup.update_assigned');
+
+    // KHA-59: Đồng bộ trạng thái ca làm việc
+    $router->post('/api/v1/driver/shifts/status', [$controller, 'updateShiftStatus'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+    ]);
+
+    // KHA-60: Tài xế Lấy hàng (First-mile)
+    $router->get('/api/v1/driver/pickups', [$controller, 'listPickups'], [
+        $auth,
+        $pickupRead,
+        $branchScope,
+    ]);
+    $router->get('/api/v1/driver/pickups/{public_id}', [$controller, 'showPickup'], [
+        $auth,
+        $pickupRead,
+        $branchScope,
+    ]);
+    $router->post('/api/v1/driver/pickups/{public_id}/accept', [$controller, 'acceptPickup'], [
+        $auth,
+        $pickupUpdate,
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->post('/api/v1/driver/pickups/{public_id}/reject', [$controller, 'rejectPickup'], [
+        $auth,
+        $pickupUpdate,
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->post('/api/v1/driver/pickups/{public_id}/white-receipt', [$controller, 'uploadWhiteReceipt'], [
+        $auth,
+        $pickupUpdate,
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->get('/api/v1/driver/quick-create/bootstrap', [$controller, 'quickCreateBootstrap'], [
+        $auth,
+        $pickupRead,
+        $branchScope,
+    ]);
+    $router->post('/api/v1/driver/pickups/{public_id}/quick-shipment', [$controller, 'createQuickShipment'], [
+        $auth,
+        $pickupUpdate,
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->post('/api/v1/driver/pickups/{public_id}/complete', [$controller, 'completePickup'], [
+        $auth,
+        $pickupUpdate,
+        $branchScope,
+        $idempotency,
+    ]);
+};

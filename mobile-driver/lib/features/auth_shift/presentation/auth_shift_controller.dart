@@ -182,6 +182,7 @@ class ShiftController extends Notifier<DriverShiftState> {
     );
     state = updated;
     await _repo.saveShift(session.user.publicId, updated);
+    await _repo.syncShiftStatus(updated);
   }
 
   Future<void> toggleBreak() async {
@@ -194,6 +195,7 @@ class ShiftController extends Notifier<DriverShiftState> {
     final updated = state.copyWith(status: nextStatus);
     state = updated;
     await _repo.saveShift(session.user.publicId, updated);
+    await _repo.syncShiftStatus(updated);
   }
 
   Future<void> endShift() async {
@@ -207,6 +209,7 @@ class ShiftController extends Notifier<DriverShiftState> {
     );
     state = updated;
     await _repo.saveShift(session.user.publicId, updated);
+    await _repo.syncShiftStatus(updated);
   }
 
   Future<void> endShiftOnLogout(String userId) async {
