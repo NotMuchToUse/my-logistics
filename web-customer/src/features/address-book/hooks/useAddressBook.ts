@@ -13,8 +13,8 @@ import {
   getAddressBookDistricts,
   getAddressBookWards,
   type AddressBookCatalogs,
-  type AddressBookMockRecord,
-  type AddressBookMockResult,
+  type AddressBookRecord,
+  type AddressBookResult,
 } from "../api/address-book.api";
 import { createAddressBookSchema } from "../schemas/address-book.schema";
 import type {
@@ -42,12 +42,10 @@ const EMPTY_CATALOGS: AddressBookCatalogs = {
   districts: [],
   wards: [],
 };
-const EMPTY_ADDRESSES: AddressBookMockRecord[] = [];
+const EMPTY_ADDRESSES: AddressBookRecord[] = [];
 
-const MOCK_SUCCESS_NOTICE =
-  "Thao tác minh họa hoàn tất trong bộ nhớ của phiên hiện tại; chưa lưu lên hệ thống thật.";
 const DEFAULT_ADDRESS_NOTICE =
-  "Thao tác với địa chỉ mặc định chưa khả dụng trong bản minh họa; đây không phải quy tắc đã xác nhận của Backend.";
+  "Có thể thay đổi địa chỉ mặc định khi tạo hoặc chỉnh sửa địa chỉ.";
 const SESSION_UNAVAILABLE_MESSAGE =
   "Vui lòng đăng nhập để quản lý sổ địa chỉ.";
 
@@ -59,7 +57,7 @@ interface SessionApi {
 
 interface AddressListState {
   sessionKey: string | null;
-  addresses: AddressBookMockRecord[];
+  addresses: AddressBookRecord[];
   isLoading: boolean;
   error: string | null;
   source: AddressBookDataSource | null;
@@ -116,6 +114,18 @@ function getErrorMessage(error: unknown): string {
     return error.message;
   }
 
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "error" in error &&
+    typeof error.error === "object" &&
+    error.error !== null &&
+    "message" in error.error &&
+    typeof error.error.message === "string"
+  ) {
+    return error.error.message;
+  }
+
   return "Không thể hoàn tất thao tác. Vui lòng thử lại.";
 }
 
@@ -124,10 +134,10 @@ function getSelectedAddressId(id: number): string {
 }
 
 function containsAddress(
-  addresses: readonly AddressBookMockRecord[],
+  addresses: readonly AddressBookRecord[],
   addressId: string,
 ): boolean {
-  return addresses.some((address) => address.mock_id === addressId);
+  return addresses.some((address) => address.public_id === addressId);
 }
 
 export function useAddressBook() {
@@ -168,9 +178,9 @@ export function useAddressBook() {
     mode: "create",
   });
   const [editingAddress, setEditingAddress] =
-    useState<AddressBookMockRecord | null>(null);
+    useState<AddressBookRecord | null>(null);
   const [pendingDeleteAddress, setPendingDeleteAddress] =
-    useState<AddressBookMockRecord | null>(null);
+    useState<AddressBookRecord | null>(null);
 
   const apiRef = useRef<SessionApi | null>(null);
   const sessionGenerationRef = useRef(0);
@@ -237,8 +247,6 @@ export function useAddressBook() {
     ? catalogState.catalogs
     : EMPTY_CATALOGS;
   const geographyCatalogs = hasCurrentCatalogs ? catalogs : null;
-  const dataSource = hasCurrentSession ? listState.source : null;
-  const mockNotice = hasCurrentSession ? listState.notice : null;
   const listError = hasCurrentSession ? listState.error : null;
   const catalogError = hasCurrentCatalogs ? catalogState.error : null;
   const isBackendUnavailable =
@@ -250,8 +258,7 @@ export function useAddressBook() {
   const isLoadingCatalogs =
     sessionKey !== null &&
     (!hasCurrentCatalogs || catalogState.isLoading);
-  const isMockData = hasCurrentSession && dataSource === "mock";
-  const canMutateAddresses = isMockData;
+  const canMutateAddresses = hasCurrentSession;
   const canOpenForm =
     canMutateAddresses &&
     hasCurrentCatalogs &&
@@ -352,9 +359,7 @@ export function useAddressBook() {
           sessionKey: currentApi.sessionKey,
           isLoading: false,
           error: getErrorMessage(error),
-          backendUnavailable:
-            error instanceof AddressBookApiError &&
-            error.reason === "BACKEND_UNAVAILABLE",
+          backendUnavailable: false,
         }));
       }
     } finally {
@@ -415,9 +420,7 @@ export function useAddressBook() {
           sessionKey: currentApi.sessionKey,
           isLoading: false,
           error: getErrorMessage(error),
-          backendUnavailable:
-            error instanceof AddressBookApiError &&
-            error.reason === "BACKEND_UNAVAILABLE",
+          backendUnavailable: false,
         }));
       }
     }
@@ -521,9 +524,7 @@ export function useAddressBook() {
             error: getErrorMessage(error),
             source: null,
             notice: null,
-            backendUnavailable:
-              error instanceof AddressBookApiError &&
-              error.reason === "BACKEND_UNAVAILABLE",
+            backendUnavailable: false,
           });
         }
       }
@@ -560,9 +561,7 @@ export function useAddressBook() {
             catalogs: EMPTY_CATALOGS,
             isLoading: false,
             error: getErrorMessage(error),
-            backendUnavailable:
-              error instanceof AddressBookApiError &&
-              error.reason === "BACKEND_UNAVAILABLE",
+            backendUnavailable: false,
           });
         }
       }
@@ -588,7 +587,7 @@ export function useAddressBook() {
         sessionGenerationRef.current += 1;
       }
     };
-  }, [resetFormValues, sessionKey]);
+  }, [resetFormValues, sessionKey, userPublicId, customerPublicId]);
 
   const openAddForm = useCallback((): void => {
     if (!canOpenForm) {
@@ -629,9 +628,9 @@ export function useAddressBook() {
   }, [form]);
 
   const openEditForm = useCallback(
-    async (mockId: string): Promise<void> => {
+    async (addressId: string): Promise<void> => {
       const currentApi = apiForCurrentSession();
-      const address = addresses.find((item) => item.mock_id === mockId);
+      const address = addresses.find((item) => item.public_id === addressId);
       if (!currentApi || !canOpenForm || !address) {
         const message = !currentApi
           ? SESSION_UNAVAILABLE_MESSAGE
@@ -886,12 +885,12 @@ export function useAddressBook() {
       setOperationError(null);
 
       try {
-        let result: AddressBookMockResult<AddressBookMockRecord>;
+        let result: AddressBookResult<AddressBookRecord>;
         if (formMode.mode === "create") {
           result = await currentApi.api.createAddress(values);
         } else if (editingAddress) {
           result = await currentApi.api.updateAddress(
-            editingAddress.mock_id,
+            editingAddress.public_id,
             values,
           );
         } else {
@@ -918,7 +917,7 @@ export function useAddressBook() {
             formMode.mode === "create"
               ? [...currentState.addresses, result.data]
               : currentState.addresses.map((address) =>
-                  address.mock_id === result.data.mock_id
+                  address.public_id === result.data.public_id
                     ? result.data
                     : address,
                 );
@@ -936,7 +935,7 @@ export function useAddressBook() {
         if (formRequestId === formRequestIdRef.current) {
           setOperationError(null);
         }
-        toast.success(MOCK_SUCCESS_NOTICE);
+        toast.success("Đã lưu địa chỉ.");
 
         if (formRequestId === formRequestIdRef.current) {
           closeFormAfterSuccess();
@@ -970,26 +969,22 @@ export function useAddressBook() {
     ],
   );
 
-  const submitForm = form.handleSubmit(submitAddressValues);
+  const submitForm = (event: React.FormEvent<HTMLFormElement>): void => {
+    void form.handleSubmit(submitAddressValues)(event);
+  };
 
   const requestDeleteAddress = useCallback(
-    (mockId: string): void => {
+    (addressId: string): void => {
       if (deleteLockRef.current) {
         return;
       }
 
       const currentApi = apiForCurrentSession();
-      const address = addresses.find((item) => item.mock_id === mockId);
+      const address = addresses.find((item) => item.public_id === addressId);
       if (!address) {
         const message = "Không tìm thấy địa chỉ cần xóa trong phiên hiện tại.";
         setOperationError(message);
         toast.error(message);
-        return;
-      }
-
-      if (address.is_default) {
-        setOperationError(DEFAULT_ADDRESS_NOTICE);
-        toast.error(DEFAULT_ADDRESS_NOTICE);
         return;
       }
 
@@ -1032,13 +1027,7 @@ export function useAddressBook() {
       return;
     }
 
-    if (pendingDeleteAddress.is_default) {
-      setOperationError(DEFAULT_ADDRESS_NOTICE);
-      toast.error(DEFAULT_ADDRESS_NOTICE);
-      return;
-    }
-
-    if (!containsAddress(addresses, pendingDeleteAddress.mock_id)) {
+    if (!containsAddress(addresses, pendingDeleteAddress.public_id)) {
       const message = "Địa chỉ không còn tồn tại trong phiên hiện tại.";
       setOperationError(message);
       toast.error(message);
@@ -1053,7 +1042,7 @@ export function useAddressBook() {
 
     try {
       const result = await currentApi.api.deleteAddress(
-        pendingDeleteAddress.mock_id,
+        pendingDeleteAddress.public_id,
       );
       if (
         requestId !== deleteRequestIdRef.current ||
@@ -1068,7 +1057,7 @@ export function useAddressBook() {
           ? {
               ...currentState,
               addresses: currentState.addresses.filter(
-                (address) => address.mock_id !== result.data.mock_id,
+                (address) => address.public_id !== result.data.public_id,
               ),
               isLoading: false,
               error: null,
@@ -1080,7 +1069,7 @@ export function useAddressBook() {
       );
       setPendingDeleteAddress(null);
       setOperationError(null);
-      toast.success(MOCK_SUCCESS_NOTICE);
+      toast.success("Đã xóa địa chỉ.");
     } catch (error: unknown) {
       if (
         requestId === deleteRequestIdRef.current &&
@@ -1106,13 +1095,11 @@ export function useAddressBook() {
   ]);
 
   const canDeleteAddress = useCallback(
-    (address: AddressBookMockRecord): boolean =>
-      canMutateAddresses && !address.is_default,
+    (_address: AddressBookRecord): boolean => canMutateAddresses,
     [canMutateAddresses],
   );
   const canChangeAddressType = useCallback(
-    (address: AddressBookMockRecord): boolean =>
-      canMutateAddresses && !address.is_default,
+    (_address: AddressBookRecord): boolean => canMutateAddresses,
     [canMutateAddresses],
   );
 
@@ -1180,16 +1167,11 @@ export function useAddressBook() {
     isCatalogEmpty,
     hasNoFilteredAddresses,
     isEditingGeographyUnavailable,
-    dataSource: hasCurrentSession ? dataSource : null,
-    mockNotice: hasCurrentSession ? mockNotice : null,
     capabilities: {
       canCreateAddress: canOpenForm,
       canEditAddress: canOpenForm,
       canDeleteAddress,
       canChangeAddressType,
-      canSetDefaultAddress: false,
-      canChangeDefaultStatus: false,
-      defaultAddressOperationsAvailable: false,
       defaultAddressNotice: DEFAULT_ADDRESS_NOTICE,
     },
     reloadAddresses,

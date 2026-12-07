@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Loader2, PlusCircle } from "lucide-react";
 import { toast } from "sonner";
+import { getApiErrorMessage } from "@/core/api/apiError";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -223,16 +224,5 @@ export function CreateApprovalDialog({
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "object" &&
-    error.error !== null &&
-    "message" in error.error &&
-    typeof error.error.message === "string"
-  ) {
-    return error.error.message;
-  }
-  return error instanceof Error ? error.message : fallback;
+  return getApiErrorMessage(error, fallback);
 }

@@ -11,8 +11,6 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { USE_MOCK } from "@/core/api/axiosClient";
-import { MOCK_LOGIN_CREDENTIALS } from "@/features/auth/constants/auth.constants";
 import { useCustomerLogin } from "@/features/auth/hooks/useCustomerLogin";
 import {
   loginSchema,
@@ -49,8 +47,8 @@ export function CustomerLoginForm() {
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: USE_MOCK ? MOCK_LOGIN_CREDENTIALS.email : "",
-      password: USE_MOCK ? MOCK_LOGIN_CREDENTIALS.password : "",
+      email: "",
+      password: "",
     },
   });
 
@@ -113,17 +111,6 @@ export function CustomerLoginForm() {
             <p className="text-sm text-destructive" role="alert">
               {errors.root.server.message}
             </p>
-          )}
-          {USE_MOCK && (
-            <div className="rounded-md border bg-muted/40 p-3 text-sm">
-              <p className="font-medium">Tài khoản dùng thử</p>
-              <p className="mt-1 break-all text-muted-foreground">
-                Email: {MOCK_LOGIN_CREDENTIALS.email}
-              </p>
-              <p className="break-all text-muted-foreground">
-                Mật khẩu: {MOCK_LOGIN_CREDENTIALS.password}
-              </p>
-            </div>
           )}
           <Button
             type="submit"

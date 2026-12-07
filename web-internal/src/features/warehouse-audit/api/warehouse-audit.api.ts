@@ -1,4 +1,3 @@
-import { toast } from "sonner";
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import type { ApiPaginationResponse, ApiSuccessResponse } from "@/types/api.types";
 import { warehouseAuditMock } from "./warehouse-audit.mock";
@@ -10,25 +9,17 @@ import type {
 
 const ENDPOINT = "/api/v1/warehouse/stock-audits";
 
-async function runWithDevMock<T>(
+async function runWithMockOrApi<T>(
   operation: () => T,
   request: () => Promise<T>,
 ): Promise<T> {
   if (USE_MOCK) return operation();
-  if (!import.meta.env.DEV) return request();
-
-  try {
-    return await request();
-  } catch (error) {
-    console.warn("Không gọi được API kiểm kê kho; chuyển sang dữ liệu mẫu dev.", error);
-    toast.warning("Không kết nối được API kiểm kê kho; đang dùng dữ liệu mẫu trên máy.");
-    return operation();
-  }
+  return request();
 }
 
 export const warehouseAuditApi = {
   list(): Promise<WarehouseStockAudit[]> {
-    return runWithDevMock(
+    return runWithMockOrApi(
       () => warehouseAuditMock.list(),
       async () => {
         const response = await axiosClient.get<
@@ -40,7 +31,7 @@ export const warehouseAuditApi = {
   },
 
   detail(id: number): Promise<WarehouseStockAudit> {
-    return runWithDevMock(
+    return runWithMockOrApi(
       () => warehouseAuditMock.detail(id),
       async () => {
         const response = await axiosClient.get<ApiSuccessResponse<WarehouseStockAudit>>(
@@ -52,7 +43,7 @@ export const warehouseAuditApi = {
   },
 
   create(input: CreateWarehouseStockAuditInput): Promise<WarehouseStockAudit> {
-    return runWithDevMock(
+    return runWithMockOrApi(
       () => warehouseAuditMock.create(input),
       async () => {
         const response = await axiosClient.post<ApiSuccessResponse<WarehouseStockAudit>>(
@@ -68,7 +59,7 @@ export const warehouseAuditApi = {
     id: number,
     input: UpdateWarehouseStockAuditInput,
   ): Promise<WarehouseStockAudit> {
-    return runWithDevMock(
+    return runWithMockOrApi(
       () => warehouseAuditMock.update(id, input),
       async () => {
         const response = await axiosClient.patch<ApiSuccessResponse<WarehouseStockAudit>>(
@@ -81,7 +72,7 @@ export const warehouseAuditApi = {
   },
 
   remove(id: number): Promise<void> {
-    return runWithDevMock(
+    return runWithMockOrApi(
       () => warehouseAuditMock.remove(id),
       async () => {
         await axiosClient.delete<ApiSuccessResponse<null>>(`${ENDPOINT}/${id}`);

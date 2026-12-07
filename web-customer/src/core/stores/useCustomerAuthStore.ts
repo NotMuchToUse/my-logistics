@@ -5,7 +5,7 @@ export interface CustomerAuthUser {
   public_id: string;
   full_name?: string;
   email?: string;
-  user_type?: "customer";
+  user_type?: "customer" | "system_admin";
   must_change_password?: boolean | 0 | 1;
 }
 

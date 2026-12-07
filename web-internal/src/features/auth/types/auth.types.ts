@@ -8,7 +8,7 @@ export interface AuthLoginData {
   user: InternalUser;
   roles: string[];
   permissions: string[];
-  branch_scopes: UserBranchScope[];
+  branch_scopes?: UserBranchScope[];
 }
 
 export type AuthLoginResponse = ApiSuccessResponse<AuthLoginData>;

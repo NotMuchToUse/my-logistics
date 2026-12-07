@@ -214,7 +214,7 @@ final class AuthUserRepository
     public function branchScopes(int $userId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT ubs.scope_type, ubs.is_primary,
+            'SELECT ubs.branch_id, ubs.warehouse_id, ubs.scope_type, ubs.is_primary,
                     b.public_id AS branch_public_id, b.code AS branch_code, b.name AS branch_name,
                     w.public_id AS warehouse_public_id, w.code AS warehouse_code, w.name AS warehouse_name
              FROM user_branch_scopes ubs
@@ -228,6 +228,8 @@ final class AuthUserRepository
 
         return array_map(static function (array $row): array {
             return [
+                'branch_id' => $row['branch_id'] === null ? null : (int) $row['branch_id'],
+                'warehouse_id' => $row['warehouse_id'] === null ? null : (int) $row['warehouse_id'],
                 'scope_type' => (string) $row['scope_type'],
                 'branch_public_id' => $row['branch_public_id'] === null ? null : (string) $row['branch_public_id'],
                 'branch_code' => $row['branch_code'] === null ? null : (string) $row['branch_code'],

@@ -1,50 +1,97 @@
-import { USE_MOCK } from "@/core/api/axiosClient";
-import { warehouseInboundScanSchema } from "../schemas/warehouse-inbound.schema.ts";
+import axiosClient from "@/core/api/axiosClient";
 import type {
-  DemoBarcode,
-  DemoScanResult,
-  WarehouseInboundType,
-} from "../types/warehouse-inbound.types.ts";
+  ApiPaginationResponse,
+  ApiSuccessResponse,
+} from "@/types/api.types";
+import type { WarehouseInboundType } from "../types/warehouse-inbound.types";
 
-type DemoLookupError = Extract<
-  DemoScanResult,
-  { type: "invalid" | "not_found" | "mock_unavailable" }
-> & { message: string };
+export interface WarehouseInboundReceiptItem {
+  id: number;
+  shipment_id: number | null;
+  tracking_code: string;
+  inbound_source_type: WarehouseInboundType;
+  scanned_at: string;
+  status: string;
+  is_wrong_route?: boolean;
+}
 
-// Kết quả tra cứu UI/demo, không phải phản hồi API Backend.
-export type DemoBarcodeLookupResult =
-  | { type: "found"; item: DemoBarcode; inboundType: WarehouseInboundType }
-  | DemoLookupError;
+export interface WarehouseInboundReceipt {
+  id: number;
+  public_id: string;
+  receipt_code: string;
+  warehouse_id: number;
+  warehouse_code: string;
+  status: "draft" | "confirmed" | "unlocked" | "handed_over" | "cancelled";
+  version: number;
+  total_shipments: number;
+  total_weight_gram: number;
+  created_at: string;
+  confirmed_at: string | null;
+  items: WarehouseInboundReceiptItem[];
+  wrong_route_count?: number;
+}
 
-export async function lookupDemoBarcode(input: unknown): Promise<DemoBarcodeLookupResult> {
-  if (!USE_MOCK) {
-    return {
-      type: "mock_unavailable",
-      message: "Chức năng tra cứu demo chỉ khả dụng trong chế độ Mock.",
-    };
-  }
+interface ScanPayload {
+  tracking_code: string;
+  inbound_source_type: WarehouseInboundType;
+}
 
-  const parsed = warehouseInboundScanSchema.safeParse(input);
-  if (!parsed.success) {
-    return {
-      type: "invalid",
-      message: parsed.error.issues.map((issue) => issue.message).join(" "),
-    };
-  }
+const endpoint = "/warehouse/receipts";
 
-  const { WAREHOUSE_INBOUND_DEMO_FIXTURE } = await import(
-    "../mocks/warehouse-inbound.mock.ts"
+export async function findOpenInboundReceipt(
+  warehouse_id: number,
+): Promise<WarehouseInboundReceipt | null> {
+  const response = await axiosClient.get<ApiPaginationResponse<WarehouseInboundReceipt>>(
+    endpoint,
+    {
+      params: {
+        receipt_type: "inbound",
+        status: "draft",
+        warehouse_id,
+        page: 1,
+        per_page: 20,
+      },
+    },
   );
-  const item = WAREHOUSE_INBOUND_DEMO_FIXTURE.barcodes.find(
-    (entry) => entry.barcode === parsed.data.barcode,
+  return response.data.data[0] ?? null;
+}
+
+export async function createInboundReceipt(
+  warehouse_id: number,
+  item: ScanPayload,
+): Promise<WarehouseInboundReceipt> {
+  const response = await axiosClient.post<ApiSuccessResponse<WarehouseInboundReceipt>>(
+    endpoint,
+    {
+      warehouse_id,
+      inbound_source_type: item.inbound_source_type,
+      items: [item],
+    },
   );
+  return response.data.data;
+}
 
-  if (!item) {
-    return {
-      type: "not_found",
-      message: "Không tìm thấy mã barcode trong dữ liệu demo.",
-    };
-  }
+export async function scanInboundReceipt(
+  public_id: string,
+  item: ScanPayload,
+): Promise<WarehouseInboundReceipt> {
+  const response = await axiosClient.post<ApiSuccessResponse<WarehouseInboundReceipt>>(
+    `${endpoint}/${public_id}/scan`,
+    {
+      inbound_source_type: item.inbound_source_type,
+      tracking_code: item.tracking_code,
+    },
+  );
+  return response.data.data;
+}
 
-  return { type: "found", item, inboundType: parsed.data.inboundType };
+export async function confirmInboundReceipt(
+  public_id: string,
+  version: number,
+): Promise<WarehouseInboundReceipt> {
+  const response = await axiosClient.post<ApiSuccessResponse<WarehouseInboundReceipt>>(
+    `${endpoint}/${public_id}/confirm`,
+    { version },
+  );
+  return response.data.data;
 }

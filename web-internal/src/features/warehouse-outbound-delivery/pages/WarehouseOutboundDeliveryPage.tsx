@@ -3,7 +3,6 @@ import {
   AlertCircle,
   CheckCircle2,
   FileCheck2,
-  FlaskConical,
   History,
   LoaderCircle,
   PackageCheck,
@@ -18,7 +17,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { USE_MOCK } from "@/core/api/axiosClient";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { ConfirmOutboundDeliveryDialog } from "../components/ConfirmOutboundDeliveryDialog";
 import { OutboundDeliveryDriverSetup } from "../components/OutboundDeliveryDriverSetup";
@@ -134,18 +132,6 @@ export function WarehouseOutboundDeliveryPage() {
           Làm mới dữ liệu
         </Button>
       </header>
-
-      {USE_MOCK && (
-        <div
-          role="note"
-          className="flex items-start gap-3 rounded-md border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950"
-        >
-          <FlaskConical className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <p>
-            Đang chạy ở chế độ dữ liệu mẫu (<code className="font-mono">VITE_USE_MOCK=true</code>). Toàn bộ thao tác tạo phiếu, quét barcode, gỡ đơn và chốt phiếu hoạt động đầy đủ trên bộ nhớ phiên.
-          </p>
-        </div>
-      )}
 
       {errorMessage && (
         <div

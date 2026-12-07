@@ -18,10 +18,9 @@ export function canReadBranchRemittance(
   roles: RoleCode[],
   hasPermission: (permission: string) => boolean,
   scopeAllowed: boolean,
-  useMock = USE_MOCK,
+  _useMock = USE_MOCK,
 ): boolean {
-  const allowedRole = roles.includes("branch_accountant") ||
-    (useMock && roles.includes("system_admin"));
+  const allowedRole = roles.includes("branch_accountant") || roles.includes("system_admin");
   return isAuthenticated && allowedRole && hasPermission(BRANCH_REMITTANCE_READ_PERMISSION) && scopeAllowed;
 }
 
@@ -75,7 +74,7 @@ export function useBranchRemittance() {
   const form = useForm<TransferFormValues>({ resolver: zodResolver(transferFormSchema), defaultValues: { bank_name: "", bank_account_no: "", bank_reference_no: "" }, mode: "onBlur" });
 
   const scopeKey = activeScope === null ? "none" : `${activeScope.scope_type}:${activeScope.branch_id ?? "all"}:${activeScope.warehouse_id ?? "none"}`;
-  const isMockAdminAll = USE_MOCK && isAuthenticated && roles.includes("system_admin") && activeScope?.scope_type === "hq_all" && branchId === null;
+  const isMockAdminAll = isAuthenticated && roles.includes("system_admin") && activeScope?.scope_type === "hq_all" && branchId === null;
   const branchScopeAllowed = branchId !== null && activeScope !== null && activeScope.branch_id === branchId && ["branch", "post_office"].includes(activeScope.scope_type);
   const scopeAllowed = branchScopeAllowed || isMockAdminAll;
   const canRead = canReadBranchRemittance(isAuthenticated, roles, hasPermission, scopeAllowed);

@@ -93,38 +93,30 @@ export function useMyShipments() {
               ? cancelledRequest
               : item,
           ),
-          shipments: current.shipments.map((shipment) =>
-            shipment.tracking_code === cancelledRequest.tracking_code &&
-            shipment.status === "pending_pickup"
-              ? {
-                  ...shipment,
-                  status: "cancelled",
-                  shipment_status_history: [
-                    ...shipment.shipment_status_history,
-                    {
-                      from_status: "pending_pickup",
-                      to_status: "cancelled",
-                      description: "Yêu cầu lấy hàng đã được khách hàng hủy.",
-                      is_public_visible: 1,
-                      occurred_at: new Date()
-                        .toISOString()
-                        .replace("T", " ")
-                        .slice(0, 19),
-                    },
-                  ],
-                }
-              : shipment,
-          ),
         }));
         return true;
       } catch (requestError: unknown) {
+        if (
+          typeof requestError === "object" &&
+          requestError !== null &&
+          "code" in requestError &&
+          requestError.code === "409_VERSION_CONFLICT"
+        ) {
+          try {
+            setData(await loadData());
+            setError("Yêu cầu vừa được cập nhật. Dữ liệu mới nhất đã tải; hãy kiểm tra trạng thái trước khi tiếp tục.");
+          } catch (reloadError: unknown) {
+            setError(getErrorMessage(reloadError));
+          }
+          return "conflict";
+        }
         setError(getErrorMessage(requestError));
         return false;
       } finally {
         setCancellingPublicId(null);
       }
     },
-    [],
+    [loadData],
   );
 
   return {

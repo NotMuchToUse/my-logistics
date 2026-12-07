@@ -3,6 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useEffect } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { getApiErrorMessage } from "@/core/api/apiError";
 import {
   Dialog,
   DialogContent,
@@ -181,11 +182,7 @@ export function EmployeeFormDialog({
         employee,
       );
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Không thể lưu thông tin nhân viên.",
-      );
+      toast.error(getApiErrorMessage(error, "Không thể lưu thông tin nhân viên."));
     }
   });
 

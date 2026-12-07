@@ -663,8 +663,7 @@ export function AddressForm({ addressBook }: AddressFormProps) {
                   name={field.name}
                   type="checkbox"
                   checked={field.value}
-                  readOnly
-                  disabled
+                  onChange={(event) => field.onChange(event.target.checked)}
                   onBlur={field.onBlur}
                   aria-invalid={Boolean(fieldState.error)}
                   aria-describedby={

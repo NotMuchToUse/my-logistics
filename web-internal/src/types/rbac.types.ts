@@ -24,6 +24,12 @@ export interface UserBranchScope {
   branch_id: number | null;
   warehouse_id: number | null;
   scope_type: ScopeType;
+  can_view?: boolean;
+  can_operate?: boolean;
+  can_approve?: boolean;
+  canView?: boolean;
+  canOperate?: boolean;
+  canApprove?: boolean;
   is_primary?: boolean;
   branch_public_id?: string | null;
   branch_code?: string | null;

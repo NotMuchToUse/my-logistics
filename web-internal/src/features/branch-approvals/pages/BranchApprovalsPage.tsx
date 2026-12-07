@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/select";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
+import { canAccessScopeAction } from "@/core/auth/rbacAccess";
+import { getApiErrorMessage } from "@/core/api/apiError";
 import {
   APPROVAL_STATUS_META,
   APPROVAL_TYPE_LABELS,
@@ -49,10 +51,18 @@ export function BranchApprovalsPage() {
   );
   const scopes = useBranchScopeStore((state) => state.scopes);
   const activeBranchId = useBranchScopeStore((state) => state.activeBranchId);
-  const canCreate = hasRole("coordinator");
-  const canReview = hasRole("branch_manager");
+  const activeScope = useBranchScopeStore((state) => state.activeScope);
+  const roles = useAuthStore((state) => state.roles);
+  const canCreate =
+    hasRole("coordinator") &&
+    canAccessScopeAction(activeScope, "operate", roles);
+  const canReview =
+    hasRole("branch_manager") &&
+    canAccessScopeAction(activeScope, "approve", roles);
   const canInspectAll = hasRole("system_admin");
-  const canAccess = canCreate || canReview || canInspectAll;
+  const canAccess =
+    (canCreate || canReview || canInspectAll) &&
+    canAccessScopeAction(activeScope, "view", roles);
   const [approvals, setApprovals] = useState<BranchApproval[]>([]);
   const [filters, setFilters] =
     useState<BranchApprovalFilters>(INITIAL_FILTERS);
@@ -65,7 +75,10 @@ export function BranchApprovalsPage() {
   const branches = useMemo<ApprovalBranchOption[]>(() => {
     const options = new Map<number, ApprovalBranchOption>();
     for (const scope of scopes) {
-      if (scope.branch_id === null) continue;
+      if (
+        scope.branch_id === null ||
+        !canAccessScopeAction(scope, "operate", roles)
+      ) continue;
       const fallback = FALLBACK_APPROVAL_BRANCHES.find(
         (branch) => branch.id === scope.branch_id,
       );
@@ -79,7 +92,11 @@ export function BranchApprovalsPage() {
       });
     }
 
-    if (options.size === 0 && activeBranchId !== null) {
+    if (
+      options.size === 0 &&
+      activeBranchId !== null &&
+      canAccessScopeAction(activeScope, "operate", roles)
+    ) {
       const fallback = FALLBACK_APPROVAL_BRANCHES.find(
         (branch) => branch.id === activeBranchId,
       );
@@ -90,7 +107,23 @@ export function BranchApprovalsPage() {
       });
     }
     return [...options.values()];
-  }, [activeBranchId, scopes]);
+  }, [activeBranchId, activeScope, roles, scopes]);
+
+  const canAccessApprovalScope = useCallback(
+    (approval: BranchApproval, action: "view" | "approve") =>
+      roles.includes("system_admin") ||
+      scopes.some((scope) => {
+        const coversBranch =
+          scope.scope_type === "hq_all" ||
+          scope.scope_type === "region_center" ||
+          scope.branch_id === approval.branch_id;
+        return coversBranch && canAccessScopeAction(scope, action, roles);
+      }),
+    [roles, scopes],
+  );
+  const visibleApprovals = approvals.filter((approval) =>
+    canAccessApprovalScope(approval, "view"),
+  );
 
   const loadApprovals = useCallback(async () => {
     const sequence = ++loadSequence.current;
@@ -245,7 +278,7 @@ export function BranchApprovalsPage() {
         <div className="flex items-center justify-between border-b px-4 py-3">
           <h2 className="font-medium">Yêu cầu phê duyệt</h2>
           <span className="text-sm text-muted-foreground">
-            {approvals.length} yêu cầu
+            {visibleApprovals.length} yêu cầu
           </span>
         </div>
         {loadError && (
@@ -267,7 +300,7 @@ export function BranchApprovalsPage() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {approvals.map((approval) => (
+              {visibleApprovals.map((approval) => (
                 <tr key={approval.public_id} className="align-top">
                   <td className="px-4 py-3">
                     <p className="font-medium">{approval.tracking_number}</p>
@@ -299,7 +332,9 @@ export function BranchApprovalsPage() {
                     </Badge>
                   </td>
                   <td className="px-4 py-3">
-                    {canReview && approval.status === "pending" ? (
+                    {canReview &&
+                    canAccessApprovalScope(approval, "approve") &&
+                    approval.status === "pending" ? (
                       <Button
                         type="button"
                         size="sm"
@@ -322,7 +357,7 @@ export function BranchApprovalsPage() {
                   </td>
                 </tr>
               ))}
-              {!loading && approvals.length === 0 && (
+              {!loading && visibleApprovals.length === 0 && (
                 <tr>
                   <td
                     colSpan={7}
@@ -332,7 +367,7 @@ export function BranchApprovalsPage() {
                   </td>
                 </tr>
               )}
-              {loading && approvals.length === 0 && (
+              {loading && visibleApprovals.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
                     Đang tải danh sách...
@@ -391,18 +426,5 @@ function formatDate(value: string): string {
 }
 
 function getErrorMessage(error: unknown): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "object" &&
-    error.error !== null &&
-    "message" in error.error &&
-    typeof error.error.message === "string"
-  ) {
-    return error.error.message;
-  }
-  return error instanceof Error
-    ? error.message
-    : "Không thể tải danh sách yêu cầu.";
+  return getApiErrorMessage(error, "Không thể tải danh sách yêu cầu.");
 }

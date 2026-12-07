@@ -34,7 +34,7 @@ export function TrackingRangesPanel({ session }: { session: WaybillSession }) {
     const query = search.trim().toLocaleLowerCase("vi");
     return ranges.rows.filter((row) => {
       if (statusFilter !== "all" && row.status !== statusFilter) return false;
-      const branchName = row.branch_id === null ? "dùng chung toàn hệ thống" : branchNames.get(row.branch_id) ?? row.branch_id;
+      const branchName = branchNames.get(row.branch_id) ?? row.branch_id;
       const haystack = `${row.prefix} ${row.start_number} ${row.end_number} ${branchName}`.toLocaleLowerCase("vi");
       return haystack.includes(query);
     });
@@ -82,13 +82,10 @@ export function TrackingRangesPanel({ session }: { session: WaybillSession }) {
           <h2 id="tracking-ranges-title" className="text-xl font-semibold">Quản lý dải mã vận đơn</h2>
           <p className="text-sm text-muted-foreground">Chỉ quản lý dải mã trong phạm vi chi nhánh được cấp.</p>
         </div>
-        <Button type="button" disabled aria-describedby="range-create-blocker">
+        <Button type="button" onClick={() => { setEditing(null); setFormOpen(true); }}>
           <Plus className="h-4 w-4" aria-hidden="true" /> Tạo dải mã
         </Button>
       </div>
-      <p id="range-create-blocker" className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm text-muted-foreground" role="note">
-        Tạm khóa tạo mới: Backend chưa xác nhận giá trị khởi tạo <code>current_number</code>. Màn hình không tự suy diễn giá trị này.
-      </p>
 
       {ranges.error && (
         <div className="flex flex-col gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm sm:flex-row sm:items-center sm:justify-between" role="alert">
@@ -124,7 +121,7 @@ export function TrackingRangesPanel({ session }: { session: WaybillSession }) {
           title={ranges.rows.length ? "Không tìm thấy dải mã" : "Chưa có dải mã"}
           description={ranges.rows.length
             ? "Thử đổi từ khóa hoặc bộ lọc trạng thái."
-            : "Chưa có dữ liệu dải mã trong phạm vi này. Tính năng tạo mới đang chờ Backend xác nhận current_number."}
+            : "Tạo dải mã mới để bắt đầu cấp số vận đơn cho chi nhánh."}
         />
       ) : (
         <Table>
@@ -139,15 +136,16 @@ export function TrackingRangesPanel({ session }: { session: WaybillSession }) {
           </TableHeader>
           <TableBody>
             {visibleRows.map((row) => {
-              const canEdit = row.status === "active" && BigInt(row.current_number) < BigInt(row.start_number);
-              const canDeactivate = row.status !== "inactive";
+              const hasIssuedNumbers = BigInt(row.current_number) > BigInt(row.start_number);
+              const canEdit = row.status === "active" && !hasIssuedNumbers;
+              const canDeactivate = row.status !== "suspended";
               return (
                 <TableRow key={row.id}>
                   <TableCell>
                     <strong>{row.prefix}</strong>
                     <p className="font-mono text-xs text-muted-foreground">{row.start_number} – {row.end_number}</p>
                   </TableCell>
-                  <TableCell>{row.branch_id === null ? "Dùng chung toàn hệ thống" : branchNames.get(row.branch_id) ?? `Chi nhánh ${row.branch_id}`}</TableCell>
+                  <TableCell>{branchNames.get(row.branch_id) ?? `Chi nhánh ${row.branch_id}`}</TableCell>
                   <TableCell className="font-mono">{row.current_number}</TableCell>
                   <TableCell><Badge variant={row.status === "active" ? "default" : "secondary"}>{TRACKING_RANGE_STATUS_LABELS[row.status]}</Badge></TableCell>
                   <TableCell>

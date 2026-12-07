@@ -1,5 +1,5 @@
 export const PRINT_DOCUMENT_TYPES = ["waybill_a4", "waybill_label", "barcode_sticker"] as const;
-export const TRACKING_RANGE_STATUSES = ["active", "exhausted", "inactive"] as const;
+export const TRACKING_RANGE_STATUSES = ["active", "exhausted", "suspended"] as const;
 
 export const PRINT_DOCUMENT_LABELS = {
   waybill_a4: "Phiếu gửi A4",
@@ -10,7 +10,7 @@ export const PRINT_DOCUMENT_LABELS = {
 export const TRACKING_RANGE_STATUS_LABELS = {
   active: "Đang hoạt động",
   exhausted: "Đã hết mã",
-  inactive: "Ngừng hoạt động",
+  suspended: "Đã tạm ngưng",
 } as const;
 
 export const PRINT_SIZES = {

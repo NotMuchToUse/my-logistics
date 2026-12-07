@@ -1,4 +1,3 @@
-import { toast } from "sonner";
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import type { ApiSuccessResponse } from "@/types/api.types";
 import type { ShipmentDetail } from "../types/shipment-detail.types";
@@ -85,18 +84,8 @@ export async function getShipmentDetail(
     return mock();
   }
 
-  try {
-    const response = await axiosClient.get<ApiSuccessResponse<ShipmentDetail>>(
-      `/api/v1/shipments/${encodeURIComponent(publicId)}`,
-    );
-    return response.data.data;
-  } catch (error) {
-    if (!import.meta.env.DEV) {
-      throw error;
-    }
-
-    console.warn("Không gọi được API chi tiết vận đơn; dùng dữ liệu mẫu dev.", error);
-    toast.warning("Không kết nối được API vận đơn; đang dùng dữ liệu mẫu trên máy.");
-    return mock();
-  }
+  const response = await axiosClient.get<ApiSuccessResponse<ShipmentDetail>>(
+    `/api/v1/shipments/${encodeURIComponent(publicId)}`,
+  );
+  return response.data.data;
 }

@@ -406,6 +406,7 @@ final class AuthService
         $allowedRoles = match ($clientType) {
             'web_public' => ['customer_individual', 'customer_corporate'],
             'web_internal' => [
+                'super_admin',
                 'receptionist',
                 'coordinator',
                 'warehouse_staff',

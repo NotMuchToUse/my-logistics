@@ -20,6 +20,12 @@ export interface Receipt {
   status: keyof typeof RECEIPT_STATUSES;
   warehouse_id: number;
   warehouse_name: string | null;
+  branch_id?: number | null;
+  target_warehouse_name?: string | null;
+  driver_name?: string | null;
+  handed_over_at?: string | null;
+  unlocked_at?: string | null;
+  unlock_reason?: string | null;
   total_shipments: number;
   total_bags: number;
   total_weight_gram: number;
@@ -67,7 +73,18 @@ export function inDemoScope(r: Receipt, c: HistoryContext) {
   return c.authenticated && c.can_read && c.demo_scope && hasHistoryScope(c) && !!r.demo && (isHqHistory(c) || r.demo.branch_id === c.branch_id) && (c.warehouse_id === null || c.warehouse_id === r.warehouse_id);
 }
 export function canUnlock(r: Receipt, c: HistoryContext) {
-  return inDemoScope(r, c) && !isHqHistory(c) && c.roles.includes("branch_manager") && c.unlock_capability && ["outbound_linehaul", "outbound_delivery"].includes(r.receipt_type) && r.status === "confirmed" && r.demo?.handed_over_at === null && publicIdSchema.safeParse(r.public_id).success && Number.isSafeInteger(r.version) && r.version > 0;
+  const authorizedBranchContext = c.authenticated && c.can_read && hasHistoryScope(c) &&
+    c.demo_scope && !isHqHistory(c) && c.branch_id !== null &&
+    c.roles.includes("branch_manager") &&
+    c.unlock_capability;
+  const fixtureAllowsUnlock = !c.demo_scope || !r.demo ||
+    (r.demo.branch_id === c.branch_id && r.demo.handed_over_at === null);
+  const warehouseScopeMatches = c.warehouse_id === null || r.warehouse_id === c.warehouse_id;
+  return authorizedBranchContext && fixtureAllowsUnlock && warehouseScopeMatches &&
+    ["outbound_linehaul", "outbound_delivery"].includes(r.receipt_type) &&
+    r.status === "confirmed" &&
+    publicIdSchema.safeParse(r.public_id).success &&
+    Number.isSafeInteger(r.version) && r.version > 0;
 }
 export function activeItems(r: Receipt) { return (r.items ?? []).filter((item) => item.removed_at === null); }
 export function manifestType(r: Receipt) { return r.receipt_type === "outbound_delivery" ? "delivery_manifest" : r.receipt_type === "outbound_linehaul" ? "outbound_manifest" : null; }

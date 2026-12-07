@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { USE_MOCK } from "@/core/api/axiosClient";
 import { DRIVER_GPS_POLL_INTERVAL_MS } from "../driverGpsMonitor.constants";
 import { DriverGpsMonitorError, getDriverGps } from "../api/driverGpsMonitor.api";
 import type { DriverGpsDriver } from "../driverGpsMonitor.types";
@@ -14,7 +13,7 @@ export function useDriverGpsMonitor({ branchId, allowedBranchIds, enabled }: Use
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [snapshot, setSnapshot] = useState<{ branchId: number; drivers: DriverGpsDriver[]; updatedAt: Date } | null>(null);
+  const [snapshot, setSnapshot] = useState<{ branchId: number | null; drivers: DriverGpsDriver[]; updatedAt: Date } | null>(null);
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<{ branchId: number | null; driverId: string | null }>({ branchId: null, driverId: null });
   const requestRef = useRef(0);
@@ -26,9 +25,9 @@ export function useDriverGpsMonitor({ branchId, allowedBranchIds, enabled }: Use
   const selectedDriverId = selection.branchId === branchId ? selection.driverId : null;
 
   const refresh = useCallback(async function refreshData(manual = false) {
-    if (!enabled || branchId === null || !allowedBranchIds.includes(branchId) || !USE_MOCK) {
+    if (!enabled || (branchId !== null && !allowedBranchIds.includes(branchId))) {
       requestRef.current += 1;
-      setError(USE_MOCK ? null : "API thật chưa được mở: permission và contract GPS cần được xác nhận.");
+      setError(null);
       setLoading(false);
       setRefreshing(false);
       return;
@@ -56,7 +55,7 @@ export function useDriverGpsMonitor({ branchId, allowedBranchIds, enabled }: Use
       hasLoadedRef.current = true;
     } catch (cause) {
       if (requestId !== requestRef.current) return;
-      setError(cause instanceof DriverGpsMonitorError ? cause.message : "Không thể tải dữ liệu GPS mẫu.");
+      setError(cause instanceof DriverGpsMonitorError ? cause.message : "Không thể tải dữ liệu GPS.");
     } finally {
       const ownsInFlightRequest = inFlightRef.current === requestId;
       if (ownsInFlightRequest) inFlightRef.current = null;
@@ -75,7 +74,7 @@ export function useDriverGpsMonitor({ branchId, allowedBranchIds, enabled }: Use
   useEffect(() => {
     hasLoadedRef.current = false;
     const initialLoad = setTimeout(() => { void refresh(); }, 0);
-    if (!enabled || !USE_MOCK) return () => { clearTimeout(initialLoad); requestRef.current += 1; inFlightRef.current = null; pendingManualRefreshRef.current = false; };
+    if (!enabled) return () => { clearTimeout(initialLoad); requestRef.current += 1; inFlightRef.current = null; pendingManualRefreshRef.current = false; };
 
     let timer: ReturnType<typeof setTimeout>;
     let disposed = false;

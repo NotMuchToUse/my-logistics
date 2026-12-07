@@ -1,0 +1,130 @@
+import axiosClient from "@/core/api/axiosClient";
+import type {
+  DemoBranchScope,
+  DemoCompensation,
+  DemoCompensationApproval,
+  DemoCompensationProposal,
+  DemoCompensationStatus,
+  DemoIncident,
+  DemoResponsibleStaff,
+  DemoVnd,
+} from "../types/compensations.types";
+
+type ProposalInput = Pick<DemoCompensationProposal, "incident_id" | "claimed_amount" | "evidence_urls">;
+
+function mapStatus(raw: unknown): DemoCompensationStatus {
+  const val = String(raw ?? "proposed");
+  if (val === "approved") return "approved";
+  if (val === "paid" || val === "settled" || val === "completed") return "paid";
+  return "proposed";
+}
+
+function mapCompensation(row: Record<string, unknown>, fallbackScope: DemoBranchScope): DemoCompensation {
+  const status = mapStatus(row.status);
+  const base = {
+    id: String(row.public_id ?? row.id ?? ""),
+    incident_id: String(row.incident_id ?? row.incident_code ?? ""),
+    shipment_id: String(row.tracking_code ?? row.shipment_id ?? ""),
+    scope: {
+      scope_type: fallbackScope.scope_type,
+      branch_id: Number(row.branch_id ?? fallbackScope.branch_id ?? 1),
+      warehouse_id: null,
+    },
+    claimed_amount: Number(row.proposed_amount ?? row.claimed_amount ?? 0) as DemoVnd,
+    evidence_urls: Array.isArray(row.evidence_urls) ? row.evidence_urls.map(String) : [],
+  };
+
+  if (status === "approved") {
+    return {
+      ...base,
+      status: "approved",
+      compensation_method: "bank_transfer",
+      approved_amount: Number(row.approved_amount ?? base.claimed_amount) as DemoVnd,
+      allocation_method: Number(row.employee_share_amount ?? 0) > 0
+        ? (Number(row.company_share_amount ?? 0) > 0 ? "shared" : "staff_100")
+        : "company_100",
+      company_liability_amount: Number(row.company_share_amount ?? row.approved_amount ?? 0) as DemoVnd,
+      staff_liability_amount: Number(row.employee_share_amount ?? 0) as DemoVnd,
+      responsible_user_id: row.responsible_user_id ? String(row.responsible_user_id) : null,
+      approved_by: String(row.approved_by_name ?? row.approved_by ?? "Quản lý"),
+    };
+  }
+  if (status === "paid") {
+    return {
+      ...base,
+      status: "paid",
+      compensation_method: "bank_transfer",
+      approved_amount: Number(row.approved_amount ?? base.claimed_amount) as DemoVnd,
+      allocation_method: "company_100",
+      company_liability_amount: Number(row.company_share_amount ?? row.approved_amount ?? 0) as DemoVnd,
+      staff_liability_amount: Number(row.employee_share_amount ?? 0) as DemoVnd,
+      responsible_user_id: row.responsible_user_id ? String(row.responsible_user_id) : null,
+      approved_by: String(row.approved_by_name ?? row.approved_by ?? "Quản lý"),
+      paid_by: String(row.paid_by_name ?? row.paid_by ?? "Kế toán"),
+    };
+  }
+  return {
+    ...base,
+    status: "proposed",
+  };
+}
+
+export async function fetchLiveCompensationsDashboard(scope: DemoBranchScope): Promise<{
+  records: DemoCompensation[];
+  incidents: DemoIncident[];
+  staff: DemoResponsibleStaff[];
+}> {
+  const [compRes, incRes, usersRes] = await Promise.all([
+    axiosClient.get<{ data: Array<Record<string, unknown>> }>("/api/v1/compensations", { params: { page: 1, per_page: 100 } }),
+    axiosClient.get<{ data: Array<Record<string, unknown>> }>("/api/v1/shipment-incidents", { params: { page: 1, per_page: 100 } }).catch(() => ({ data: { data: [] } })),
+    axiosClient.get<{ data: Array<Record<string, unknown>> }>("/api/v1/users", { params: { page: 1, per_page: 100 } }).catch(() => ({ data: { data: [] } })),
+  ]);
+
+  const records = (compRes.data.data ?? []).map((row) => mapCompensation(row, scope));
+  const incidents: DemoIncident[] = (incRes.data.data ?? []).map((row) => ({
+    id: String(row.id ?? row.public_id ?? ""),
+    incident_code: String(row.incident_code ?? row.public_id ?? ""),
+    shipment_id: String(row.tracking_code ?? row.shipment_id ?? ""),
+    branch_id: String(row.branch_id ?? scope.branch_id ?? 1),
+    responsible_user_id: row.responsible_user_id ? String(row.responsible_user_id) : null,
+  }));
+  const staff: DemoResponsibleStaff[] = (usersRes.data.data ?? []).map((row) => ({
+    id: String(row.id ?? row.public_id ?? ""),
+    branch_id: String(scope.branch_id ?? 1),
+    full_name: String(row.full_name ?? "Nhân viên"),
+    employee_code: String(row.employee_code ?? ""),
+  }));
+
+  return { records, incidents, staff };
+}
+
+export async function createLiveCompensationProposal(
+  input: ProposalInput,
+  incidents: DemoIncident[],
+  branchId: number | null,
+): Promise<void> {
+  const matched = incidents.find((item) => item.id === input.incident_id);
+  await axiosClient.post("/api/v1/compensations", {
+    tracking_code: matched?.shipment_id || undefined,
+    shipment_id: matched && /^\d+$/.test(matched.shipment_id) ? Number(matched.shipment_id) : undefined,
+    branch_id: branchId ?? undefined,
+    incident_type: "other",
+    reason: `Đề xuất đền bù từ sự cố ${matched?.incident_code ?? input.incident_id}`,
+    proposed_amount: input.claimed_amount,
+    evidence_urls: [...input.evidence_urls],
+  });
+}
+
+export async function approveLiveCompensation(
+  publicId: string,
+  input: DemoCompensationApproval,
+): Promise<void> {
+  await axiosClient.post(`/api/v1/compensations/${encodeURIComponent(publicId)}/approve`, {
+    approved_amount: input.approved_amount,
+    company_share_amount: input.company_liability_amount,
+    employee_share_amount: input.staff_liability_amount,
+    responsible_user_id: input.responsible_user_id && /^\d+$/.test(input.responsible_user_id)
+      ? Number(input.responsible_user_id)
+      : undefined,
+  });
+}

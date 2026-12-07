@@ -9,6 +9,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getApiErrorMessage } from "@/core/api/apiError";
+import { canAccessScopeAction } from "@/core/auth/rbacAccess";
+import { useAuthStore } from "@/core/stores/useAuthStore";
+import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,18 +70,7 @@ const AUDIT_RESULT_VARIANTS: Record<
 };
 
 function getErrorMessage(error: unknown): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "object" &&
-    error.error !== null &&
-    "message" in error.error &&
-    typeof error.error.message === "string"
-  ) {
-    return error.error.message;
-  }
-  return error instanceof Error ? error.message : "Đã xảy ra lỗi khi xử lý kiểm kê.";
+  return getApiErrorMessage(error, "Đã xảy ra lỗi khi xử lý kiểm kê.");
 }
 
 function formatDate(value: string | null): string {
@@ -200,6 +193,35 @@ function AuditItemRow({
 }
 
 export function WarehouseAuditPage() {
+  const hasPermission = useAuthStore((state) => state.hasPermission);
+  const roles = useAuthStore((state) => state.roles);
+  const activeScope = useBranchScopeStore((state) => state.activeScope);
+  const canOperate =
+    hasPermission("warehouse.inventory") &&
+    canAccessScopeAction(activeScope, "operate", roles);
+  const availableWarehouses = useMemo(() => {
+    if (
+      activeScope?.scope_type !== "warehouse" ||
+      activeScope.warehouse_id === null
+    ) {
+      return WAREHOUSE_OPTIONS;
+    }
+
+    const matchingWarehouse = WAREHOUSE_OPTIONS.find(
+      (warehouse) => warehouse.id === activeScope.warehouse_id,
+    );
+    return [
+      matchingWarehouse ?? {
+        id: activeScope.warehouse_id,
+        name: activeScope.warehouse_name ?? `Kho #${activeScope.warehouse_id}`,
+      },
+    ];
+  }, [activeScope]);
+  const scopedWarehouseId =
+    activeScope?.scope_type === "warehouse" &&
+    activeScope.warehouse_id !== null
+      ? String(activeScope.warehouse_id)
+      : null;
   const [audits, setAudits] = useState<WarehouseStockAudit[]>([]);
   const [audit, setAudit] = useState<WarehouseStockAudit | null>(null);
   const [loading, setLoading] = useState(true);
@@ -210,6 +232,8 @@ export function WarehouseAuditPage() {
   const [newAuditWarehouseId, setNewAuditWarehouseId] = useState("1");
   const [selectedShipments, setSelectedShipments] = useState<number[]>([]);
   const [returnReason, setReturnReason] = useState("");
+  const selectedScanWarehouseId = scopedWarehouseId ?? scanWarehouseId;
+  const selectedNewAuditWarehouseId = scopedWarehouseId ?? newAuditWarehouseId;
 
   useEffect(() => {
     let active = true;
@@ -272,11 +296,12 @@ export function WarehouseAuditPage() {
   }
 
   async function createAudit(): Promise<void> {
+    if (!canOperate) return;
     setBusy(true);
     setError(null);
     try {
       const created = await warehouseAuditApi.create({
-        warehouse_id: Number(newAuditWarehouseId),
+        warehouse_id: Number(selectedNewAuditWarehouseId),
       });
       setAudit(created);
       setAudits((current) => [created, ...current]);
@@ -294,7 +319,7 @@ export function WarehouseAuditPage() {
   async function persistUpdate(
     update: Parameters<typeof warehouseAuditApi.update>[1],
   ): Promise<WarehouseStockAudit | null> {
-    if (!audit) return null;
+    if (!audit || !canOperate) return null;
     setBusy(true);
     setError(null);
     try {
@@ -313,11 +338,15 @@ export function WarehouseAuditPage() {
 
   async function handleScan(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!audit) return;
+    if (!audit || !canOperate) return;
     setBusy(true);
     setError(null);
     try {
-      const scannedAudit = scanStockItem(audit, barcode, Number(scanWarehouseId));
+      const scannedAudit = scanStockItem(
+        audit,
+        barcode,
+        Number(selectedScanWarehouseId),
+      );
       const updated = await warehouseAuditApi.update(
         audit.id,
         { items: scannedAudit.items },
@@ -354,7 +383,11 @@ export function WarehouseAuditPage() {
   }
 
   async function deleteAudit(): Promise<void> {
-    if (!audit || !window.confirm(`Xóa phiên kiểm kê ${audit.audit_code}?`)) return;
+    if (
+      !audit ||
+      !canOperate ||
+      !window.confirm(`Xóa phiên kiểm kê ${audit.audit_code}?`)
+    ) return;
     setBusy(true);
     setError(null);
     try {
@@ -372,7 +405,7 @@ export function WarehouseAuditPage() {
   }
 
   async function submitReturnProposal(): Promise<void> {
-    if (!audit) return;
+    if (!audit || !canOperate) return;
     const reason = returnReason.trim();
     if (!selectedCount || !reason) {
       toast.error("Chọn ít nhất một đơn quá hạn và nhập lý do đề xuất hoàn.");
@@ -447,24 +480,28 @@ export function WarehouseAuditPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="w-48 space-y-1">
+          {canOperate && <div className="w-48 space-y-1">
             <Label htmlFor="new-audit-warehouse">Kho kiểm kê mới</Label>
-            <Select value={newAuditWarehouseId} onValueChange={setNewAuditWarehouseId}>
+            <Select
+              value={selectedNewAuditWarehouseId}
+              onValueChange={setNewAuditWarehouseId}
+              disabled={scopedWarehouseId !== null}
+            >
               <SelectTrigger id="new-audit-warehouse"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {WAREHOUSE_OPTIONS.map((warehouse) => (
+                {availableWarehouses.map((warehouse) => (
                   <SelectItem key={warehouse.id} value={String(warehouse.id)}>{warehouse.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <Button type="button" onClick={() => void createAudit()} disabled={busy}>
+          </div>}
+          {canOperate && <Button type="button" onClick={() => void createAudit()} disabled={busy}>
             <Plus className="h-4 w-4" aria-hidden="true" /> Mở phiên
-          </Button>
+          </Button>}
           <Button type="button" variant="outline" onClick={() => audit && downloadCsv(audit)} disabled={!audit}>
             <Download className="h-4 w-4" aria-hidden="true" /> Xuất CSV
           </Button>
-          {audit && (
+          {canOperate && audit && (
             <Button type="button" variant="destructive" onClick={() => void deleteAudit()} disabled={busy}>
               <Trash2 className="h-4 w-4" aria-hidden="true" /> Xóa phiên
             </Button>
@@ -488,7 +525,7 @@ export function WarehouseAuditPage() {
                 </p>
               </div>
             </div>
-            {audit.status === "open" ? (
+            {audit.status === "open" && canOperate ? (
               <Button type="button" variant="outline" onClick={() => void finishAudit()} disabled={busy}>
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Kết thúc kiểm kê
               </Button>
@@ -531,7 +568,7 @@ export function WarehouseAuditPage() {
             </Card>
           </section>
 
-          {audit.status === "open" && (
+          {audit.status === "open" && canOperate && (
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Barcode className="h-4 w-4" aria-hidden="true" /> Quét barcode đối chiếu</CardTitle></CardHeader>
               <CardContent>
@@ -549,10 +586,14 @@ export function WarehouseAuditPage() {
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="scan-warehouse">Vị trí đang quét</Label>
-                    <Select value={scanWarehouseId} onValueChange={setScanWarehouseId}>
+                    <Select
+                      value={selectedScanWarehouseId}
+                      onValueChange={setScanWarehouseId}
+                      disabled={scopedWarehouseId !== null}
+                    >
                       <SelectTrigger id="scan-warehouse"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        {WAREHOUSE_OPTIONS.map((warehouse) => (
+                        {availableWarehouses.map((warehouse) => (
                           <SelectItem key={warehouse.id} value={String(warehouse.id)}>{warehouse.name}</SelectItem>
                         ))}
                       </SelectContent>
@@ -603,7 +644,7 @@ export function WarehouseAuditPage() {
                   </TableHeader>
                   <TableBody>
                     {audit.items.map((item) => {
-                      const canSelect = audit.status === "open"
+                      const canSelect = canOperate && audit.status === "open"
                         && getStorageDeadlineBucket(item.storage_deadline) === "overdue"
                         && !audit.return_proposals.some((proposal) => proposal.shipment_id === item.shipment_id);
                       return (
@@ -622,7 +663,7 @@ export function WarehouseAuditPage() {
             </CardContent>
           </Card>
 
-          {audit.status === "open" && (
+          {audit.status === "open" && canOperate && (
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2 text-base"><AlertTriangle className="h-4 w-4 text-amber-600" aria-hidden="true" /> Đề xuất duyệt hoàn đơn quá hạn</CardTitle></CardHeader>
               <CardContent className="space-y-4">

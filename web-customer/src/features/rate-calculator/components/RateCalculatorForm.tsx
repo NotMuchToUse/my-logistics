@@ -735,14 +735,6 @@ export function RateCalculatorForm({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div
-            className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground"
-            role="note"
-          >
-            Kết quả hiện dùng dữ liệu minh họa cố định, không được tính từ
-            thông số bạn nhập và chưa phải báo giá thực tế từ Backend.
-          </div>
-
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
             <Button
               type="button"

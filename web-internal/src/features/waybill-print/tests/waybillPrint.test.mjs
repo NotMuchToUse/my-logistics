@@ -70,7 +70,7 @@ test('print permission and branch scope are enforced in the mock', () => {
   assert.throws(() => mock.list(admin({ branchId: null, allBranches: false })), (error) => error.code === '403_BRANCH_SCOPE');
 });
 
-test('branch admins see shared and permitted ranges but cannot mutate shared ranges', () => {
+test('branch admins see and mutate only ranges in their branch scope', () => {
   const branchRecord = {
     ...data.ranges[0],
     id: '4',
@@ -84,11 +84,10 @@ test('branch admins see shared and permitted ranges but cannot mutate shared ran
     allowedBranchIds: ['10'],
   });
   assert.equal(mock.list(branchAdmin).some((row) => row.id === '4'), false);
-  assert.throws(() => mock.deactivate(branchAdmin, '1', uuid), (error) => error.code === '403_BRANCH_SCOPE');
   assert.throws(() => mock.deactivate(branchAdmin, '4', '22222222-2222-4222-8222-222222222222'), (error) => error.code === '403_BRANCH_SCOPE');
   assert.throws(() => mock.save(branchAdmin, {
     prefix: 'NEW',
-    branch_id: null,
+    branch_id: '20',
     start_number: '300',
     end_number: '399',
   }, null, uuid), (error) => error.code === '403_BRANCH_SCOPE');
@@ -110,38 +109,38 @@ test('range mock blocks unconfirmed creation and can edit/deactivate unused reco
     prefix: 'UNUSED',
     start_number: '300',
     end_number: '399',
-    current_number: '299',
+    current_number: '300',
   };
   const mock = createWaybillMock(data.model, [...data.ranges, unused]);
   assert.throws(() => mock.save(admin(), {
     prefix: 'TEST',
-    branch_id: null,
+    branch_id: '10',
     start_number: '300',
     end_number: '399',
   }, null, uuid), (error) => error.code === 'CONTRACT_BLOCKED');
   const edited = mock.save(admin(), {
     prefix: 'TEST',
-    branch_id: null,
+    branch_id: '10',
     start_number: '300',
     end_number: '450',
   }, '4', '22222222-2222-4222-8222-222222222222');
-  assert.equal(edited.current_number, '299');
+  assert.equal(edited.current_number, '300');
   assert.equal(edited.status, 'active');
   assert.throws(() => mock.save(admin(), {
     prefix: 'TEST',
-    branch_id: null,
+    branch_id: '10',
     start_number: '300',
     end_number: '399',
     current_number: '300',
   }, '4', '33333333-3333-4333-8333-333333333333'), (error) => error.code === '422_VALIDATION_ERROR');
   assert.throws(() => mock.save(admin(), {
     prefix: 'TEST',
-    branch_id: null,
+    branch_id: '10',
     start_number: '9007199254740993',
     end_number: '9007199254741993',
   }, '3', '55555555-5555-4555-8555-555555555555'), (error) => error.code === '422_VALIDATION_ERROR');
   const deactivated = mock.deactivate(admin(), edited.id, '44444444-4444-4444-8444-444444444444');
-  assert.equal(deactivated.status, 'inactive');
+  assert.equal(deactivated.status, 'suspended');
 });
 
 test('ambiguous retry reuses the same idempotency key and payload', async () => {

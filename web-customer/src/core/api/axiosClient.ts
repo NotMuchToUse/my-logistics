@@ -32,7 +32,6 @@ const STATUS_ERROR_CODES: Record<number, ApiErrorCode> = {
   429: "429_TOO_MANY_REQUESTS",
 };
 
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.DEV ? "http://localhost:8000" : undefined);

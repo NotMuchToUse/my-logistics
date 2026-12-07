@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { getApiErrorMessage } from "@/core/api/apiError";
 import {
   LoaderCircle,
   PackageCheck,
@@ -150,20 +151,10 @@ function chargeAmount(charge: ShipmentChargeSnapshot): number | null {
 }
 
 function readErrorMessage(error: unknown): string {
-  if (typeof error === "object" && error !== null && "error" in error) {
-    const apiError = error.error;
-    if (
-      typeof apiError === "object" &&
-      apiError !== null &&
-      "message" in apiError &&
-      typeof apiError.message === "string"
-    ) {
-      return apiError.message;
-    }
-  }
-  return error instanceof Error
-    ? error.message
-    : "Không thể tải thông tin vận đơn. Vui lòng thử lại.";
+  return getApiErrorMessage(
+    error,
+    "Không thể tải thông tin vận đơn. Vui lòng thử lại.",
+  );
 }
 
 function PartyCard({

@@ -1,6 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { LoaderCircle, LockKeyhole } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle, LockKeyhole } from "lucide-react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -126,6 +128,7 @@ function setServerErrors(
 
 export function ChangePasswordForm() {
   const { changePassword } = useChangePassword();
+  const [visibleFields, setVisibleFields] = useState<PasswordField[]>([]);
   const {
     register,
     handleSubmit,
@@ -143,6 +146,7 @@ export function ChangePasswordForm() {
   async function onSubmit(values: ChangePasswordFormValues): Promise<void> {
     try {
       await changePassword(values);
+      toast.success("Đổi mật khẩu thành công.");
     } catch (error: unknown) {
       setServerErrors(error, setError);
     }
@@ -179,13 +183,38 @@ export function ChangePasswordForm() {
       {fields.map(({ name, label, autocomplete }) => (
         <div key={name} className="space-y-2">
           <Label htmlFor={name}>{label}</Label>
-          <Input
-            id={name}
-            type="password"
-            autoComplete={autocomplete}
-            aria-invalid={Boolean(errors[name])}
-            {...register(name)}
-          />
+          <div className="relative">
+            <Input
+              id={name}
+              type={visibleFields.includes(name) ? "text" : "password"}
+              autoComplete={autocomplete}
+              aria-invalid={Boolean(errors[name])}
+              className="pr-10"
+              {...register(name)}
+            />
+            <button
+              type="button"
+              className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center text-muted-foreground hover:text-foreground"
+              aria-label={
+                visibleFields.includes(name)
+                  ? `Ẩn ${label.toLowerCase()}`
+                  : `Hiện ${label.toLowerCase()}`
+              }
+              onClick={() =>
+                setVisibleFields((current) =>
+                  current.includes(name)
+                    ? current.filter((field) => field !== name)
+                    : [...current, name],
+                )
+              }
+            >
+              {visibleFields.includes(name) ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
           {errors[name]?.message && (
             <p className="text-sm text-destructive" role="alert">
               {errors[name].message}

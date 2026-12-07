@@ -11,6 +11,8 @@ final readonly class ShipmentFilterDto
         public ?string $trackingCode,
         public ?string $phone,
         public ?int $serviceTypeId,
+        public ?int $originBranchId,
+        public ?int $destinationBranchId,
         public ?bool $isPriority,
         public ?string $fromDate,
         public ?string $toDate,

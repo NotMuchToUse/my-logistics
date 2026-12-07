@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { divIcon, type LatLngTuple } from "leaflet";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import type { LogisticsBranch } from "@/features/branch-locator/types/branch-locator.types";
@@ -17,9 +17,13 @@ function MapSynchronizer({
   selectedBranchId: number | null;
 }) {
   const map = useMap();
+  const mappedBranches = branches.filter(
+    (branch): branch is LogisticsBranch & { latitude: number; longitude: number } =>
+      branch.latitude !== null && branch.longitude !== null,
+  );
 
   useEffect(() => {
-    const selected = branches.find(
+    const selected = mappedBranches.find(
       (branch) => branch.id === selectedBranchId,
     );
 
@@ -30,8 +34,8 @@ function MapSynchronizer({
       return;
     }
 
-    if (branches.length > 0) {
-      const points: LatLngTuple[] = branches.map((branch) => [
+    if (mappedBranches.length > 0) {
+      const points: LatLngTuple[] = mappedBranches.map((branch) => [
         branch.latitude,
         branch.longitude,
       ]);
@@ -42,7 +46,7 @@ function MapSynchronizer({
         map.fitBounds(points, { padding: [30, 30] });
       }
     }
-  }, [branches, map, selectedBranchId]);
+  }, [mappedBranches, map, selectedBranchId]);
 
   return null;
 }
@@ -56,6 +60,11 @@ export function BranchMapView({
   selectedBranchId,
   onSelect,
 }: BranchMapViewProps) {
+  const mappedBranches = branches.filter(
+    (branch): branch is LogisticsBranch & { latitude: number; longitude: number } =>
+      branch.latitude !== null && branch.longitude !== null,
+  );
+  const [hasTileError, setHasTileError] = useState(false);
   const markerIcon = useMemo(
     () =>
       divIcon({
@@ -68,7 +77,7 @@ export function BranchMapView({
   );
 
   return (
-    <div className="h-[420px] overflow-hidden rounded-lg border lg:h-[620px]">
+    <div className="relative h-[420px] overflow-hidden rounded-lg border lg:h-[620px]">
       <MapContainer
         center={[16.0544, 108.2022]}
         zoom={6}
@@ -78,12 +87,13 @@ export function BranchMapView({
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          eventHandlers={{ tileerror: () => setHasTileError(true) }}
         />
         <MapSynchronizer
-          branches={branches}
+          branches={mappedBranches}
           selectedBranchId={selectedBranchId}
         />
-        {branches.map((branch) => (
+        {mappedBranches.map((branch) => (
           <Marker
             key={branch.id}
             position={[branch.latitude, branch.longitude]}
@@ -109,6 +119,14 @@ export function BranchMapView({
           </Marker>
         ))}
       </MapContainer>
+      {hasTileError && (
+        <p
+          role="status"
+          className="absolute left-2 top-2 z-[1000] max-w-[calc(100%-1rem)] rounded-md border bg-background/95 p-2 text-xs shadow"
+        >
+          Không tải được một số ô bản đồ từ OpenStreetMap. Danh sách và bộ lọc bưu cục vẫn dùng được.
+        </p>
+      )}
     </div>
   );
 }

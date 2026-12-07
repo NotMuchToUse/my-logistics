@@ -9,6 +9,10 @@ import {
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getApiErrorMessage } from "@/core/api/apiError";
+import { canAccessScopeAction } from "@/core/auth/rbacAccess";
+import { useAuthStore } from "@/core/stores/useAuthStore";
+import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -46,7 +50,7 @@ import { pricingCatalogApi } from "@/features/pricing-catalog/api/pricing-catalo
 import type { ServiceType } from "@/features/pricing-catalog/types/pricing-catalog.types";
 import { reportsAnalyticsApi } from "../api/reports-analytics.api";
 import type {
-  CodDebtRow,
+  CodDebtReport,
   ReportsData,
   ReportsFilters,
   ShipmentBreakdownRow,
@@ -93,41 +97,77 @@ function formatDate(value: string): string {
 function toShipmentExportRows(rows: ShipmentBreakdownRow[]) {
   return rows.map((row) => ({
     "Chi nhánh": row.branch_name,
-    "Dịch vụ": row.service_name,
     "Tổng vận đơn": row.total_shipments,
     "Giao thành công": row.delivered_shipments,
     "Giao thất bại": row.failed_shipments,
     "Tỷ lệ giao thành công (%)": row.delivery_success_rate,
     "Tổng COD (VND)": row.total_cod,
-    "COD chưa đối soát (VND)": row.outstanding_cod,
   }));
 }
 
-const COD_STATUS_LABELS: Record<CodDebtRow["status"], string> = {
-  pending: "Chưa thu",
-  partial: "Thu một phần",
-  collected: "Đã thu",
-};
-
-function toCodExportRows(rows: CodDebtRow[]) {
-  return rows.map((row) => ({
-    "Mã vận đơn": row.shipment_code,
-    "Chi nhánh": row.branch_name,
-    "Dịch vụ": row.service_name,
-    "Người nhận": row.recipient_name,
-    "COD phải thu (VND)": row.cod_amount,
-    "Đã thu (VND)": row.collected_cod,
-    "Còn nợ (VND)": row.outstanding_cod,
-    "Trạng thái": COD_STATUS_LABELS[row.status],
-    "Hạn đối soát": row.due_date,
-  }));
+function toCodExportRows(report: CodDebtReport) {
+  const remittedAmount = report.by_branch.reduce(
+    (total, branch) => total + branch.remitted_amount,
+    0,
+  );
+  return [
+    {
+      "Nhóm": "Tổng sổ COD",
+      "Đơn vị": "",
+      "Số vận đơn": report.summary.customer_payable_count + report.summary.settled_count,
+      "Tổng COD (VND)": report.summary.total_cod_amount,
+      "Đã thu (VND)": report.summary.collected_cod_amount,
+      "Chờ thu (VND)": report.summary.pending_amount,
+      "Tài xế giữ (VND)": report.summary.driver_holding_amount,
+      "Bưu cục giữ (VND)": report.summary.branch_holding_amount,
+      "Đã nộp HQ (VND)": remittedAmount,
+      "Đã tất toán (VND)": report.summary.settled_amount,
+      "COD chưa tất toán (VND)": report.summary.customer_payable_amount,
+      "Cước NGTTS (VND)": "",
+      "Số thuần khách hàng (VND)": "",
+    },
+    ...report.by_branch.map((row) => ({
+      "Nhóm": "Đối soát theo chi nhánh",
+      "Đơn vị": row.branch_name,
+      "Số vận đơn": "",
+      "Tổng COD (VND)": "",
+      "Đã thu (VND)": "",
+      "Chờ thu (VND)": row.pending_amount,
+      "Tài xế giữ (VND)": row.driver_holding_amount,
+      "Bưu cục giữ (VND)": row.branch_holding_amount,
+      "Đã nộp HQ (VND)": row.remitted_amount,
+      "Đã tất toán (VND)": row.settled_amount,
+      "COD chưa tất toán (VND)": "",
+      "Cước NGTTS (VND)": "",
+      "Số thuần khách hàng (VND)": "",
+    })),
+    ...report.by_customer.map((row) => ({
+      "Nhóm": "Công nợ theo khách hàng",
+      "Đơn vị": `${row.customer_code} ${row.customer_name}`.trim(),
+      "Số vận đơn": row.shipment_count,
+      "Tổng COD (VND)": "",
+      "Đã thu (VND)": "",
+      "Chờ thu (VND)": "",
+      "Tài xế giữ (VND)": "",
+      "Bưu cục giữ (VND)": "",
+      "Đã nộp HQ (VND)": "",
+      "Đã tất toán (VND)": "",
+      "COD chưa tất toán (VND)": row.unsettled_cod_amount,
+      "Cước NGTTS (VND)": row.freight_amount,
+      "Số thuần khách hàng (VND)": row.net_customer_payable,
+    })),
+  ];
 }
 
 function ExportButtons({
   onExport,
+  canExport,
 }: {
   onExport: (format: ReportExportFormat) => void;
+  canExport: boolean;
 }) {
+  if (!canExport) return null;
+
   return (
     <div className="flex flex-wrap gap-2">
       <Button
@@ -329,6 +369,13 @@ function KpiCard({
 }
 
 export function ReportsAnalyticsPage() {
+  const hasPermission = useAuthStore((state) => state.hasPermission);
+  const roles = useAuthStore((state) => state.roles);
+  const activeScope = useBranchScopeStore((state) => state.activeScope);
+  const scopes = useBranchScopeStore((state) => state.scopes);
+  const canExport =
+    hasPermission("reports.export") &&
+    canAccessScopeAction(activeScope, "operate", roles);
   const [draftDates, setDraftDates] = useState(getDefaultDates);
   const [draftBranchId, setDraftBranchId] = useState(ALL_FILTER);
   const [draftServiceId, setDraftServiceId] = useState(ALL_FILTER);
@@ -350,7 +397,30 @@ export function ReportsAnalyticsPage() {
     ])
       .then(([branchRows, serviceResponse]) => {
         if (!active) return;
-        setBranches(branchRows.filter((branch) => branch.is_active === 1));
+        const allowedBranchIds = new Set(
+          scopes.flatMap((scope) =>
+            scope.branch_id !== null &&
+            canAccessScopeAction(scope, "view", roles)
+              ? [scope.branch_id]
+              : [],
+          ),
+        );
+        const hasBroadScope = scopes.some(
+          (scope) =>
+            (scope.scope_type === "hq_all" ||
+              scope.scope_type === "region_center") &&
+            canAccessScopeAction(scope, "view", roles),
+        );
+        const activeBranches = branchRows.filter(
+          (branch) => branch.is_active === 1,
+        );
+        setBranches(
+          hasBroadScope || allowedBranchIds.size === 0
+            ? activeBranches
+            : activeBranches.filter((branch) =>
+                allowedBranchIds.has(branch.id),
+              ),
+        );
         setServices(
           serviceResponse.data.filter(
             (service) => service.is_active === 1 || service.is_active === true,
@@ -359,17 +429,16 @@ export function ReportsAnalyticsPage() {
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setLookupError(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải danh sách chi nhánh và dịch vụ.",
-        );
+        setLookupError(getApiErrorMessage(
+          error,
+          "Không thể tải danh sách chi nhánh và dịch vụ.",
+        ));
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [roles, scopes]);
 
   useEffect(() => {
     let active = true;
@@ -384,11 +453,10 @@ export function ReportsAnalyticsPage() {
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setReportError(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải báo cáo. Vui lòng thử lại.",
-        );
+        setReportError(getApiErrorMessage(
+          error,
+          "Không thể tải báo cáo. Vui lòng thử lại.",
+        ));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -439,7 +507,7 @@ export function ReportsAnalyticsPage() {
   const handleExportCodDebt = (format: ReportExportFormat) => {
     if (!reports) return;
     void exportReport(
-      toCodExportRows(reports.codDebt.rows),
+      toCodExportRows(reports.codDebt),
       `bao-cao-giao-nhan-cong-no-cod_${appliedFilters.from_date}_${appliedFilters.to_date}`,
       format,
     ).catch((error: unknown) => {
@@ -582,14 +650,14 @@ export function ReportsAnalyticsPage() {
             />
             <KpiCard
               label="Tổng COD"
-              value={formatCurrency(codDebt?.total_cod ?? 0)}
-              detail={`${formatCurrency(codDebt?.collected_cod ?? 0)} đã thu`}
+              value={formatCurrency(codDebt?.summary.total_cod_amount ?? 0)}
+              detail={`${formatCurrency(codDebt?.summary.collected_cod_amount ?? 0)} đã thu`}
               icon={Wallet}
             />
             <KpiCard
               label="Công nợ COD còn lại"
-              value={formatCurrency(codDebt?.outstanding_cod ?? 0)}
-              detail="Chưa thu hoặc chưa đối soát"
+              value={formatCurrency(codDebt?.summary.customer_payable_amount ?? 0)}
+              detail="Chưa tất toán với khách hàng"
               icon={Wallet}
             />
           </section>
@@ -621,33 +689,33 @@ export function ReportsAnalyticsPage() {
                       Báo cáo tổng hợp vận đơn
                     </CardTitle>
                     <CardDescription>
-                      Phân tích theo chi nhánh và dịch vụ.
+                      Phân tích theo chi nhánh từ dữ liệu vận đơn.
                     </CardDescription>
                   </div>
-                  <ExportButtons onExport={handleExportShipments} />
+                  <ExportButtons
+                    onExport={handleExportShipments}
+                    canExport={canExport}
+                  />
                 </CardHeader>
                 <CardContent>
                   <Table>
                     <TableHeader>
                       <TableRow>
                         <TableHead>Chi nhánh</TableHead>
-                        <TableHead>Dịch vụ</TableHead>
                         <TableHead className="text-right">Tổng đơn</TableHead>
                         <TableHead className="text-right">Đã giao</TableHead>
                         <TableHead className="text-right">Chưa giao</TableHead>
                         <TableHead className="text-right">Tỷ lệ thành công</TableHead>
                         <TableHead className="text-right">Tổng COD</TableHead>
-                        <TableHead className="text-right">COD còn nợ</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {(shipments?.breakdown ?? []).length ? (
                         shipments?.breakdown.map((row) => (
-                          <TableRow key={`${row.branch_id}-${row.service_id}`}>
+                          <TableRow key={`${row.branch_id}-${row.branch_name}`}>
                             <TableCell className="whitespace-nowrap font-medium">
                               {row.branch_name}
                             </TableCell>
-                            <TableCell>{row.service_name}</TableCell>
                             <TableCell className="text-right tabular-nums">
                               {formatNumber(row.total_shipments)}
                             </TableCell>
@@ -663,15 +731,12 @@ export function ReportsAnalyticsPage() {
                             <TableCell className="whitespace-nowrap text-right tabular-nums">
                               {formatCurrency(row.total_cod)}
                             </TableCell>
-                            <TableCell className="whitespace-nowrap text-right tabular-nums">
-                              {formatCurrency(row.outstanding_cod)}
-                            </TableCell>
                           </TableRow>
                         ))
                       ) : (
                         <TableRow>
                           <TableCell
-                            colSpan={8}
+                            colSpan={6}
                             className="h-24 text-center text-muted-foreground"
                           >
                             Không có dữ liệu vận đơn phù hợp.
@@ -691,59 +756,55 @@ export function ReportsAnalyticsPage() {
                       Báo cáo giao nhận & công nợ COD
                     </CardTitle>
                     <CardDescription>
-                      Chi tiết vận đơn, COD đã thu và số tiền còn phải đối soát.
+                      Tổng hợp theo khách hàng từ sổ giao dịch COD; API không
+                      cung cấp chi tiết từng vận đơn.
                     </CardDescription>
                   </div>
-                  <ExportButtons onExport={handleExportCodDebt} />
+                  <ExportButtons
+                    onExport={handleExportCodDebt}
+                    canExport={canExport}
+                  />
                 </CardHeader>
                 <CardContent>
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Mã vận đơn</TableHead>
-                        <TableHead>Chi nhánh</TableHead>
-                        <TableHead>Dịch vụ</TableHead>
-                        <TableHead>Người nhận</TableHead>
-                        <TableHead className="text-right">COD phải thu</TableHead>
-                        <TableHead className="text-right">Đã thu</TableHead>
-                        <TableHead className="text-right">Còn nợ</TableHead>
-                        <TableHead>Trạng thái</TableHead>
-                        <TableHead>Hạn đối soát</TableHead>
+                        <TableHead>Mã khách hàng</TableHead>
+                        <TableHead>Khách hàng</TableHead>
+                        <TableHead className="text-right">Số vận đơn</TableHead>
+                        <TableHead className="text-right">COD chưa tất toán</TableHead>
+                        <TableHead className="text-right">Cước NGTTS</TableHead>
+                        <TableHead className="text-right">Số thuần khách hàng</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {(codDebt?.rows ?? []).length ? (
-                        codDebt?.rows.map((row) => (
-                          <TableRow key={row.shipment_code}>
+                      {(codDebt?.by_customer ?? []).length ? (
+                        codDebt?.by_customer.map((row) => (
+                          <TableRow key={`${row.customer_id}-${row.customer_code}`}>
                             <TableCell className="whitespace-nowrap font-mono text-xs font-medium">
-                              {row.shipment_code}
+                              {row.customer_code || "—"}
                             </TableCell>
                             <TableCell className="whitespace-nowrap">
-                              {row.branch_name}
+                              {row.customer_name}
                             </TableCell>
-                            <TableCell>{row.service_name}</TableCell>
-                            <TableCell className="whitespace-nowrap">
-                              {row.recipient_name}
-                            </TableCell>
-                            <TableCell className="whitespace-nowrap text-right tabular-nums">
-                              {formatCurrency(row.cod_amount)}
+                            <TableCell className="text-right tabular-nums">
+                              {formatNumber(row.shipment_count)}
                             </TableCell>
                             <TableCell className="whitespace-nowrap text-right tabular-nums">
-                              {formatCurrency(row.collected_cod)}
+                              {formatCurrency(row.unsettled_cod_amount)}
                             </TableCell>
                             <TableCell className="whitespace-nowrap text-right tabular-nums">
-                              {formatCurrency(row.outstanding_cod)}
+                              {formatCurrency(row.freight_amount)}
                             </TableCell>
-                            <TableCell>{COD_STATUS_LABELS[row.status]}</TableCell>
-                            <TableCell className="whitespace-nowrap">
-                              {formatDate(row.due_date)}
+                            <TableCell className="whitespace-nowrap text-right tabular-nums">
+                              {formatCurrency(row.net_customer_payable)}
                             </TableCell>
                           </TableRow>
                         ))
                       ) : (
                         <TableRow>
                           <TableCell
-                            colSpan={9}
+                            colSpan={6}
                             className="h-24 text-center text-muted-foreground"
                           >
                             Không có công nợ COD phù hợp.

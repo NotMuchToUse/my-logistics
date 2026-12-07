@@ -1,5 +1,6 @@
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import { useAuthStore } from "@/core/stores/useAuthStore";
+import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { MOCK_LOGIN_CREDENTIALS } from "@/features/auth/constants/auth.constants";
 import type {
   AuthLoginResponse,
@@ -85,7 +86,8 @@ export async function loginApi(
 export async function getCurrentSessionApi(): Promise<AuthMeResponse> {
   if (USE_MOCK) {
     await new Promise((resolve) => window.setTimeout(resolve, 200));
-    const currentEmail = useAuthStore.getState().user?.email?.toLowerCase();
+    const currentSession = useAuthStore.getState();
+    const currentEmail = currentSession.user?.email?.toLowerCase();
     const matchedAccount =
       mockAccounts.find(
         (account) => account.user.email.toLowerCase() === currentEmail,
@@ -95,19 +97,31 @@ export async function getCurrentSessionApi(): Promise<AuthMeResponse> {
       success: true,
       message: "Lấy thông tin phiên thành công.",
       data: {
-        user: {
-          ...matchedAccount.user,
-          user_type: "staff",
-          must_change_password: 0,
-        },
-        roles: matchedAccount.roles,
-        permissions: matchedAccount.permissions,
-        branch_scopes: matchedAccount.branch_scopes.map(
-          (scope): UserBranchScope => ({
-            ...scope,
-            scope_type: getScopeType(scope.scope_type),
-          }),
-        ),
+        user: currentSession.user
+          ? { ...currentSession.user }
+          : {
+              ...matchedAccount.user,
+              user_type: "staff",
+              must_change_password:
+                matchedAccount.user.must_change_password as 0 | 1,
+            },
+        roles:
+          currentSession.roles.length > 0
+            ? currentSession.roles
+            : matchedAccount.roles,
+        permissions:
+          currentSession.permissions.length > 0
+            ? currentSession.permissions
+            : matchedAccount.permissions,
+        branch_scopes:
+          useBranchScopeStore.getState().scopes.length > 0
+            ? useBranchScopeStore.getState().scopes
+            : matchedAccount.branch_scopes.map(
+                (scope): UserBranchScope => ({
+                  ...scope,
+                  scope_type: getScopeType(scope.scope_type),
+                }),
+              ),
       },
       meta: authMock.success_response.meta,
     };
@@ -154,6 +168,7 @@ export async function logoutApi(): Promise<ApiSuccessResponse<null>> {
 
   const response = await axiosClient.post<ApiSuccessResponse<null>>(
     "/api/v1/auth/logout",
+    {},
   );
 
   return response.data;

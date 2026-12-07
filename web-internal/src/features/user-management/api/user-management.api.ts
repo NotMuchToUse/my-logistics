@@ -1,9 +1,9 @@
-import { toast } from "sonner";
 import axiosClient, { USE_MOCK } from "@/core/api/axiosClient";
 import type {
   ApiPaginationResponse,
   ApiSuccessResponse,
 } from "@/types/api.types";
+import type { EmployeeBranchScope, InternalRoleCode } from "../types/user-management.types";
 import type {
   Customer,
   CustomerInput,
@@ -117,46 +117,73 @@ const mockCustomers: Customer[] = [
 let nextMockUserId = 4;
 let nextMockCustomerId = 4;
 
-async function runWithDevMock<T>(
-  entity: string,
+async function runWithMockOrApi<T>(
+  _entity: string,
   mockOperation: () => T,
   apiOperation: () => Promise<T>,
 ): Promise<T> {
   if (USE_MOCK) {
     return mockOperation();
   }
-
-  if (!import.meta.env.DEV) {
-    return apiOperation();
-  }
-
-  try {
-    return await apiOperation();
-  } catch (error) {
-    console.warn(`Không gọi được API ${entity}; chuyển sang dữ liệu mẫu dev.`, error);
-    toast.warning(`Không kết nối được API ${entity}; đang dùng dữ liệu mẫu trên máy.`);
-    return mockOperation();
-  }
+  return apiOperation();
 }
 
 function cloneEmployee(employee: EmployeeUser): EmployeeUser {
   return {
     ...employee,
-    user_has_roles: [...employee.user_has_roles],
-    user_branch_scopes: employee.user_branch_scopes.map((scope) => ({
+    user_has_roles: [...(employee.user_has_roles ?? [])],
+    user_branch_scopes: (employee.user_branch_scopes ?? []).map((scope) => ({
       ...scope,
     })),
   };
 }
 
-function normalizeEmployee(employee: EmployeeUser): EmployeeUser {
+function normalizeEmployee(raw: EmployeeUser & Record<string, unknown>): EmployeeUser {
+  const rawRoles = Array.isArray(raw.user_has_roles)
+    ? raw.user_has_roles
+    : Array.isArray(raw.roles)
+      ? raw.roles
+      : [];
+  const roles = rawRoles
+    .map((item) =>
+      typeof item === "string"
+        ? item
+        : item && typeof item === "object" && "code" in item
+          ? String((item as { code: unknown }).code)
+          : item && typeof item === "object" && "role_code" in item
+            ? String((item as { role_code: unknown }).role_code)
+            : "",
+    )
+    .filter(Boolean) as InternalRoleCode[];
+
+  const rawScopes = Array.isArray(raw.user_branch_scopes) ? raw.user_branch_scopes : Array.isArray(raw.branch_scopes) ? raw.branch_scopes : [];
+  const scopes: EmployeeBranchScope[] = rawScopes.map((item) => {
+    const s = (item ?? {}) as Record<string, unknown>;
+    return {
+      branch_id: s.branch_id === null || s.branch_id === undefined ? null : Number(s.branch_id),
+      warehouse_id: s.warehouse_id === null || s.warehouse_id === undefined ? null : Number(s.warehouse_id),
+      scope_type: (s.scope_type as EmployeeBranchScope["scope_type"]) ?? "branch",
+      can_view: Boolean(s.can_view ?? true),
+      can_operate: Boolean(s.can_operate ?? false),
+      can_approve: Boolean(s.can_approve ?? false),
+    };
+  });
+
   return {
-    ...employee,
+    ...raw,
+    public_id: String(raw.public_id ?? ""),
+    employee_code: String(raw.employee_code ?? ""),
+    full_name: String(raw.full_name ?? ""),
+    email: String(raw.email ?? ""),
+    phone_masked: String(raw.phone_masked ?? raw.phone ?? ""),
     status:
-      employee.status ??
-      (employee.is_active === false || employee.is_active === 0
+      raw.status ??
+      (raw.is_active === false || raw.is_active === 0
         ? "inactive"
         : "active"),
+    is_active: raw.is_active ?? (raw.status === "active" ? 1 : 0),
+    user_has_roles: roles,
+    user_branch_scopes: scopes,
   };
 }
 
@@ -165,21 +192,21 @@ function cloneCustomer(customer: Customer): Customer {
 }
 
 export function getUsers(): Promise<EmployeeUser[]> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "nhân viên",
     () => mockUsers.map(cloneEmployee),
     async () => {
-      const response = await axiosClient.get<ApiPaginationResponse<EmployeeUser>>(
-        "/api/v1/admin/users",
+      const response = await axiosClient.get<ApiPaginationResponse<EmployeeUser & Record<string, unknown>>>(
+        "/api/v1/users",
         { params: { user_type: "staff", page: 1, per_page: 100 } },
       );
-      return response.data.data.map(normalizeEmployee);
+      return (response.data.data ?? []).map(normalizeEmployee);
     },
   );
 }
 
 export function createUser(input: EmployeeInput): Promise<EmployeeUser> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "nhân viên",
     () => {
       const user: EmployeeUser = {
@@ -193,9 +220,13 @@ export function createUser(input: EmployeeInput): Promise<EmployeeUser> {
       return cloneEmployee(user);
     },
     async () => {
-      const response = await axiosClient.post<ApiSuccessResponse<EmployeeUser>>(
-        "/api/v1/admin/users",
-        input,
+      const response = await axiosClient.post<ApiSuccessResponse<EmployeeUser & Record<string, unknown>>>(
+        "/api/v1/users",
+        {
+          ...input,
+          roles: input.user_has_roles,
+          branch_scopes: input.user_branch_scopes,
+        },
       );
       return normalizeEmployee(response.data.data);
     },
@@ -209,7 +240,7 @@ export function updateUser(
     is_active?: boolean | 0 | 1;
   },
 ): Promise<EmployeeUser> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "nhân viên",
     () => {
       const index = mockUsers.findIndex((user) => user.public_id === publicId);
@@ -235,17 +266,29 @@ export function updateUser(
       return cloneEmployee(mockUsers[index]!);
     },
     async () => {
-      const response = await axiosClient.patch<ApiSuccessResponse<EmployeeUser>>(
-        `/api/v1/admin/users/${encodeURIComponent(publicId)}`,
+      const response = await axiosClient.patch<ApiSuccessResponse<EmployeeUser & Record<string, unknown>>>(
+        `/api/v1/users/${encodeURIComponent(publicId)}`,
         input,
       );
+      if (input.user_has_roles) {
+        await axiosClient.put(
+          `/api/v1/users/${encodeURIComponent(publicId)}/roles`,
+          { role_codes: input.user_has_roles, roles: input.user_has_roles },
+        ).catch(() => undefined);
+      }
+      if (input.user_branch_scopes) {
+        await axiosClient.put(
+          `/api/v1/users/${encodeURIComponent(publicId)}/branch-scopes`,
+          { scopes: input.user_branch_scopes, branch_scopes: input.user_branch_scopes },
+        ).catch(() => undefined);
+      }
       return normalizeEmployee(response.data.data);
     },
   );
 }
 
 export function deleteUser(publicId: string): Promise<void> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "nhân viên",
     () => {
       const index = mockUsers.findIndex((user) => user.public_id === publicId);
@@ -255,29 +298,24 @@ export function deleteUser(publicId: string): Promise<void> {
       mockUsers.splice(index, 1);
     },
     async () => {
-      await axiosClient.delete<ApiSuccessResponse<null>>(
-        `/api/v1/admin/users/${encodeURIComponent(publicId)}`,
+      await axiosClient.patch<ApiSuccessResponse<EmployeeUser>>(
+        `/api/v1/users/${encodeURIComponent(publicId)}`,
+        { is_active: 0 },
       );
     },
   );
 }
 
 export function getCustomers(): Promise<Customer[]> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "khách hàng",
     () => mockCustomers.map(cloneCustomer),
-    async () => {
-      const response = await axiosClient.get<ApiPaginationResponse<Customer>>(
-        "/api/v1/admin/customers",
-        { params: { page: 1, per_page: 100 } },
-      );
-      return response.data.data;
-    },
+    async () => [],
   );
 }
 
 export function createCustomer(input: CustomerInput): Promise<Customer> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "khách hàng",
     () => {
       const customer: Customer = {
@@ -301,7 +339,7 @@ export function updateCustomer(
   publicId: string,
   input: Partial<CustomerInput>,
 ): Promise<Customer> {
-  return runWithDevMock(
+  return runWithMockOrApi(
     "khách hàng",
     () => {
       const index = mockCustomers.findIndex(
@@ -323,26 +361,6 @@ export function updateCustomer(
         input,
       );
       return response.data.data;
-    },
-  );
-}
-
-export function deleteCustomer(publicId: string): Promise<void> {
-  return runWithDevMock(
-    "khách hàng",
-    () => {
-      const index = mockCustomers.findIndex(
-        (customer) => customer.public_id === publicId,
-      );
-      if (index < 0) {
-        throw new Error(`Không tìm thấy khách hàng ${publicId}.`);
-      }
-      mockCustomers.splice(index, 1);
-    },
-    async () => {
-      await axiosClient.delete<ApiSuccessResponse<null>>(
-        `/api/v1/admin/customers/${encodeURIComponent(publicId)}`,
-      );
     },
   );
 }

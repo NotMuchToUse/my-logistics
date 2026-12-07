@@ -6,7 +6,7 @@ import {
   getRateCalculatorServiceTypes,
   getRateCalculatorValueAddedServices,
   getRateCalculatorWeightConversionRules,
-  type MockRateCalculationOutcome,
+  type RateCalculationOutcome,
 } from "../api/rate-calculator.api";
 import { createRateCalculatorSchema } from "../schemas/rate-calculator.schema";
 import type {
@@ -60,7 +60,7 @@ export function useRateCalculator() {
   const [weightConversionRules, setWeightConversionRules] = useState<
     WeightConversionRule[]
   >([]);
-  const [result, setResult] = useState<MockRateCalculationOutcome | null>(null);
+  const [result, setResult] = useState<RateCalculationOutcome | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [calculationError, setCalculationError] = useState<string | null>(null);
   const [isLoadingCatalogs, setIsLoadingCatalogs] = useState(true);

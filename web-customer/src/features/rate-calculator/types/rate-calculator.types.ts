@@ -67,20 +67,34 @@ export interface RateResultSurcharge {
 }
 
 export interface RateCalculationResult {
-  origin_branch_id: number;
-  destination_branch_id: number;
-  service_type_id: number;
-  cargo_category_id: number;
+  service: {
+    id: number;
+    code: string;
+    name: string;
+  };
+  zone_type: string;
+  parcel_count: number;
+  total_actual_weight_gram: number;
+  total_volumetric_weight_gram: number;
   chargeable_weight_gram: number;
-  declared_value: number;
-  cod_amount: number;
   base_freight_amount: number;
   surcharge_amount: number;
   vas_amount: number;
   vat_amount: number;
   total_freight_amount: number;
-  value_added_services: RateResultValueAddedService[];
-  surcharges: RateResultSurcharge[];
+  vas_items: Array<{
+    id: number;
+    code: string;
+    name: string;
+    fee_amount: number | string;
+  }>;
+  surcharge_items: Array<{
+    id: number;
+    code: string;
+    name: string;
+    fee_amount: number | string;
+  }>;
+  estimated_delivery_hours: number;
 }
 
 export interface RateCalculationSuccessResponse {
@@ -90,10 +104,6 @@ export interface RateCalculationSuccessResponse {
   meta: {
     timestamp: string;
   };
-}
-
-export interface RateCalculationMockData {
-  success_response: RateCalculationSuccessResponse;
 }
 
 export interface RateCalculatorFormValues {

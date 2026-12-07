@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Search } from "lucide-react";
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useMemo } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -43,28 +43,30 @@ export function BranchFilterForm({
     },
   });
 
-  const provinceId = form.watch("province_id");
-  const filteredDistricts = provinceId
-    ? districts.filter(
-        (district) => district.province_id === Number(provinceId),
-      )
-    : districts;
+  const provinceId = useWatch({ control: form.control, name: "province_id" });
+  const districtId = useWatch({ control: form.control, name: "district_id" });
+  const setValue = form.setValue;
+  const filteredDistricts = useMemo(
+    () => provinceId
+      ? districts.filter((district) => district.province_id === Number(provinceId))
+      : districts,
+    [districts, provinceId],
+  );
 
   useEffect(() => {
-    const districtId = form.getValues("district_id");
     if (
       districtId &&
       !filteredDistricts.some(
         (district) => String(district.id) === districtId,
       )
     ) {
-      form.setValue("district_id", "");
+      setValue("district_id", "");
     }
-  }, [filteredDistricts, form]);
+  }, [districtId, filteredDistricts, setValue]);
 
   return (
     <form
-      className="grid gap-3 md:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_minmax(220px,1.4fr)_auto]"
+      className="grid gap-3 lg:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_minmax(220px,1.4fr)_auto]"
       onSubmit={form.handleSubmit(onSearch)}
       noValidate
     >
@@ -93,7 +95,7 @@ export function BranchFilterForm({
       <div className="space-y-1">
         <label className="text-sm font-medium">Quận/huyện</label>
         <Select
-          value={form.watch("district_id")}
+          value={districtId}
           onValueChange={(value) =>
             form.setValue("district_id", value === "all" ? "" : value)
           }
@@ -137,7 +139,7 @@ export function BranchFilterForm({
         </Button>
       </div>
 
-      <label className="flex items-center gap-2 text-sm md:col-span-4">
+      <label className="flex items-center gap-2 text-sm lg:col-span-4">
         <input
           type="checkbox"
           className="h-4 w-4 rounded border-input"

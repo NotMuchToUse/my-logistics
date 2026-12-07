@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { isAdminPreviewEnabled } from "@/core/auth/adminPreview";
-import type { InternalUser, RoleCode } from "@/types/rbac.types";
+import { normalizeRoleCodes } from "@/core/auth/rbacAccess";
+import type { InternalUser, RoleCode, UserBranchScope } from "@/types/rbac.types";
 
 export interface AuthSession {
   user: InternalUser;
@@ -21,6 +22,12 @@ export interface AuthState {
   hasRole: (role: RoleCode) => boolean;
   hasPermission: (code: string) => boolean;
   login: (session: AuthSession) => void;
+  updateProfile: (
+    user: InternalUser,
+    roles: RoleCode[],
+    permissions: string[],
+    branchScopes: UserBranchScope[],
+  ) => void;
   logout: () => void;
   clearMustChangePassword: () => void;
 }
@@ -42,9 +49,12 @@ export const useAuthStore = create<AuthState>()(
           roles,
         });
       },
-      hasRole: (role) => get().isAdminPreview() || get().roles.includes(role),
+      hasRole: (role) =>
+        get().isAdminPreview() ||
+        normalizeRoleCodes(get().roles).includes(role),
       hasPermission: (code) => {
         if (get().isAdminPreview()) return true;
+        if (normalizeRoleCodes(get().roles).includes("system_admin")) return true;
         const permissions = get().permissions;
         return permissions.includes("*") || permissions.includes(code);
       },
@@ -52,10 +62,18 @@ export const useAuthStore = create<AuthState>()(
         set({
           user,
           token,
-          roles,
+          roles: normalizeRoleCodes(roles),
           permissions,
           isAuthenticated: true,
         }),
+      updateProfile: (user, roles, permissions, branchScopes) => {
+        set({
+          user,
+          roles: normalizeRoleCodes(roles),
+          permissions,
+        });
+        useBranchScopeStore.getState().setScopes(branchScopes);
+      },
       logout: () => {
         set({
           user: null,

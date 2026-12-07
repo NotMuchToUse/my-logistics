@@ -198,6 +198,12 @@ FROM roles
 CROSS JOIN permissions
 WHERE roles.code = 'system_admin';
 
+INSERT IGNORE INTO role_has_permissions (role_id, permission_id)
+SELECT roles.id, permissions.id
+FROM roles
+CROSS JOIN permissions
+WHERE roles.code = 'super_admin';
+
 INSERT INTO user_branch_scopes
     (user_id, scope_type, branch_id, warehouse_id, is_primary, assigned_by, created_at, updated_at)
 SELECT users.id, 'hq_all', NULL, NULL, 1, users.id, NOW(), NOW()

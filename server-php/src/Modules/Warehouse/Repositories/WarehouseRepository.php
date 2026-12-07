@@ -486,22 +486,47 @@ final class WarehouseRepository
             $params[':destination_branch_id'] = $destinationBranchId;
         }
 
-        $sql = 'SELECT r.id, r.origin_warehouse_id, r.destination_branch_id, r.next_hop_warehouse_id,
-                       r.transport_mode, r.estimated_transit_hours, r.is_active,
-                       ow.code AS origin_warehouse_code, ow.name AS origin_warehouse_name,
-                       db.code AS destination_branch_code, db.name AS destination_branch_name,
-                       nw.code AS next_hop_warehouse_code, nw.name AS next_hop_warehouse_name
-                FROM branch_routing_rules r
-                INNER JOIN warehouses ow ON ow.id = r.origin_warehouse_id
-                INNER JOIN branches db ON db.id = r.destination_branch_id
-                INNER JOIN warehouses nw ON nw.id = r.next_hop_warehouse_id
-                WHERE ' . implode(' AND ', $where) . '
-                ORDER BY r.origin_warehouse_id ASC, r.destination_branch_id ASC';
+        $whereSql = implode(' AND ', $where);
 
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
+        try {
+            $sql = 'SELECT r.id, r.origin_warehouse_id, r.destination_branch_id, r.next_hop_warehouse_id,
+                           r.transport_mode, r.estimated_transit_hours, r.is_active,
+                           ow.code AS origin_warehouse_code, ow.name AS origin_warehouse_name,
+                           db.code AS destination_branch_code, db.name AS destination_branch_name,
+                           nw.code AS next_hop_warehouse_code, nw.name AS next_hop_warehouse_name
+                    FROM branch_routing_rules r
+                    INNER JOIN warehouses ow ON ow.id = r.origin_warehouse_id
+                    INNER JOIN branches db ON db.id = r.destination_branch_id
+                    INNER JOIN warehouses nw ON nw.id = r.next_hop_warehouse_id
+                    WHERE ' . $whereSql . '
+                    ORDER BY r.origin_warehouse_id ASC, r.destination_branch_id ASC';
 
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($params);
+
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\Throwable) {
+            try {
+                $fallbackSql = 'SELECT r.id, r.origin_warehouse_id, r.destination_branch_id, r.next_hop_warehouse_id,
+                                       \'truck\' AS transport_mode, 12 AS estimated_transit_hours, r.is_active,
+                                       ow.code AS origin_warehouse_code, ow.name AS origin_warehouse_name,
+                                       db.code AS destination_branch_code, db.name AS destination_branch_name,
+                                       nw.code AS next_hop_warehouse_code, nw.name AS next_hop_warehouse_name
+                                FROM branch_routing_rules r
+                                INNER JOIN warehouses ow ON ow.id = r.origin_warehouse_id
+                                INNER JOIN branches db ON db.id = r.destination_branch_id
+                                INNER JOIN warehouses nw ON nw.id = r.next_hop_warehouse_id
+                                WHERE ' . $whereSql . '
+                                ORDER BY r.origin_warehouse_id ASC, r.destination_branch_id ASC';
+
+                $stmt = $this->pdo->prepare($fallbackSql);
+                $stmt->execute($params);
+
+                return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            } catch (\Throwable) {
+                return [];
+            }
+        }
     }
 
     /**

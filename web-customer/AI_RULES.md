@@ -23,7 +23,7 @@
 
 ---
 
-## 2. Quy tắc Kiến trúc Code, Axios & Mock Data (`VITE_USE_MOCK`)
+## 2. Quy tắc Kiến trúc Code & Axios
 
 ### 2.1. Tách lớp Nghiêm ngặt (Separation of Concerns)
 
@@ -47,32 +47,11 @@ Mọi request HTTP phải đi qua `axiosClient` cấu hình sẵn các intercept
    - `409_VERSION_CONFLICT`: Hiển thị cảnh báo _"Dữ liệu vừa được người khác cập nhật, vui lòng tải lại"_ và kích hoạt `refetch()`.
    - `422_VALIDATION_ERROR`: Trả về `error.details` để map trực tiếp vào `form.setError()` của `react-hook-form`.
 
-### 2.3. Công tắc Chạy Độc Lập với Mock Data (`VITE_USE_MOCK`)
+### 2.3. Tích hợp API khách hàng
 
-Để Frontend chạy và kiểm thử độc lập 100% mà không phải chờ Backend xong API, mọi hàm trong `<tenModule>.api.js` bắt buộc viết theo mẫu chuyển mạch sau:
-
-```javascript
-import axiosClient from "@/core/api/axiosClient";
-import shipmentMock from "@/mocks/shipment.mock.json";
-
-const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
-
-/**
- * Lấy danh sách vận đơn có phân trang và bộ lọc.
- * @param {Object} params - Tham số lọc (page, per_page, status, tracking_code...)
- * @returns {Promise<Object>} Pagination JSON Envelope chuẩn AI_SYNC_CONTRACT.md
- */
-export async function fetchShipmentsApi(params = {}) {
-  if (USE_MOCK) {
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    return shipmentMock.list_response;
-  }
-  const response = await axiosClient.get("/api/v1/shipments", { params });
-  return response.data;
-}
-```
-
-- Toàn bộ file JSON giả lập trong `src/mocks/*.mock.json` **BẮT BUỘC** bọc đúng 3 định dạng `Success JSON`, `Pagination JSON`, `Error JSON` của `AI_SYNC_CONTRACT.md`.
+- `web-customer` gọi các route PHP đã được triển khai qua `axiosClient`; không thêm cờ `VITE_USE_MOCK`, dữ liệu fixture hoặc tự động fallback sang dữ liệu giả khi request lỗi.
+- Chỉ gọi endpoint và gửi payload có trong contract/backend hiện hành. Khi backend chưa có route khách hàng tương ứng, giao diện phải nêu rõ giới hạn; không thay bằng endpoint nội bộ có quyền/scope khác.
+- Lỗi mạng và lỗi HTTP phải được trả về cho luồng xử lý hiện tại, không được biến thành dữ liệu thành công giả.
 
 ---
 
@@ -88,8 +67,8 @@ export async function fetchShipmentsApi(params = {}) {
    - Khi được giao xây dựng một feature hoàn chỉnh, AI **KHÔNG ĐƯỢC** xuất dồn toàn bộ code trong 1 lượt trả lời dẫn đến cắt ngang file hoặc viết placeholder `// ... tương tự`.
    - AI bắt buộc chia nhỏ và xuất **100% code đầy đủ, chạy được ngay** lần lượt theo đúng **6 bước** dưới đây, **dừng lại sau mỗi bước** để người dùng xác nhận:
      - **Bước 1 — `Constants & Zod Schemas`**: Tạo `<tenModule>.constants.js` (nhãn trạng thái, màu badge) và `<tenModule>.schema.js` (validate form bằng Zod).
-     - **Bước 2 — `Mock Data`**: Tạo dữ liệu mẫu chuẩn envelope JSON trong `src/mocks/<tenModule>.mock.json`.
-     - **Bước 3 — `API Service`**: Tạo `api/<tenModule>.api.js` tích hợp `axiosClient` và cờ `VITE_USE_MOCK`.
-     - **Bước 4 — `Custom Hook`**: Tạo `hooks/use<TenHook>.js` quản lý state, gọi API, xử lý lỗi chuẩn.
+     - **Bước 2 — `API Contract`**: Xác nhận route, payload và response với contract/backend đã triển khai; không tự tạo fixture thay cho API.
+     - **Bước 3 — `API Service`**: Tạo `api/<tenModule>.api.ts` tích hợp `axiosClient` cho route đã xác nhận.
+     - **Bước 4 — `Custom Hook`**: Tạo `hooks/use<TenHook>.ts` quản lý state, gọi API, xử lý lỗi chuẩn.
      - **Bước 5 — `Feature Components`**: Tạo các component con trong `components/` (bảng Shadcn DataTable, modal/dialog, bộ lọc).
      - **Bước 6 — `Page & Route`**: Tạo trang chính trong `pages/` ghép nối các component và khai báo route vào router chung.

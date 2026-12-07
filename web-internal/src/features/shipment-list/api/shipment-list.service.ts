@@ -69,7 +69,6 @@ interface ShipmentListMockFixture {
   };
 }
 
-/** Branch ID filters are MOCK ONLY and are rejected in API mode. */
 export type ShipmentListApiQuery = Omit<
   Partial<ShipmentListQuery>,
   "is_priority"
@@ -433,15 +432,6 @@ export function createShipmentListApi({
             : branchIdSchema.parse(scope.branchId);
         return listMockShipments(query, branches, branchScopeId);
       }
-      if (
-        branches.origin_branch_id !== undefined ||
-        branches.destination_branch_id !== undefined
-      ) {
-        throw new Error(
-          "Bộ lọc chi nhánh chỉ khả dụng ở Mock Mode; Backend chưa hỗ trợ.",
-        );
-      }
-
       const allParams = {
         page: query.page,
         per_page: query.per_page,
@@ -449,6 +439,8 @@ export function createShipmentListApi({
         phone: query.phone,
         status: query.status,
         service_type_id: query.service_type_id,
+        origin_branch_id: branches.origin_branch_id,
+        destination_branch_id: branches.destination_branch_id,
         is_priority:
           query.is_priority === undefined
             ? undefined

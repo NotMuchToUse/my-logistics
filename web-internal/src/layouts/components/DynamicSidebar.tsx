@@ -27,16 +27,21 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
-import { USE_MOCK } from "@/core/api/axiosClient";
+import {
+  canAccessScopeAction,
+  type ScopeAction,
+} from "@/core/auth/rbacAccess";
 import { useAuthStore } from "@/core/stores/useAuthStore";
-import { canAccessDriverGpsMock } from "@/features/driver-gps-monitor/driverGpsMonitor.access";
+import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
+import type { RoleCode } from "@/types/rbac.types";
 
 interface MenuItem {
   to: string;
   label: string;
   icon: LucideIcon;
   permissionCode: string | null;
-  mockAdminPreview?: boolean;
+  scopeAction?: ScopeAction;
+  roles?: readonly RoleCode[];
 }
 
 interface MenuGroup {
@@ -59,7 +64,8 @@ const menuGroups: MenuGroup[] = [
         to: "/user-management",
         label: "Người dùng & phân quyền",
         icon: Users,
-        permissionCode: null,
+        permissionCode: "users.read",
+        scopeAction: "view",
       },
     ],
   },
@@ -110,13 +116,15 @@ const menuGroups: MenuGroup[] = [
         to: "/shipment-detail",
         label: "Chi tiết vận đơn",
         icon: PackageCheck,
-        permissionCode: null,
+        permissionCode: "shipment.read",
+        scopeAction: "view",
       },
       {
         to: "/shipment-bulk-import",
         label: "Nhập vận đơn hàng loạt",
         icon: FileInput,
-        permissionCode: null,
+        permissionCode: "shipment.create",
+        scopeAction: "operate",
       },
       {
         to: "/shipment-exceptions",
@@ -135,6 +143,8 @@ const menuGroups: MenuGroup[] = [
         label: "Phê duyệt chi nhánh",
         icon: ShieldCheck,
         permissionCode: null,
+        scopeAction: "view",
+        roles: ["coordinator", "branch_manager", "system_admin"],
       },
       {
         to: "/waybill-print",
@@ -181,7 +191,8 @@ const menuGroups: MenuGroup[] = [
         to: "/warehouse-audit",
         label: "Kiểm kê kho",
         icon: ClipboardList,
-        permissionCode: null,
+        permissionCode: "warehouse.inventory",
+        scopeAction: "view",
       },
     ],
   },
@@ -204,7 +215,8 @@ const menuGroups: MenuGroup[] = [
         to: "/hq-finance",
         label: "Tài chính trung tâm",
         icon: Gauge,
-        permissionCode: null,
+        permissionCode: "finance.read",
+        scopeAction: "view",
       },
       {
         to: "/compensations",
@@ -227,20 +239,21 @@ const menuGroups: MenuGroup[] = [
         to: "/driver-gps-monitor",
         label: "Giám sát GPS tài xế",
         icon: MapPinned,
-        permissionCode: null,
-        mockAdminPreview: true,
+        permissionCode: "monitoring.read",
+        scopeAction: "view",
       },
       {
         to: "/reports-analytics",
         label: "Báo cáo & phân tích",
         icon: FileBarChart,
-        permissionCode: null,
+        permissionCode: "reports.read",
+        scopeAction: "view",
       },
       {
         to: "/system-logs-settings",
-        label: "Nhật ký & cài đặt",
+        label: "Nhật ký và cấu hình hệ thống",
         icon: Workflow,
-        permissionCode: null,
+        permissionCode: "monitoring.read",
       },
     ],
   },
@@ -251,19 +264,14 @@ export interface DynamicSidebarProps {
 }
 
 export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
+  const isMock = import.meta.env.VITE_USE_MOCK === "true";
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const isAdminPreview = useAuthStore((state) => state.isAdminPreview());
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const roles = useAuthStore((state) => state.roles);
-  const permissions = useAuthStore((state) => state.permissions);
-  const canPreviewDriverGps = isAdminPreview || canAccessDriverGpsMock({
-    isDevelopment: import.meta.env.DEV,
-    isMock: USE_MOCK,
-    isAuthenticated,
-    roles,
-    permissions,
-  });
-
+  const hasRole = useAuthStore((state) => state.hasRole);
+  const hasAdministrativeAccess =
+    hasRole("system_admin") || hasRole("system_dev");
+  const activeScope = useBranchScopeStore((state) => state.activeScope);
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="flex h-16 shrink-0 items-center border-b px-5">
@@ -279,11 +287,19 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
         {menuGroups.map((group) => {
           const visibleItems = group.items.filter(
             (item) =>
-              item.mockAdminPreview
-                ? canPreviewDriverGps
-                : item.permissionCode === null
-                ? isAdminPreview || USE_MOCK || hasPermission("*")
-                : hasPermission("*") || hasPermission(item.permissionCode),
+              item.to === "/system-logs-settings"
+                ? hasPermission("monitoring.read") ||
+                  hasPermission("system.settings.read")
+                : (item.roles === undefined ||
+                    item.roles.some((role) => hasRole(role))) &&
+                  (item.permissionCode === null
+                    ? isAdminPreview ||
+                      hasAdministrativeAccess ||
+                    isMock ||
+                      hasPermission("*")
+                    : hasPermission(item.permissionCode)) &&
+                  (!item.scopeAction ||
+                    canAccessScopeAction(activeScope, item.scopeAction, roles)),
           );
 
           if (visibleItems.length === 0) {

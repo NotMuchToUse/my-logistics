@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test src/features/pickup-create/tests/pickup.test.mjs",
+    "test": "node --test src/features/pickup-create/tests/idempotency-http.test.mjs src/features/auth/tests/auth-http.test.mjs src/features/branch-locator/tests/branch-locator.api.test.mjs src/features/tracking/tests/tracking.api.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -4,7 +4,10 @@ import { CREATE_TYPES, INCIDENT_TYPES, SEVERITIES, STATUSES } from '../constants
 export const internalIdSchema = z.string().regex(/^[1-9]\d*$/, 'Định danh không hợp lệ');
 export const publicIdSchema = z.string().regex(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/);
 export const evidenceUrlSchema = z.string().refine(value => {
-  try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; }
+  try {
+    const url = new URL(value, 'http://local');
+    return (url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === 'local')) && !url.username && !url.password;
+  } catch { return false; }
 }, 'URL chứng từ không hợp lệ');
 export const incidentSchema = z.object({
   id: internalIdSchema, public_id: publicIdSchema, incident_code: z.string().min(1),

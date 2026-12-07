@@ -11,6 +11,9 @@ interface BranchListProps {
 }
 
 function getDirectionsUrl(branch: LogisticsBranch): string {
+  if (branch.latitude === null || branch.longitude === null) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(branch.address_line)}`;
+  }
   return `https://www.google.com/maps/dir/?api=1&destination=${branch.latitude},${branch.longitude}`;
 }
 
@@ -71,7 +74,7 @@ export function BranchList({
                     <span>{branch.hotline_phone || "Chưa cập nhật hotline"}</span>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    GPS: {branch.latitude}, {branch.longitude}
+                    GPS: {branch.latitude ?? "—"}, {branch.longitude ?? "—"}
                   </p>
                 </div>
               </button>

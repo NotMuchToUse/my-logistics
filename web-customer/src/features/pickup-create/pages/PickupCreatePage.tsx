@@ -6,9 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PICKUP_MODES } from "../constants/pickup.constants";
-import { IS_PICKUP_DEMO } from "../api/pickup.api";
 import { usePickupCreate } from "../hooks/usePickupCreate";
-import { DropoffMap } from "../components/DropoffMap";
 import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
 
 export function PickupCreatePage() {
@@ -22,8 +20,7 @@ function PickupCreateForm() {
   const values = form.watch();
   const { errors } = form.formState;
   const locked = sending || pendingRetry;
-  const selectedAddress = options.addresses.find((address) => String(address.id) === values.addressId);
-  const selectedBranch = options.branches.find((branch) => branch.public_id === values.branchPublicId);
+  const selectedAddress = options.addresses.find((address) => address.id === values.addressId);
   const fieldError = (message?: string) => message ? <p role="alert" className="text-sm text-destructive">{message}</p> : null;
 
   return (
@@ -32,17 +29,16 @@ function PickupCreateForm() {
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Tạo yêu cầu gửi hàng</h1>
         <p className="text-sm text-muted-foreground sm:text-base">Chọn cách gửi và cung cấp số kiện, trọng lượng dự kiến.</p>
       </header>
-      {IS_PICKUP_DEMO && <p role="status" className="rounded-md border bg-amber-50 p-4 text-sm text-amber-800">Chế độ dùng thử — địa chỉ, bưu cục và kết quả tạo yêu cầu là dữ liệu mẫu. Không có tài xế được điều phối.</p>}
       {loading ? <div role="status" aria-label="Đang tải địa chỉ và bưu cục" className="space-y-4">
         {[1, 2, 3].map((item) => <div key={item} className="h-24 animate-pulse rounded-md bg-muted" />)}
       </div> : loadError ? <Card><CardContent className="space-y-4 pt-6">
         <p role="alert" className="text-sm text-destructive">{loadError}</p>
         <Button type="button" variant="outline" onClick={pickup.reload}>Thử tải lại</Button>
-      </CardContent></Card> : receipt ? <Card><CardHeader><CardTitle>Đã tạo yêu cầu dùng thử</CardTitle></CardHeader>
+      </CardContent>      </Card> : receipt ? <Card><CardHeader><CardTitle>Đã gửi yêu cầu lấy hàng</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <p role="status">Mã yêu cầu: <span className="font-mono text-sm font-medium">{receipt.request_code}</span></p>
           <p className="text-sm">{receipt.estimated_parcel_count} kiện · {receipt.estimated_weight_gram.toLocaleString("vi-VN")} gram · Chờ xử lý</p>
-          <p className="text-sm text-muted-foreground">Yêu cầu mẫu chỉ tồn tại trong phiên dùng thử hiện tại, chưa xuất hiện trong lịch sử vận đơn thật.</p>
+          <p className="text-sm text-muted-foreground">Yêu cầu đã được gửi đến hệ thống.</p>
           <Button type="button" onClick={pickup.startNew}>Tạo yêu cầu khác</Button>
         </CardContent>
       </Card> : <form onSubmit={form.handleSubmit(pickup.submit)} noValidate className="space-y-6">
@@ -55,30 +51,30 @@ function PickupCreateForm() {
             </label>)}
           </div>
         </fieldset>
-        <Card><CardHeader><CardTitle>{values.handoverMode === "driver_pickup" ? "Địa chỉ lấy hàng" : "Bưu cục nhận hàng"}</CardTitle></CardHeader>
+        <Card><CardHeader><CardTitle>{values.handoverMode === "driver_pickup" ? "Địa chỉ lấy hàng" : "Khu vực gửi hàng"}</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            {values.handoverMode === "driver_pickup" ? <>
-              {options.addresses.length === 0 ? <EmptyState title="Chưa có địa chỉ gửi hàng" description="Thêm địa chỉ gửi trong sổ địa chỉ trước khi yêu cầu tài xế đến lấy." action={<Button asChild variant="outline"><Link to="/customer/address-book">Mở sổ địa chỉ</Link></Button>} /> : <>
-                <Label htmlFor="pickup-address">Chọn địa chỉ đã lưu</Label>
-                <select id="pickup-address" disabled={locked} aria-invalid={!!errors.addressId} className="h-11 w-full rounded-md border bg-background px-3 text-base sm:text-sm" {...form.register("addressId")}>
-                  <option value="">Chọn địa chỉ</option>
-                  {options.addresses.map((address) => <option key={address.id} value={address.id}>{address.label} — {address.address_detail}</option>)}
-                </select>
-                {selectedAddress && <div className="rounded-md bg-muted/40 p-4 text-sm"><p className="font-medium">{selectedAddress.contact_name} · {selectedAddress.phone_masked}</p><p className="mt-1">{selectedAddress.address_detail}</p></div>}
-              </>}
-              {fieldError(errors.addressId?.message)}
-            </> : <>
-              {options.branches.length === 0 ? <EmptyState title="Chưa có bưu cục nhận hàng" description="Vui lòng thử lại sau hoặc chọn tài xế đến lấy hàng." /> : <>
-                <DropoffMap branches={options.branches} selected={values.branchPublicId} disabled={locked} onSelect={(id) => form.setValue("branchPublicId", id, { shouldValidate: true, shouldDirty: true })} />
-                <Label htmlFor="pickup-branch">Chọn bưu cục</Label>
-                <select id="pickup-branch" disabled={locked} aria-invalid={!!errors.branchPublicId} className="h-11 w-full rounded-md border bg-background px-3 text-base sm:text-sm" {...form.register("branchPublicId")}>
-                  <option value="">Chọn bưu cục</option>
-                  {options.branches.map((branch) => <option key={branch.public_id} value={branch.public_id}>{branch.name}</option>)}
-                </select>
-                {selectedBranch && <div className="rounded-md bg-muted/40 p-4 text-sm"><p className="font-medium">{selectedBranch.name}</p><p>{selectedBranch.address_detail}</p><p className="mt-1 text-muted-foreground">Giờ mở cửa: {selectedBranch.operating_hours}</p></div>}
-              </>}
-              {fieldError(errors.branchPublicId?.message)}
+            {options.addresses.length === 0 ? <EmptyState title="Chưa có địa chỉ gửi hàng" description="Thêm địa chỉ gửi trong sổ địa chỉ trước khi tạo yêu cầu." action={<Button asChild variant="outline"><Link to="/customer/address-book">Mở sổ địa chỉ</Link></Button>} /> : <>
+              <Label htmlFor="pickup-address">Chọn địa chỉ gửi đã lưu</Label>
+              <select id="pickup-address" disabled={locked} aria-invalid={!!errors.addressId} className="h-11 w-full rounded-md border bg-background px-3 text-base sm:text-sm" {...form.register("addressId")}>
+                <option value="">Chọn địa chỉ</option>
+                {options.addresses.map((address) => <option key={address.id} value={address.id}>{address.label} — {address.address_detail}</option>)}
+              </select>
+              {selectedAddress && <div className="rounded-md bg-muted/40 p-4 text-sm"><p className="font-medium">{selectedAddress.contact_name} · {selectedAddress.phone_masked}</p><p className="mt-1">{selectedAddress.address_detail}</p></div>}
             </>}
+            {fieldError(errors.addressId?.message)}
+            {values.handoverMode === "counter_dropoff" && (
+              <div className="space-y-3 rounded-md border p-4">
+                <p className="text-sm text-muted-foreground">
+                  Hệ thống xác định bưu cục tiếp nhận gần địa chỉ đã chọn. Danh sách dưới đây là các bưu cục đang nhận hàng tại quầy.
+                </p>
+                {options.branches.length ? options.branches.map((branch) => (
+                  <div key={branch.public_id} className="text-sm">
+                    <p className="font-medium">{branch.name}</p>
+                    <p className="text-muted-foreground">{branch.address_detail}</p>
+                  </div>
+                )) : <p className="text-sm text-muted-foreground">Chưa có thông tin bưu cục nhận hàng.</p>}
+              </div>
+            )}
           </CardContent>
         </Card>
         <Card><CardHeader><CardTitle>Thông tin kiện hàng</CardTitle></CardHeader><CardContent>

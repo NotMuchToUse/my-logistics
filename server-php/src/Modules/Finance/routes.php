@@ -37,7 +37,7 @@ return static function (Router $router): void {
     ]);
     $router->post('/api/v1/finance/cash-collections', [$controller, 'storeCashCollection'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.collect_cash'),
+        new PermissionMiddleware($pdo, 'finance.collect'),
         $branchScope,
         $idempotency,
     ]);
@@ -48,38 +48,49 @@ return static function (Router $router): void {
     ]);
     $router->post('/api/v1/finance/cash-collections/{public_id}/items', [$controller, 'addCashCollectionItems'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.collect_cash'),
+        new PermissionMiddleware($pdo, 'finance.collect'),
         $branchScope,
         $idempotency,
     ]);
     if (method_exists($router, 'delete')) {
         $router->delete('/api/v1/finance/cash-collections/{public_id}/items/{cod_id}', [$controller, 'removeCashCollectionItem'], [
             $auth,
-            new PermissionMiddleware($pdo, 'finance.collect_cash'),
+            new PermissionMiddleware($pdo, 'finance.collect'),
             $branchScope,
             $idempotency,
         ]);
     }
     $router->post('/api/v1/finance/cash-collections/{public_id}/items/{cod_id}/remove', [$controller, 'removeCashCollectionItem'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.collect_cash'),
+        new PermissionMiddleware($pdo, 'finance.collect'),
         $branchScope,
         $idempotency,
     ]);
     $router->post('/api/v1/finance/cash-collections/{public_id}/lock', [$controller, 'lockCashCollection'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.collect_cash'),
+        new PermissionMiddleware($pdo, 'finance.collect'),
         $branchScope,
         $idempotency,
     ]);
     $router->post('/api/v1/finance/cash-collections/{public_id}/cancel', [$controller, 'cancelCashCollection'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.collect_cash'),
+        new PermissionMiddleware($pdo, 'finance.collect'),
         $branchScope,
         $idempotency,
     ]);
 
     // 2. Nộp tiền về Trung tâm & Kế toán HQ xác nhận (cash_remittances)
+    $router->post('/api/v1/finance/remittance-receipts', [$controller, 'uploadRemittanceReceipt'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'finance.remit'),
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->get('/api/v1/finance/remittance-receipts/{file_name}', [$controller, 'showRemittanceReceipt'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'finance.read'),
+        $branchScope,
+    ]);
     $router->get('/api/v1/finance/remittances', [$controller, 'indexRemittances'], [
         $auth,
         new PermissionMiddleware($pdo, 'finance.read'),
@@ -87,7 +98,7 @@ return static function (Router $router): void {
     ]);
     $router->post('/api/v1/finance/remittances', [$controller, 'storeRemittance'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.remit_cash'),
+        new PermissionMiddleware($pdo, 'finance.remit'),
         $branchScope,
         $idempotency,
     ]);
@@ -98,19 +109,19 @@ return static function (Router $router): void {
     ]);
     $router->post('/api/v1/finance/remittances/{public_id}/submit', [$controller, 'submitRemittance'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.remit_cash'),
+        new PermissionMiddleware($pdo, 'finance.remit'),
         $branchScope,
         $idempotency,
     ]);
     $router->post('/api/v1/finance/remittances/{public_id}/verify', [$controller, 'verifyRemittance'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.verify_remittance'),
+        new PermissionMiddleware($pdo, 'finance.verify'),
         $branchScope,
         $idempotency,
     ]);
     $router->post('/api/v1/finance/remittances/{public_id}/reject', [$controller, 'rejectRemittance'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.verify_remittance'),
+        new PermissionMiddleware($pdo, 'finance.verify'),
         $branchScope,
         $idempotency,
     ]);
@@ -123,7 +134,7 @@ return static function (Router $router): void {
     ]);
     $router->post('/api/v1/finance/customer-invoices', [$controller, 'storeCustomerInvoice'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.manage_invoices'),
+        new PermissionMiddleware($pdo, 'finance.verify'),
         $branchScope,
         $idempotency,
     ]);
@@ -134,7 +145,7 @@ return static function (Router $router): void {
     ]);
     $router->post('/api/v1/finance/customer-invoices/{public_id}/settle', [$controller, 'settleCustomerInvoice'], [
         $auth,
-        new PermissionMiddleware($pdo, 'finance.settle_invoice'),
+        new PermissionMiddleware($pdo, 'finance.verify'),
         $branchScope,
         $idempotency,
     ]);

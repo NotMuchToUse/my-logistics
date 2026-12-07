@@ -49,7 +49,10 @@ final class CorsMiddleware implements MiddlewareInterface
             throw new ApiException('400_BAD_REQUEST', 'Header Accept phải chứa application/json.');
         }
 
-        if (in_array($request->method(), ['POST', 'PUT', 'PATCH'], true)) {
+        if (
+            in_array($request->method(), ['POST', 'PUT', 'PATCH'], true)
+            && trim($request->rawBody()) !== ''
+        ) {
             $contentType = strtolower($request->header('Content-Type') ?? '');
             if (
                 !str_contains($contentType, 'application/json')

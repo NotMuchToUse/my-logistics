@@ -4,10 +4,13 @@ import {
   FileImage,
   Plus,
   RefreshCw,
-  Trash2,
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getApiErrorMessage } from "@/core/api/apiError";
+import { canAccessScopeAction } from "@/core/auth/rbacAccess";
+import { useAuthStore } from "@/core/stores/useAuthStore";
+import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +30,6 @@ import {
 } from "@/components/ui/tabs";
 import {
   createCustomerInvoice,
-  deleteCustomerInvoice,
   getCustomerInvoices,
   getRemittances,
   settleCustomerInvoice,
@@ -47,6 +49,15 @@ const CURRENCY_FORMATTER = new Intl.NumberFormat("vi-VN", {
 });
 
 export function HqFinancePage() {
+  const hasPermission = useAuthStore((state) => state.hasPermission);
+  const roles = useAuthStore((state) => state.roles);
+  const activeScope = useBranchScopeStore((state) => state.activeScope);
+  const canOperate =
+    hasPermission("finance.verify") &&
+    canAccessScopeAction(activeScope, "operate", roles);
+  const canApprove =
+    hasPermission("finance.verify") &&
+    canAccessScopeAction(activeScope, "approve", roles);
   const [remittances, setRemittances] = useState<Remittance[]>([]);
   const [invoices, setInvoices] = useState<CustomerInvoice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,9 +91,10 @@ export function HqFinancePage() {
   }, [loadData]);
 
   async function handleVerify(input: RemittanceVerificationInput) {
+    if (!canApprove) return;
     if (!reviewing) return;
     try {
-      const updated = await verifyRemittance(reviewing.public_id, input);
+      const updated = await verifyRemittance(reviewing, input);
       setRemittances((current) =>
         current.map((row) =>
           row.public_id === updated.public_id ? updated : row,
@@ -100,6 +112,7 @@ export function HqFinancePage() {
   }
 
   async function handleCreateInvoice(input: CustomerInvoiceInput) {
+    if (!canOperate) return;
     setSavingInvoice(true);
     try {
       const created = await createCustomerInvoice(input);
@@ -113,26 +126,11 @@ export function HqFinancePage() {
     }
   }
 
-  async function handleDeleteInvoice(invoice: CustomerInvoice) {
-    if (!window.confirm(`Xóa đối soát của ${invoice.customer_name}?`)) return;
-    setBusyInvoiceId(invoice.public_id);
-    try {
-      await deleteCustomerInvoice(invoice.public_id);
-      setInvoices((current) =>
-        current.filter((row) => row.public_id !== invoice.public_id),
-      );
-      toast.success("Đã xóa đối soát công nợ.");
-    } catch (error) {
-      toast.error(getErrorMessage(error, "Không thể xóa đối soát công nợ."));
-    } finally {
-      setBusyInvoiceId(null);
-    }
-  }
-
   async function handleSettleInvoice(invoice: CustomerInvoice) {
+    if (!canOperate) return;
     setBusyInvoiceId(invoice.public_id);
     try {
-      const updated = await settleCustomerInvoice(invoice.public_id);
+      const updated = await settleCustomerInvoice(invoice);
       setInvoices((current) =>
         current.map((row) =>
           row.public_id === updated.public_id ? updated : row,
@@ -260,7 +258,7 @@ export function HqFinancePage() {
                           onClick={() => setReviewing(row)}
                         >
                           <FileImage className="mr-2 h-4 w-4" aria-hidden="true" />
-                          {row.status === "submitted" ? "Kiểm tra" : "Xem"}
+                          {row.status === "submitted" && canApprove ? "Kiểm tra" : "Xem"}
                         </Button>
                       </td>
                     </tr>
@@ -286,10 +284,10 @@ export function HqFinancePage() {
                   Tất toán theo kỳ đối soát NGTTS
                 </p>
               </div>
-              <Button type="button" onClick={() => setCreateOpen(true)}>
+              {canOperate && <Button type="button" onClick={() => setCreateOpen(true)}>
                 <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
                 Tạo đối soát
-              </Button>
+              </Button>}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1050px] text-left text-sm">
@@ -336,7 +334,10 @@ export function HqFinancePage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex gap-2">
-                          {invoice.status !== "settled" ? (
+                          {canOperate &&
+                          ["issued", "partially_settled", "overdue"].includes(
+                            invoice.status,
+                          ) ? (
                             <Button
                               type="button"
                               size="sm"
@@ -347,19 +348,6 @@ export function HqFinancePage() {
                               Tất toán
                             </Button>
                           ) : null}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            aria-label={`Xóa đối soát ${invoice.customer_name}`}
-                            onClick={() => void handleDeleteInvoice(invoice)}
-                            disabled={
-                              invoice.status === "settled" ||
-                              busyInvoiceId === invoice.public_id
-                            }
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -380,6 +368,7 @@ export function HqFinancePage() {
       <RemittanceReviewDialog
         key={reviewing?.public_id ?? "closed"}
         remittance={reviewing}
+        canApprove={canApprove}
         onOpenChange={(open) => {
           if (!open) setReviewing(null);
         }}
@@ -399,22 +388,23 @@ export function HqFinancePage() {
 
 function RemittanceReviewDialog({
   remittance,
+  canApprove,
   onOpenChange,
   onSubmit,
 }: {
   remittance: Remittance | null;
+  canApprove: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (input: RemittanceVerificationInput) => Promise<void>;
 }) {
-  const [journalRef, setJournalRef] = useState(remittance?.journal_ref ?? "");
   const [note, setNote] = useState(remittance?.note ?? "");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function submit(status: "verified" | "rejected") {
     if (!remittance) return;
-    if (status === "verified" && !journalRef.trim()) {
-      setError("Vui lòng nhập mã bút toán.");
+    if (status === "rejected" && note.trim().length < 3) {
+      setError("Vui lòng nhập lý do từ chối (tối thiểu 3 ký tự).");
       return;
     }
     setError("");
@@ -422,8 +412,8 @@ function RemittanceReviewDialog({
     try {
       await onSubmit({
         status,
-        journal_ref: journalRef.trim() || null,
         note: note.trim() || null,
+        reject_reason: status === "rejected" ? note.trim() : null,
       });
     } finally {
       setSubmitting(false);
@@ -433,7 +423,7 @@ function RemittanceReviewDialog({
   const receiptUrl = remittance?.receipt_image_url
     ? getSafeHttpUrl(remittance.receipt_image_url)
     : null;
-  const canVerify = remittance?.status === "submitted";
+  const canVerify = remittance?.status === "submitted" && canApprove;
 
   return (
     <Dialog open={remittance !== null} onOpenChange={onOpenChange}>
@@ -473,26 +463,17 @@ function RemittanceReviewDialog({
               {!canVerify ? (
                 <div className="space-y-2 text-sm">
                   <StatusBadge status={remittance.status} />
-                  {remittance.journal_ref ? (
-                    <p>Mã bút toán: {remittance.journal_ref}</p>
+                  {remittance.reject_reason ? (
+                    <p>Lý do từ chối: {remittance.reject_reason}</p>
                   ) : null}
                   {remittance.note ? <p>Ghi chú: {remittance.note}</p> : null}
                 </div>
               ) : (
                 <>
                   <div className="space-y-2">
-                    <Label htmlFor="hq-journal-ref">Mã bút toán</Label>
-                    <Input
-                      id="hq-journal-ref"
-                      value={journalRef}
-                      onChange={(event) => setJournalRef(event.target.value)}
-                      maxLength={100}
-                      placeholder="Nhập mã bút toán"
-                      disabled={submitting}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="hq-remittance-note">Ghi chú</Label>
+                    <Label htmlFor="hq-remittance-note">
+                      Ghi chú hoặc lý do từ chối
+                    </Label>
                     <textarea
                       id="hq-remittance-note"
                       value={note}
@@ -549,40 +530,36 @@ function CustomerInvoiceDialog({
   onSubmit: (input: CustomerInvoiceInput) => Promise<void>;
 }) {
   const [customerId, setCustomerId] = useState("");
-  const [customerName, setCustomerName] = useState("");
-  const [billingPeriod, setBillingPeriod] = useState("");
-  const [freightAmount, setFreightAmount] = useState("");
-  const [codAmount, setCodAmount] = useState("0");
+  const [billingPeriodStart, setBillingPeriodStart] = useState("");
+  const [billingPeriodEnd, setBillingPeriodEnd] = useState("");
+  const [dueDate, setDueDate] = useState("");
   const [compensationAmount, setCompensationAmount] = useState("0");
   const [error, setError] = useState("");
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const freight = Number(freightAmount);
-    const cod = Number(codAmount);
     const compensation = Number(compensationAmount);
+    const parsedCustomerId = Number(customerId);
     if (
-      !customerName.trim() ||
-      !billingPeriod ||
-      !Number.isFinite(freight) ||
-      freight < 0 ||
-      !Number.isFinite(cod) ||
-      cod < 0 ||
+      !Number.isSafeInteger(parsedCustomerId) ||
+      parsedCustomerId < 1 ||
+      !billingPeriodStart ||
+      !billingPeriodEnd ||
+      billingPeriodStart > billingPeriodEnd ||
       !Number.isFinite(compensation) ||
       compensation < 0
     ) {
-      setError("Vui lòng nhập đầy đủ thông tin và số tiền không âm.");
+      setError("Vui lòng nhập mã khách hàng, kỳ hợp lệ và khoản cấn trừ hợp lệ.");
       return;
     }
     setError("");
     await onSubmit({
-      customer_id: customerId.trim() || null,
-      customer_name: customerName.trim(),
-      billing_period: billingPeriod,
-      ngtts_freight_amount: freight,
-      cod_collected_amount: cod,
+      customer_id: parsedCustomerId,
+      billing_period_start: billingPeriodStart,
+      billing_period_end: billingPeriodEnd,
+      due_date: dueDate || null,
       compensation_offset_amount: compensation,
-      settlement_balance: freight - cod - compensation,
+      note: null,
     });
   }
 
@@ -592,56 +569,57 @@ function CustomerInvoiceDialog({
         <DialogHeader>
           <DialogTitle>Tạo đối soát công nợ NGTTS</DialogTitle>
           <DialogDescription>
-            Số dư tất toán được tính bằng cước NGTTS trừ COD thu hộ và khoản
-            cấn trừ đền bù.
+            Số tiền được tính từ vận đơn đủ điều kiện trong kỳ; không nhập tay
+            số cước hoặc COD.
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(event) => void submit(event)}>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="invoice-customer-id">Mã khách hàng (không bắt buộc)</Label>
+              <Label htmlFor="invoice-customer-id">ID khách hàng</Label>
               <Input
                 id="invoice-customer-id"
+                type="number"
+                min="1"
                 value={customerId}
                 onChange={(event) => setCustomerId(event.target.value)}
-                disabled={submitting}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="invoice-customer-name">Tên khách hàng</Label>
-              <Input
-                id="invoice-customer-name"
-                value={customerName}
-                onChange={(event) => setCustomerName(event.target.value)}
                 required
                 disabled={submitting}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="invoice-period">Kỳ đối soát</Label>
+              <Label htmlFor="invoice-period-start">Từ ngày</Label>
               <Input
-                id="invoice-period"
-                type="month"
-                value={billingPeriod}
-                onChange={(event) => setBillingPeriod(event.target.value)}
+                id="invoice-period-start"
+                type="date"
+                value={billingPeriodStart}
+                onChange={(event) => setBillingPeriodStart(event.target.value)}
                 required
                 disabled={submitting}
               />
             </div>
-            <AmountField
-              id="invoice-freight"
-              label="Cước NGTTS"
-              value={freightAmount}
-              onChange={setFreightAmount}
-              disabled={submitting}
-            />
-            <AmountField
-              id="invoice-cod"
-              label="COD thu hộ"
-              value={codAmount}
-              onChange={setCodAmount}
-              disabled={submitting}
-            />
+            <div className="space-y-2">
+              <Label htmlFor="invoice-period-end">Đến ngày</Label>
+              <Input
+                id="invoice-period-end"
+                type="date"
+                min={billingPeriodStart}
+                value={billingPeriodEnd}
+                onChange={(event) => setBillingPeriodEnd(event.target.value)}
+                required
+                disabled={submitting}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="invoice-due-date">Hạn thanh toán</Label>
+              <Input
+                id="invoice-due-date"
+                type="date"
+                value={dueDate}
+                onChange={(event) => setDueDate(event.target.value)}
+                disabled={submitting}
+              />
+            </div>
             <AmountField
               id="invoice-compensation"
               label="Cấn trừ đền bù"
@@ -651,13 +629,9 @@ function CustomerInvoiceDialog({
             />
           </div>
           <p className="text-sm text-muted-foreground">
-            Số dư tất toán dự kiến:{" "}
+            Cấn trừ đền bù:{" "}
             <strong className="text-foreground">
-              {formatMoney(
-                (Number(freightAmount) || 0) -
-                  (Number(codAmount) || 0) -
-                  (Number(compensationAmount) || 0),
-              )}
+              {formatMoney(Number(compensationAmount) || 0)}
             </strong>
           </p>
           {error ? (
@@ -718,8 +692,11 @@ function StatusBadge({ status }: { status: string }) {
     submitted: "Chờ duyệt",
     verified: "Đã nhận tiền",
     rejected: "Đã từ chối",
-    open: "Chưa tất toán",
+    issued: "Chưa tất toán",
+    partially_settled: "Tất toán một phần",
     settled: "Đã tất toán",
+    overdue: "Quá hạn",
+    cancelled: "Đã hủy",
   };
   const className =
     status === "verified" || status === "settled"
@@ -773,16 +750,5 @@ function getSafeHttpUrl(value: string): string | null {
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "object" &&
-    error.error !== null &&
-    "message" in error.error &&
-    typeof error.error.message === "string"
-  ) {
-    return error.error.message;
-  }
-  return error instanceof Error ? error.message : fallback;
+  return getApiErrorMessage(error, fallback);
 }

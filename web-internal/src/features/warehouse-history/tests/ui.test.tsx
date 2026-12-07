@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 vi.mock("@/core/api/axiosClient", () => ({ default: { get: vi.fn() }, USE_MOCK: true }));
 import { WarehouseHistoryScreen } from "../pages/WarehouseHistoryPage";
@@ -43,22 +43,22 @@ describe("KHA-42 UI Mock", () => {
     view.unmount(); mount(createFixtures()[3].public_id);
     await screen.findByText("Đã bàn giao"); expect(screen.queryByRole("button", { name: "Mở khóa phiếu" })).toBeNull();
   });
-  it("print preview removes deleted rows and preview alone never prints", async () => {
+  it("print preview excludes removed rows and sends the browser print command", async () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => {});
-    render(<ManifestPreview receipt={createFixtures()[0]} mock onClose={() => {}} />);
+    render(<ManifestPreview receipt={createFixtures()[0]} onClose={() => {}} />);
     expect(screen.queryByText("DEMO-REMOVED")).toBeNull();
     expect(print).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "In thử Mock" }));
+    fireEvent.click(screen.getByRole("button", { name: "In bảng kê" }));
     expect(print).toHaveBeenCalledTimes(1); print.mockRestore();
   });
-  it("production preview cannot issue print commands", async () => {
-    render(<ManifestPreview receipt={createFixtures()[1]} mock={false} onClose={() => {}} />);
-    expect((screen.getByRole("button", { name: "In thử Mock" }) as HTMLButtonElement).disabled).toBe(true);
-    await waitFor(() => expect(document.querySelector(".warehouse-history-print")).toBeNull());
-    expect(document.querySelector("style[data-warehouse-print]")).toBeNull();
+  it("makes the A4 print view available for loaded receipt data", () => {
+    render(<ManifestPreview receipt={createFixtures()[1]} onClose={() => {}} />);
+    expect((screen.getByRole("button", { name: "In bảng kê" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(document.querySelector(".warehouse-history-print")).not.toBeNull();
+    expect(document.querySelector("style[data-warehouse-print]")?.textContent).toContain("@page");
   });
-  it("removes the feature A4 page override when preview closes so other print flows keep their settings", () => {
-    const view = render(<ManifestPreview receipt={createFixtures()[1]} mock onClose={() => {}} />);
+  it("removes the A4 page override when preview closes", () => {
+    const view = render(<ManifestPreview receipt={createFixtures()[1]} onClose={() => {}} />);
     expect(document.querySelector("style[data-warehouse-print]")?.textContent).toContain("@page");
     view.unmount();
     expect(document.querySelector("style[data-warehouse-print]")).toBeNull();
