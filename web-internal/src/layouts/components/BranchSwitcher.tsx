@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { Building2 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -6,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAuthStore } from "@/core/stores/useAuthStore";
 import {
   getScopeKey,
   useBranchScopeStore,
@@ -36,9 +39,72 @@ function getScopeLabel(scope: UserBranchScope): string {
 }
 
 export function BranchSwitcher() {
+  const token = useAuthStore((state) => state.token);
   const scopes = useBranchScopeStore((state) => state.scopes);
   const activeScope = useBranchScopeStore((state) => state.activeScope);
   const switchScope = useBranchScopeStore((state) => state.switchScope);
+
+  const hasHqAll = scopes.some((scope) => scope.scope_type === "hq_all");
+
+  useEffect(() => {
+    if (!hasHqAll || scopes.length > 1 || !token) {
+      return;
+    }
+
+    let cancelled = false;
+    const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+
+    void fetch(`${baseUrl}/api/v1/public/branches?per_page=100`, {
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (cancelled || !payload) return;
+        const rows = Array.isArray(payload.data)
+          ? payload.data
+          : Array.isArray(payload.data?.items)
+            ? payload.data.items
+            : [];
+        if (rows.length === 0) return;
+
+        const hqEntry: UserBranchScope = {
+          scope_type: "hq_all",
+          branch_id: null,
+          warehouse_id: null,
+          is_primary: true,
+          branch_name: "Toàn hệ thống",
+        };
+
+        const branchEntries: UserBranchScope[] = rows.map(
+          (row: Record<string, unknown>) => ({
+            scope_type:
+              row.branch_type === "region_center"
+                ? "region_center"
+                : row.branch_type === "post_office"
+                  ? "post_office"
+                  : "branch",
+            branch_id: Number(row.id),
+            warehouse_id: null,
+            is_primary: false,
+            branch_name: `${String(row.code ?? "")} · ${String(row.name ?? "")}`.trim(),
+          }),
+        );
+
+        useBranchScopeStore.setState({
+          scopes: [hqEntry, ...branchEntries],
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasHqAll, scopes.length, token]);
+
+  const isSingleLockedScope = !hasHqAll && scopes.length <= 1;
 
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -48,29 +114,42 @@ export function BranchSwitcher() {
       >
         Phạm vi
       </Label>
-      <Select
-        value={activeScope ? getScopeKey(activeScope) : ""}
-        onValueChange={switchScope}
-        disabled={scopes.length === 0}
-      >
-        <SelectTrigger
+      {isSingleLockedScope ? (
+        <div
           id="active-branch"
-          className="h-9 max-w-[170px] truncate sm:max-w-[260px] [&>span]:truncate"
-          aria-label="Chi nhánh, bưu cục hoặc kho đang thao tác"
+          className="flex h-9 max-w-[180px] items-center gap-1.5 rounded-md border bg-muted/50 px-3 text-xs font-medium text-foreground sm:max-w-[270px]"
+          title={activeScope ? getScopeLabel(activeScope) : "Chưa có phạm vi"}
         >
-          <SelectValue placeholder="Chưa có phạm vi" />
-        </SelectTrigger>
-        <SelectContent>
-          {scopes.map((scope) => (
-            <SelectItem
-              key={getScopeKey(scope)}
-              value={getScopeKey(scope)}
-            >
-              {getScopeLabel(scope)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+          <Building2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="truncate">
+            {activeScope ? getScopeLabel(activeScope) : "Chưa có phạm vi"}
+          </span>
+        </div>
+      ) : (
+        <Select
+          value={activeScope ? getScopeKey(activeScope) : ""}
+          onValueChange={switchScope}
+          disabled={scopes.length === 0}
+        >
+          <SelectTrigger
+            id="active-branch"
+            className="h-9 max-w-[170px] truncate sm:max-w-[270px] [&>span]:truncate"
+            aria-label="Chi nhánh, bưu cục hoặc kho đang thao tác"
+          >
+            <SelectValue placeholder="Chưa có phạm vi" />
+          </SelectTrigger>
+          <SelectContent>
+            {scopes.map((scope) => (
+              <SelectItem
+                key={getScopeKey(scope)}
+                value={getScopeKey(scope)}
+              >
+                {getScopeLabel(scope)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
     </div>
   );
 }

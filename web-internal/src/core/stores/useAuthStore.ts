@@ -98,7 +98,7 @@ export const useAuthStore = create<AuthState>()(
       },
     }),
     {
-      name: "vietstar-internal-auth",
+      name: "Vietcargo-internal-auth",
     },
   ),
 );

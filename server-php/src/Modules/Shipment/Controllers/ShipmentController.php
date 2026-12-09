@@ -492,7 +492,7 @@ final class ShipmentController extends BaseController
     {
         $auth = $request->attribute('auth');
         $roles = is_array($auth) && is_array($auth['roles'] ?? null) ? $auth['roles'] : [];
-        if (!array_intersect(['system_admin', 'super_admin'], $roles)) {
+        if (!array_intersect(['system_admin', 'super_admin', 'system_dev'], $roles)) {
             throw new ApiException('403_FORBIDDEN', 'Chỉ quản trị viên hệ thống mới được quản lý dải mã.');
         }
     }

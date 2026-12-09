@@ -54,7 +54,7 @@ final class PermissionMiddleware implements MiddlewareInterface
             throw new ApiException('500_INTERNAL_ERROR', 'AuthContext thiếu vai trò hoặc quyền hạn.');
         }
 
-        if (array_intersect(['super_admin', 'system_admin'], $roles) !== []) {
+        if (array_intersect(['super_admin', 'system_admin', 'system_dev'], $roles) !== []) {
             return $next($request);
         }
 

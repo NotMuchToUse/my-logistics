@@ -52,7 +52,7 @@ export function Topbar({ onOpenSidebar }: TopbarProps) {
           className="flex shrink-0 items-center gap-2 font-semibold tracking-tight lg:hidden"
         >
           <PackageCheck className="h-5 w-5" aria-hidden="true" />
-          <span className="hidden sm:inline">Vietstar</span>
+          <span className="hidden sm:inline">Vietcargo</span>
         </Link>
 
         <div className="min-w-0 flex-1">

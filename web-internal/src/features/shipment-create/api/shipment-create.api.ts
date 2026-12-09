@@ -37,7 +37,12 @@ export async function fetchOptions(resource: CatalogResource, parentId: number |
   do {
     const response = await axiosClient.get<unknown>(`/api/v1/${geographic ? "public" : "master-data"}/${resource}`, {
       signal,
-      params: { page, per_page: 100, ...(resource === "districts" ? { province_id: parentId } : {}), ...(resource === "wards" ? { district_id: parentId } : {}) },
+      params: {
+        page,
+        per_page: 100,
+        ...(resource === "districts" ? { province_id: parentId } : {}),
+        ...(resource === "wards" ? { province_id: parentId } : {}),
+      },
     });
     const envelope = listSchema.parse(response.data);
     if (envelope.meta.pagination.page !== page) throw new Error("Phân trang danh mục không hợp lệ.");
@@ -55,7 +60,7 @@ export async function createShipment(
   if (USE_MOCK) {
     return createMockShipment(draft.paymentMethod, confirmedAtCounter);
   }
-  const branchId = useBranchScopeStore.getState().activeBranchId ?? 1;
+  const branchId = useBranchScopeStore.getState().activeBranchId ?? 26;
   const response = await axiosClient.post<{ success: true; data: Record<string, unknown> }>(
     "/api/v1/shipments",
     {
@@ -63,13 +68,13 @@ export async function createShipment(
       sender_phone: draft.sender.phone,
       sender_address: draft.sender.addressDetail,
       sender_province_id: draft.sender.provinceId,
-      sender_district_id: draft.sender.districtId,
+      sender_district_id: draft.sender.districtId > 0 ? draft.sender.districtId : null,
       sender_ward_id: draft.sender.wardId,
       recipient_name: draft.receiver.name,
       recipient_phone: draft.receiver.phone,
       recipient_address: draft.receiver.addressDetail,
       recipient_province_id: draft.receiver.provinceId,
-      recipient_district_id: draft.receiver.districtId,
+      recipient_district_id: draft.receiver.districtId > 0 ? draft.receiver.districtId : null,
       recipient_ward_id: draft.receiver.wardId,
       destination_branch_id: branchId,
       service_type_id: draft.serviceTypeId,

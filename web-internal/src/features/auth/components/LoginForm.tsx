@@ -160,7 +160,7 @@ export function LoginForm() {
       <CardHeader>
         <CardTitle>Đăng nhập cổng vận hành</CardTitle>
         <CardDescription>
-          Sử dụng email hoặc mã nhân viên Vietstar.
+          Sử dụng email hoặc mã nhân viên Vietcargo.
         </CardDescription>
       </CardHeader>
       <CardContent>

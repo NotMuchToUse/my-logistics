@@ -24,9 +24,9 @@ final class GeographyRepository extends BaseRepository
         ],
         'wards' => [
             'table' => 'wards',
-            'columns' => 'id, district_id, code, name, is_active',
-            'parent_column' => 'district_id',
-            'integer_columns' => ['id', 'district_id', 'is_active'],
+            'columns' => 'id, province_id, code, name, is_active',
+            'parent_column' => 'province_id',
+            'integer_columns' => ['id', 'province_id', 'is_active'],
         ],
     ];
 

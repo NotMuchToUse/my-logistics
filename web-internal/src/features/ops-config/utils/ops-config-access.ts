@@ -6,7 +6,7 @@ export function canManageOpsConfig(
   scopeType: ScopeType | null,
 ): boolean {
   return (
-    roles.includes("system_admin") &&
+    (roles.includes("system_admin") || roles.includes("system_dev")) &&
     hasSettingsPermission &&
     scopeType === "hq_all"
   );

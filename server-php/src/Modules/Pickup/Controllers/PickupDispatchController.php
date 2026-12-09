@@ -33,7 +33,7 @@ final class PickupDispatchController extends BaseController
     {
         $body = $request->jsonBody();
         $errors = [];
-        foreach (['sender_name', 'sender_phone', 'province_id', 'district_id', 'ward_id', 'pickup_address'] as $field) {
+        foreach (['sender_name', 'sender_phone', 'province_id', 'ward_id', 'pickup_address'] as $field) {
             if (!isset($body[$field]) || trim((string) $body[$field]) === '') {
                 $errors[$field] = ["Trường {$field} là bắt buộc."];
             }

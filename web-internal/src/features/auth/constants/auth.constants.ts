@@ -1,6 +1,6 @@
 export const MOCK_LOGIN_CREDENTIALS = {
-  identifier: "reception@vietstar.test",
-  password: "Vietstar123!",
+  identifier: "reception@Vietcargo.test",
+  password: "Vietcargo123!",
 } as const;
 
 export const ROLE_CODES = [

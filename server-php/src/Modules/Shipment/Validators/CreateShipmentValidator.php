@@ -59,10 +59,8 @@ final class CreateShipmentValidator
 
         $integerFields = [
             'sender_province_id',
-            'sender_district_id',
             'sender_ward_id',
             'recipient_province_id',
-            'recipient_district_id',
             'recipient_ward_id',
             'destination_branch_id',
             'service_type_id',
@@ -79,6 +77,9 @@ final class CreateShipmentValidator
 
             $integers[$field] = $integer;
         }
+
+        $senderDistrictId = $this->optionalPositiveInt($input['sender_district_id'] ?? null);
+        $recipientDistrictId = $this->optionalPositiveInt($input['recipient_district_id'] ?? null);
 
         $codAmount = $this->decimalAmount($input['cod_amount'] ?? null, 'cod_amount', $errors);
         $declaredValue = $this->decimalAmount($input['declared_value'] ?? null, 'declared_value', $errors);
@@ -100,13 +101,13 @@ final class CreateShipmentValidator
             $strings['sender_phone'],
             $strings['sender_address'],
             $integers['sender_province_id'],
-            $integers['sender_district_id'],
+            $senderDistrictId,
             $integers['sender_ward_id'],
             $strings['recipient_name'],
             $strings['recipient_phone'],
             $strings['recipient_address'],
             $integers['recipient_province_id'],
-            $integers['recipient_district_id'],
+            $recipientDistrictId,
             $integers['recipient_ward_id'],
             $integers['destination_branch_id'],
             $integers['service_type_id'],
@@ -119,6 +120,16 @@ final class CreateShipmentValidator
             $vasIds,
             $surchargeIds,
         );
+    }
+
+    private function optionalPositiveInt(mixed $value): ?int
+    {
+        if ($value === null || $value === '' || $value === 0 || $value === '0') {
+            return null;
+        }
+
+        $integer = filter_var($value, FILTER_VALIDATE_INT);
+        return ($integer !== false && $integer > 0) ? $integer : null;
     }
 
     /**

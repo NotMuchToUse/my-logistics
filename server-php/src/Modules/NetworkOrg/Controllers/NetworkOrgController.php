@@ -32,7 +32,7 @@ final class NetworkOrgController extends BaseController
     public function createBranch(Request $request): Response
     {
         $body = $request->jsonBody();
-        $this->requireFields($body, ['code', 'name', 'branch_type', 'province_id', 'district_id', 'ward_id', 'address_line']);
+        $this->requireFields($body, ['code', 'name', 'branch_type', 'province_id', 'ward_id', 'address_line']);
         if (!in_array((string) $body['branch_type'], ['hq', 'regional_hub', 'branch', 'post_office'], true)) {
             throw new ApiException('422_VALIDATION_ERROR', 'branch_type không hợp lệ.', [], 422);
         }
