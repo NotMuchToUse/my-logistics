@@ -214,10 +214,10 @@ function ProposalDialogSession({
       <DialogContent className="max-w-2xl" showCloseButton={!submitting} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Lập đề xuất đền bù</DialogTitle>
-          <DialogDescription>Chọn sự cố và nhập thông tin đề xuất mô phỏng.</DialogDescription>
+          <DialogDescription>Chọn sự cố và nhập thông tin đề xuất đền bù.</DialogDescription>
         </DialogHeader>
         <p role="note" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          Chế độ mô phỏng (DEMO) — Không phát sinh giao dịch tài chính thực tế.
+          
         </p>
         {allowedIncidents.length === 0 && (
           <EmptyState title="Không có sự cố đủ điều kiện" description="Chưa có sự cố Demo khả dụng trong phạm vi hiện tại." />
@@ -252,8 +252,8 @@ function ProposalDialogSession({
               {form.formState.errors.claimed_amount && <p role="alert" className="text-sm text-destructive">{form.formState.errors.claimed_amount.message}</p>}
             </div>
             <section className="space-y-2">
-              <label htmlFor="compensation-evidence" className="text-sm font-medium">URL chứng từ Demo (không bắt buộc)</label>
-              <p className="text-xs text-muted-foreground">Chỉ nhập URL HTTPS Demo; không tải ảnh hoặc upload chứng từ.</p>
+              <label htmlFor="compensation-evidence" className="text-sm font-medium">URL chứng từ (không bắt buộc)</label>
+              <p className="text-xs text-muted-foreground">Nhập đường dẫn URL HTTPS hợp lệ của chứng từ.</p>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input id="compensation-evidence" type="text" value={evidenceInput}
                   onChange={(event) => { setEvidenceInput(event.target.value); setEvidenceError(""); }}

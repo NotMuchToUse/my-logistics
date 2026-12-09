@@ -243,7 +243,7 @@ export function ShipmentCreatePage() {
             </section>
           </div>
           <aside className="h-fit space-y-4 rounded-lg border p-4 sm:p-6" aria-live="polite">
-            <h2 className="font-semibold">Tóm tắt và báo giá Mock</h2>
+            <h2 className="font-semibold">Tóm tắt và tạm tính cước</h2>
             <dl className="space-y-2">
               <dt>Số kiện</dt><dd className="text-right tabular-nums">{summary.count}</dd>
               <dt>Trọng lượng thực</dt>
@@ -252,7 +252,7 @@ export function ShipmentCreatePage() {
               <dd className="text-right tabular-nums">{quote ? formatWeight(quote.volumetricWeightGram) : "Chưa có kết quả"}</dd>
               <dt>Trọng lượng tính cước</dt>
               <dd className="text-right tabular-nums">{quote ? formatWeight(quote.chargeableWeightGram) : "Chưa có kết quả"}</dd>
-              <dt>Tuyến Mock</dt><dd className="text-right">{quote?.route.label ?? "Chưa xác định"}</dd>
+              <dt>Tuyến vận chuyển</dt><dd className="text-right">{quote?.route.label ?? "Chưa xác định"}</dd>
             </dl>
             {quote ? (
               <dl className="space-y-2 border-t pt-3">
