@@ -1,5 +1,4 @@
 import { Info } from "lucide-react";
-
 export function AdministrativeMergerBanner() {
   return (
     <div

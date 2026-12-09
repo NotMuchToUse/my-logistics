@@ -1,4 +1,3 @@
-import { AdministrativeMergerBanner } from "@/shared/components/AdministrativeMergerBanner";
 import { useEffect, useState } from "react";
 import { FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -6,26 +5,23 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AdministrativeMergerBanner } from "@/shared/components/AdministrativeMergerBanner";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { ContactFields, DraftInput, DraftSelect } from "../components/DraftFields";
 import { shipmentDraftSchema, type ShipmentDraft } from "../schemas/shipment-create.schema";
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "../constants/shipment-create.constants";
 import { summarizeParcels } from "../utils/shipment-create.utils";
+import { getMockCargoCategory } from "../api/shipment-create.mock";
 import {
-  calculateMockShipmentQuote,
-  canMockCollectAtCounter,
-  getMockCargoCategory,
-  getMockFreightPaymentStatus,
-  getMockRouteFixture,
-  getMockServiceTypeName,
-  MOCK_PRICE_ADJUSTMENTS,
-  type MockFreightPaymentStatus,
-  type MockShipmentCreateResult,
-} from "../api/shipment-create.mock";
-import { createShipment as submitShipment } from "../api/shipment-create.api";
+  calculateLiveShipmentQuote,
+  createShipment as submitShipment,
+  fetchLivePricingCatalog,
+  resolveFreightPaymentStatus,
+  type LivePricingCatalog,
+} from "../api/shipment-create.api";
 import { useShipmentOptions } from "../hooks/useShipmentOptions";
-
+import type { MockFreightPaymentStatus, MockShipmentCreateResult } from "../api/shipment-create.mock";
 const emptyContact = { name: "", phone: "", provinceId: 0, districtId: 0, wardId: 0, addressDetail: "" };
 const emptyParcel = () => ({ lengthCm: Number.NaN, widthCm: Number.NaN, heightCm: Number.NaN, actualWeightGram: Number.NaN });
 const paymentStatusLabels: Record<MockFreightPaymentStatus, string> = {
@@ -34,23 +30,20 @@ const paymentStatusLabels: Record<MockFreightPaymentStatus, string> = {
   collected_by_driver: "Tài xế thu",
   invoiced_postpaid: "Ghi nợ trả sau",
 };
-
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("vi-VN", {
     style: "currency",
     currency: "VND",
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 0,
   }).format(value);
 }
-
 function formatWeight(value: number) {
   return `${value.toLocaleString("vi-VN", { maximumFractionDigits: 2 })} g`;
 }
-
 export function ShipmentCreatePage() {
   const branchId = useBranchScopeStore((state) => state.activeBranchId);
   const roles = useAuthStore((state) => state.roles);
-  const isAdminPreview = useAuthStore((state) => state.isAdminPreview());
+  const hasPermission = useAuthStore((state) => state.hasPermission);
   const form = useForm<ShipmentDraft>({
     resolver: zodResolver(shipmentDraftSchema),
     defaultValues: {
@@ -69,11 +62,32 @@ export function ShipmentCreatePage() {
   useWatch({ control: form.control });
   const values = form.getValues();
   const summary = summarizeParcels(values.parcels ?? []);
+  const serviceTypes = useShipmentOptions("service-types");
   const vas = useShipmentOptions("value-added-services");
-  const quote = calculateMockShipmentQuote(values);
-  const route = getMockRouteFixture(values.sender.provinceId, values.receiver.provinceId);
+  const [pricingCatalog, setPricingCatalog] = useState<LivePricingCatalog | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchLivePricingCatalog(controller.signal)
+      .then((data) => {
+        setPricingCatalog(data);
+        setCatalogError(null);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setCatalogError(err instanceof Error ? err.message : "Không tải được bảng giá.");
+      });
+    return () => controller.abort();
+  }, []);
+  const { quote, reason: quoteReason } = calculateLiveShipmentQuote(values, pricingCatalog);
   const cargoCategory = getMockCargoCategory(values.cargoCategoryId);
-  const canCollectAtCounter = isAdminPreview || canMockCollectAtCounter(roles);
+  const selectedServiceName =
+    serviceTypes.rows.find((row) => row.id === values.serviceTypeId)?.name ?? "Dịch vụ vận chuyển";
+  const canCollectAtCounter =
+    hasPermission("*") ||
+    roles.some((role) =>
+      ["receptionist", "branch_manager", "accountant", "system_admin", "system_dev"].includes(role),
+    );
   const [counterCollected, setCounterCollected] = useState(false);
   const [previewSnapshot, setPreviewSnapshot] = useState<string | null>(null);
   const [createdRecord, setCreatedRecord] = useState<{ snapshot: string; result: MockShipmentCreateResult } | null>(null);
@@ -89,29 +103,42 @@ export function ShipmentCreatePage() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  if (!isAdminPreview && !roles.some((role) => role === "receptionist" || role === "coordinator" || role === "system_admin")) return <section className="space-y-4"><h1 className="text-xl font-semibold sm:text-2xl">Tạo vận đơn</h1><AdministrativeMergerBanner /><p role="status">Chức năng chưa sẵn sàng cho tài khoản này. Vui lòng liên hệ quản trị viên.</p></section>;
-
+  const canCreateShipment =
+    hasPermission("*") ||
+    hasPermission("shipments.create") ||
+    hasPermission("shipment.create") ||
+    roles.some((role) =>
+      ["receptionist", "coordinator", "branch_manager", "accountant", "system_admin", "system_dev"].includes(role),
+    );
+  if (!canCreateShipment) {
+    return (
+      <section className="space-y-4">
+        <h1 className="text-xl font-semibold sm:text-2xl">Tạo vận đơn</h1>
+        <AdministrativeMergerBanner />
+        <p role="status">Tài khoản hiện tại không có quyền tạo vận đơn.</p>
+      </section>
+    );
+  }
   const previewShipment = async () => {
     const valid = await form.trigger();
     if (!valid) {
-      setSubmissionIssue({ snapshot, message: "Vui lòng sửa các trường được đánh dấu trước khi xem trước." });
+      setSubmissionIssue({ snapshot, message: "Vui lòng kiểm tra và điền đầy đủ các trường được đánh dấu." });
       return;
     }
     if (branchId === null) {
-      setSubmissionIssue({ snapshot, message: "Vui lòng chọn chi nhánh trên thanh điều hướng." });
+      setSubmissionIssue({ snapshot, message: "Vui lòng chọn chi nhánh/bưu cục cụ thể trên thanh Phạm vi." });
       return;
     }
     if (!quote) {
-      setSubmissionIssue({ snapshot, message: "Chưa có fixture bảng giá phù hợp cho tuyến và dịch vụ đã chọn." });
+      setSubmissionIssue({ snapshot, message: quoteReason ?? "Chưa đủ thông tin để tính cước vận đơn." });
       return;
     }
     setSubmissionIssue(null);
     setPreviewSnapshot(snapshot);
   };
-
   const onCreateShipment = form.handleSubmit(async (draft) => {
     if (!previewIsCurrent || !quote) {
-      setSubmissionIssue({ snapshot, message: "Vui lòng xem trước lại vận đơn sau khi thay đổi thông tin." });
+      setSubmissionIssue({ snapshot, message: "Vui lòng bấm Xem trước vận đơn sau khi thay đổi thông tin." });
       return;
     }
     setSubmissionIssue(null);
@@ -121,24 +148,46 @@ export function ShipmentCreatePage() {
     } catch (error) {
       setSubmissionIssue({
         snapshot,
-        message: error instanceof Error ? error.message : "Không thể tạo vận đơn Mock.",
+        message: error instanceof Error ? error.message : "Không thể tạo vận đơn. Vui lòng thử lại.",
       });
     }
   });
-
+  const resetForNewOrder = () => {
+    form.reset({
+      sender: { ...emptyContact },
+      receiver: { ...emptyContact },
+      parcels: [emptyParcel()],
+      serviceTypeId: 0,
+      cargoCategoryId: 0,
+      selectedVasIds: [],
+      codAmount: "0",
+      declaredValue: "0",
+      paymentMethod: "ngttn",
+    });
+    setCounterCollected(false);
+    setPreviewSnapshot(null);
+    setCreatedRecord(null);
+    setSubmissionIssue(null);
+  };
   return (
     <FormProvider {...form}>
       <form noValidate className="space-y-6 text-sm" onSubmit={onCreateShipment}>
-        <header>
+        <header className="space-y-1">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Tạo vận đơn</h1>
           <p className="text-muted-foreground">Nhập thông tin gửi nhận và chi tiết từng kiện hàng.</p>
         </header>
-        <div role="status" className="rounded-md border bg-muted p-4">
-          MOCK ONLY — Báo giá, tuyến, giảm giá 5%, VAT 8% và phân quyền thu cước là fixture để kiểm thử, chưa được Backend/Leader xác nhận.
-          Không gửi request tạo đơn hoặc thu tiền thật; kết quả tạo chỉ tồn tại trong phiên hiện tại.
-        </div>
-        {branchId === null && <p role="alert" className="text-destructive">Vui lòng chọn chi nhánh trên thanh điều hướng.</p>}
-        <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <AdministrativeMergerBanner />
+        {branchId === null && (
+          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive">
+            Vui lòng chọn một chi nhánh hoặc bưu cục cụ thể trên thanh Phạm vi phía trên để tạo vận đơn.
+          </p>
+        )}
+        {catalogError && (
+          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive">
+            Lỗi tải dữ liệu bảng giá: {catalogError}
+          </p>
+        )}
+        <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-6">
             <ContactFields side="sender" title="Người gửi" onPriceChange={() => setCounterCollected(false)} />
             <ContactFields side="receiver" title="Người nhận" onPriceChange={() => setCounterCollected(false)} />
@@ -167,7 +216,7 @@ export function ShipmentCreatePage() {
               <DraftSelect name="serviceTypeId" label="Dịch vụ chính" resource="service-types" onChange={() => setCounterCollected(false)} />
               <DraftSelect name="cargoCategoryId" label="Loại hàng hóa" resource="cargo-categories" />
               {cargoCategory?.requires_special_handling ? (
-                <p role="status" className="rounded-md bg-muted p-3">Loại hàng này cần xử lý đặc biệt (fixture Mock).</p>
+                <p role="status" className="rounded-md bg-muted p-3 text-xs">Loại hàng hóa này yêu cầu quy trình xử lý và đóng gói đặc biệt.</p>
               ) : null}
               <div className="space-y-2">
                 <Label htmlFor="draft-vas">Dịch vụ gia tăng</Label>
@@ -192,9 +241,9 @@ export function ShipmentCreatePage() {
                 {vas.error && <p role="alert">Không tải được DVGT. <Button type="button" variant="outline" onClick={vas.retry}>Thử lại</Button></p>}
                 <ul className="space-y-2">
                   {values.selectedVasIds.map((id) => (
-                    <li key={id} className="flex items-center justify-between gap-2">
-                      {vas.rows.find((row) => row.id === id)?.name ?? "Dịch vụ đã chọn"}
-                      <Button type="button" variant="outline" onClick={() => { form.setValue("selectedVasIds", form.getValues("selectedVasIds").filter((value) => value !== id), { shouldDirty: true, shouldValidate: true }); setCounterCollected(false); }}>Bỏ chọn</Button>
+                    <li key={id} className="flex items-center justify-between gap-2 rounded-md border px-3 py-1.5">
+                      <span>{vas.rows.find((row) => row.id === id)?.name ?? "Dịch vụ đã chọn"}</span>
+                      <Button type="button" variant="ghost" size="sm" onClick={() => { form.setValue("selectedVasIds", form.getValues("selectedVasIds").filter((value) => value !== id), { shouldDirty: true, shouldValidate: true }); setCounterCollected(false); }}>Bỏ chọn</Button>
                     </li>
                   ))}
                 </ul>
@@ -233,74 +282,79 @@ export function ShipmentCreatePage() {
                     onChange={(event) => setCounterCollected(event.target.checked)}
                     aria-label="Xác nhận đã thu cước tại quầy"
                   />
-                  <span>Xác nhận đã thu cước tại quầy (mô phỏng quyền Tiếp tân)</span>
+                  <span>Xác nhận đã thu cước trực tiếp tại quầy</span>
                 </label>
               ) : values.paymentMethod === "ngttn" ? (
-                <p role="status">Fixture Mock: Điều phối viên không có quyền thu cước tại quầy; quyền chính thức đang chờ Leader xác nhận.</p>
+                <p role="status" className="text-xs text-muted-foreground">
+                  Lưu ý: Tài khoản điều phối không thu tiền mặt trực tiếp; khoản thu sẽ được xác nhận khi bàn giao hàng tại bưu cục.
+                </p>
               ) : (
-                <p className="text-muted-foreground">Không thu cước tại quầy cho phương thức này; trạng thái chỉ được mô phỏng.</p>
+                <p className="text-xs text-muted-foreground">
+                  Cước vận chuyển sẽ được đối soát theo hình thức thanh toán đã chọn.
+                </p>
               )}
             </section>
           </div>
           <aside className="h-fit space-y-4 rounded-lg border p-4 sm:p-6" aria-live="polite">
             <h2 className="font-semibold">Tóm tắt và tạm tính cước</h2>
             <dl className="space-y-2">
-              <dt>Số kiện</dt><dd className="text-right tabular-nums">{summary.count}</dd>
-              <dt>Trọng lượng thực</dt>
-              <dd className="text-right tabular-nums">{summary.actualWeightGram === null ? "Chưa hợp lệ" : formatWeight(summary.actualWeightGram)}</dd>
-              <dt>Trọng lượng quy đổi</dt>
-              <dd className="text-right tabular-nums">{quote ? formatWeight(quote.volumetricWeightGram) : "Chưa có kết quả"}</dd>
-              <dt>Trọng lượng tính cước</dt>
-              <dd className="text-right tabular-nums">{quote ? formatWeight(quote.chargeableWeightGram) : "Chưa có kết quả"}</dd>
-              <dt>Tuyến vận chuyển</dt><dd className="text-right">{quote?.route.label ?? "Chưa xác định"}</dd>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Số kiện</dt><dd className="tabular-nums">{summary.count}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Trọng lượng thực</dt><dd className="tabular-nums">{summary.actualWeightGram === null ? "Chưa hợp lệ" : formatWeight(summary.actualWeightGram)}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Trọng lượng quy đổi</dt><dd className="tabular-nums">{quote ? formatWeight(quote.volumetricWeightGram) : "—"}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Trọng lượng tính cước</dt><dd className="font-medium tabular-nums">{quote ? formatWeight(quote.chargeableWeightGram) : "—"}</dd></div>
+              <div className="space-y-1 pt-1"><dt className="text-muted-foreground">Tuyến vận chuyển</dt><dd className="font-medium">{quote?.routeLabel ?? "Chưa xác định"}</dd></div>
             </dl>
             {quote ? (
               <dl className="space-y-2 border-t pt-3">
-                <dt>Cước chính</dt><dd className="text-right tabular-nums">{formatCurrency(quote.baseFreight)}</dd>
+                <div className="flex justify-between gap-2"><dt>Cước chính</dt><dd className="tabular-nums">{formatCurrency(quote.baseFreight)}</dd></div>
                 {quote.surcharges.map((row) => (
-                  <div key={row.code} className="flex justify-between gap-2"><dt>{row.name}</dt><dd className="text-right tabular-nums">{formatCurrency(row.amount)}</dd></div>
+                  <div key={row.code} className="flex justify-between gap-2"><dt>{row.name}</dt><dd className="tabular-nums">{formatCurrency(row.amount)}</dd></div>
                 ))}
                 {quote.valueAddedServices.map((row) => (
-                  <div key={row.code} className="flex justify-between gap-2"><dt>{row.name}</dt><dd className="text-right tabular-nums">{formatCurrency(row.amount)}</dd></div>
+                  <div key={row.code} className="flex justify-between gap-2"><dt>{row.name}</dt><dd className="tabular-nums">{formatCurrency(row.amount)}</dd></div>
                 ))}
-                <dt>Chiết khấu Mock ({MOCK_PRICE_ADJUSTMENTS.discountPercent}%)</dt><dd className="text-right tabular-nums">−{formatCurrency(quote.discount)}</dd>
-                <dt>VAT Mock ({MOCK_PRICE_ADJUSTMENTS.vatPercent}%)</dt><dd className="text-right tabular-nums">{formatCurrency(quote.vat)}</dd>
-                <dt className="border-t pt-2 font-semibold">Tổng cước vận chuyển</dt>
-                <dd className="text-right font-semibold tabular-nums">{formatCurrency(quote.totalFreight)}</dd>
+                <div className="flex justify-between gap-2"><dt>Thuế VAT (10%)</dt><dd className="tabular-nums">{formatCurrency(quote.vat)}</dd></div>
+                <div className="flex justify-between gap-2 border-t pt-2 font-semibold">
+                  <dt>Tổng cước vận chuyển</dt>
+                  <dd className="tabular-nums text-primary">{formatCurrency(quote.totalFreight)}</dd>
+                </div>
               </dl>
             ) : (
-              <p role="status" className="text-muted-foreground">
-                {!route && values.sender.provinceId > 0 && values.receiver.provinceId > 0
-                  ? "Chưa có route fixture cho cặp địa giới này."
-                  : "Chọn tuyến, dịch vụ và nhập kiện hợp lệ để xem báo giá."}
+              <p role="status" className="rounded-md bg-muted/60 p-3 text-xs text-muted-foreground">
+                {quoteReason ?? "Chọn tuyến, dịch vụ và nhập kiện hợp lệ để xem báo giá."}
               </p>
             )}
-            <div className="border-t pt-3">
-              <p className="font-medium">COD (không cộng vào cước)</p>
-              <p className="text-right tabular-nums">{formatCurrency(Number(values.codAmount) || 0)}</p>
+            <div className="flex justify-between gap-2 border-t pt-3">
+              <p className="font-medium">COD (thu hộ)</p>
+              <p className="font-medium tabular-nums">{formatCurrency(Number(values.codAmount) || 0)}</p>
             </div>
           </aside>
         </div>
         {previewIsCurrent && quote && (
-          <section className="space-y-2 rounded-lg border p-4 sm:p-6" aria-labelledby="shipment-preview-title">
-            <h2 id="shipment-preview-title" className="font-semibold">Xem trước vận đơn (Mock-only)</h2>
-            <p>{values.sender.name} → {values.receiver.name}</p>
-            <p>{getMockServiceTypeName(values.serviceTypeId)} · {cargoCategory?.name ?? "Chưa rõ loại hàng"} · {quote.route.label}</p>
-            <p>{quote.route.zoneType} · {summary.count} kiện · {formatWeight(quote.chargeableWeightGram)}</p>
-            <p>Tổng cước: {formatCurrency(quote.totalFreight)} · COD riêng: {formatCurrency(quote.codAmount)}</p>
-            <p>Trạng thái thu cước mô phỏng: {paymentStatusLabels[getMockFreightPaymentStatus(values.paymentMethod, counterCollected)]}</p>
+          <section className="space-y-2 rounded-lg border bg-muted/20 p-4 sm:p-6" aria-labelledby="shipment-preview-title">
+            <h2 id="shipment-preview-title" className="font-semibold">Xác nhận thông tin vận đơn</h2>
+            <p><span className="text-muted-foreground">Hành trình:</span> {values.sender.name} ({values.sender.phone}) → {values.receiver.name} ({values.receiver.phone})</p>
+            <p><span className="text-muted-foreground">Dịch vụ & Tuyến:</span> {selectedServiceName} · {cargoCategory?.name ?? "Hàng hóa thông thường"} · {quote.routeLabel}</p>
+            <p><span className="text-muted-foreground">Quy cách:</span> {summary.count} kiện · Trọng lượng tính cước {formatWeight(quote.chargeableWeightGram)}</p>
+            <p><span className="text-muted-foreground">Chi phí:</span> Tổng cước {formatCurrency(quote.totalFreight)} · Tiền thu hộ COD {formatCurrency(quote.codAmount)}</p>
+            <p><span className="text-muted-foreground">Trạng thái cước:</span> {paymentStatusLabels[resolveFreightPaymentStatus(values.paymentMethod, counterCollected)]}</p>
           </section>
         )}
-        {submissionError && <p role="alert" className="text-destructive">{submissionError}</p>}
+        {submissionError && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive">{submissionError}</p>}
         {createdShipment && (
-          <p role="status" className="rounded-md border border-green-600 p-4">
-            Tạo vận đơn Mock thành công: {createdShipment.mockPublicId}. Trạng thái cước: {paymentStatusLabels[createdShipment.freightPaymentStatus]}. Không có dữ liệu nào được gửi hoặc lưu trên Backend.
-          </p>
+          <div role="status" className="flex flex-col justify-between gap-3 rounded-md border border-green-600 bg-green-50/70 p-4 text-green-950 sm:flex-row sm:items-center">
+            <p>
+              Tạo vận đơn thành công! Mã vận đơn: <strong>{createdShipment.mockPublicId}</strong> · Trạng thái cước: {paymentStatusLabels[createdShipment.freightPaymentStatus]}.
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={resetForNewOrder}>
+              Tạo vận đơn mới
+            </Button>
+          </div>
         )}
         <footer className="flex flex-col-reverse gap-2 pt-4 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={() => void previewShipment()}>Xem trước vận đơn</Button>
           <Button type="submit" disabled={!previewIsCurrent || !quote || branchId === null || form.formState.isSubmitting || createdShipment !== null}>
-            {form.formState.isSubmitting ? "Đang tạo Mock…" : createdShipment ? "Đã tạo vận đơn Mock" : "Tạo vận đơn Mock"}
+            {form.formState.isSubmitting ? "Đang tạo vận đơn…" : createdShipment ? "Đã tạo vận đơn" : "Tạo vận đơn"}
           </Button>
         </footer>
       </form>

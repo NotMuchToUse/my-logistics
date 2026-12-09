@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/select";
 import {
   createPickupRequest,
-  getDistrictOptions,
   getProvinceOptions,
   getWardOptions,
 } from "../api/pickup-dispatch.api";
@@ -32,7 +31,6 @@ import type {
   PickupMode,
   PickupRequestItem,
 } from "../types/pickup-dispatch.types";
-
 interface CreatePickupDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -40,7 +38,6 @@ interface CreatePickupDialogProps {
   defaultBranchId: number | null;
   onCreated: (created: PickupRequestItem) => void;
 }
-
 export function CreatePickupDialog({
   open,
   onOpenChange,
@@ -50,29 +47,23 @@ export function CreatePickupDialog({
 }: CreatePickupDialogProps) {
   const initialBranchId = defaultBranchId ?? branches[0]?.id ?? 3;
   const initialBranch = branches.find((b) => b.id === initialBranchId);
-
   const [branchId, setBranchId] = useState<number>(initialBranchId);
   const [pickupMode, setPickupMode] = useState<PickupMode>("driver_pickup");
   const [senderName, setSenderName] = useState("");
   const [senderPhone, setSenderPhone] = useState("");
   const [provinceId, setProvinceId] = useState<number>(
-    initialBranch?.province_id ?? 48,
+    initialBranch?.province_id ?? 92,
   );
-  const [districtId, setDistrictId] = useState<number>(
-    initialBranch?.district_id ?? 490,
-  );
-  const [wardId, setWardId] = useState<number>(20194);
+  const [wardId, setWardId] = useState<number>(0);
   const [pickupAddress, setPickupAddress] = useState("");
   const [parcelCount, setParcelCount] = useState("1");
   const [weightGram, setWeightGram] = useState("1000");
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-
   const [provinces, setProvinces] = useState<GeoOption[]>([]);
-  const [districts, setDistricts] = useState<GeoOption[]>([]);
   const [wards, setWards] = useState<GeoOption[]>([]);
-
+  const [loadingWards, setLoadingWards] = useState(false);
   useEffect(() => {
     if (!open) {
       return;
@@ -80,56 +71,49 @@ export function CreatePickupDialog({
     const nextBranchId = defaultBranchId ?? branches[0]?.id ?? 3;
     const branch = branches.find((b) => b.id === nextBranchId);
     setBranchId(nextBranchId);
-    if (branch) {
+    if (branch?.province_id) {
       setProvinceId(branch.province_id);
-      setDistrictId(branch.district_id);
     }
     setErrors({});
-    void getProvinceOptions().then(setProvinces);
+    void getProvinceOptions().then((list) => {
+      setProvinces(list);
+      if (list.length > 0 && !list.some((p) => p.id === (branch?.province_id ?? provinceId))) {
+        setProvinceId(list[0]!.id);
+      }
+    });
   }, [open, defaultBranchId, branches]);
-
   useEffect(() => {
     if (!open || provinceId < 1) {
+      setWards([]);
       return;
     }
-    void getDistrictOptions(provinceId).then((list) => {
-      setDistricts(list);
-      if (list.length > 0 && !list.some((d) => d.id === districtId)) {
-        setDistrictId(list[0]!.id);
-      }
-    });
+    setLoadingWards(true);
+    void getWardOptions(provinceId)
+      .then((list) => {
+        setWards(list);
+        if (list.length > 0 && !list.some((w) => w.id === wardId)) {
+          setWardId(list[0]!.id);
+        } else if (list.length === 0) {
+          setWardId(0);
+        }
+      })
+      .finally(() => setLoadingWards(false));
   }, [open, provinceId]);
-
-  useEffect(() => {
-    if (!open || districtId < 1) {
-      return;
-    }
-    void getWardOptions(districtId).then((list) => {
-      setWards(list);
-      if (list.length > 0 && !list.some((w) => w.id === wardId)) {
-        setWardId(list[0]!.id);
-      }
-    });
-  }, [open, districtId]);
-
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrors({});
-
     const parsed = createPickupRequestSchema.safeParse({
       branch_id: branchId,
       pickup_mode: pickupMode,
       sender_name: senderName,
       sender_phone: senderPhone,
       province_id: provinceId,
-      district_id: districtId,
       ward_id: wardId,
       pickup_address: pickupAddress,
       estimated_parcel_count: Number(parcelCount),
       estimated_weight_gram: Number(weightGram),
       note: note.trim() === "" ? undefined : note,
     });
-
     if (!parsed.success) {
       const nextErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
@@ -141,7 +125,6 @@ export function CreatePickupDialog({
       setErrors(nextErrors);
       return;
     }
-
     setSubmitting(true);
     try {
       const created = await createPickupRequest(parsed.data);
@@ -168,7 +151,6 @@ export function CreatePickupDialog({
       setSubmitting(false);
     }
   }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -178,13 +160,10 @@ export function CreatePickupDialog({
             Tạo yêu cầu lấy hàng (Khách gọi điện)
           </DialogTitle>
           <DialogDescription>
-            Ghi nhận thông tin điểm lấy hàng từ cuộc gọi của khách để điều phối
-            tài xế trong ca.
+            Ghi nhận thông tin điểm lấy hàng theo địa giới 2 cấp (34 Tỉnh/Thành phố — Phường/Xã/Đặc khu) để điều phối tài xế trong ca.
           </DialogDescription>
         </DialogHeader>
-
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Bưu cục & Hình thức lấy */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Bưu cục phụ trách *</Label>
@@ -207,7 +186,6 @@ export function CreatePickupDialog({
                 <p className="text-xs text-destructive">{errors.branch_id}</p>
               )}
             </div>
-
             <div className="space-y-1.5">
               <Label>Hình thức lấy hàng *</Label>
               <Select
@@ -228,8 +206,6 @@ export function CreatePickupDialog({
               </Select>
             </div>
           </div>
-
-          {/* Thông tin người gửi */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="pickup-sender-name">Tên khách hàng / Shop *</Label>
@@ -243,7 +219,6 @@ export function CreatePickupDialog({
                 <p className="text-xs text-destructive">{errors.sender_name}</p>
               )}
             </div>
-
             <div className="space-y-1.5">
               <Label htmlFor="pickup-sender-phone">Số điện thoại liên hệ *</Label>
               <Input
@@ -257,17 +232,18 @@ export function CreatePickupDialog({
               )}
             </div>
           </div>
-
-          {/* Địa chỉ lấy hàng */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Tỉnh / Thành phố *</Label>
+              <Label>Tỉnh / Thành phố (34 Tỉnh/TP) *</Label>
               <Select
-                value={String(provinceId)}
-                onValueChange={(val) => setProvinceId(Number(val))}
+                value={provinceId > 0 ? String(provinceId) : ""}
+                onValueChange={(val) => {
+                  setProvinceId(Number(val));
+                  setWardId(0);
+                }}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Chọn Tỉnh/TP" />
+                  <SelectValue placeholder="Chọn Tỉnh/Thành phố" />
                 </SelectTrigger>
                 <SelectContent>
                   {provinces.map((p) => (
@@ -277,35 +253,19 @@ export function CreatePickupDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {errors.province_id && (
+                <p className="text-xs text-destructive">{errors.province_id}</p>
+              )}
             </div>
-
             <div className="space-y-1.5">
-              <Label>Quận / Huyện *</Label>
+              <Label>Phường / Xã / Đặc khu *</Label>
               <Select
-                value={String(districtId)}
-                onValueChange={(val) => setDistrictId(Number(val))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Chọn Quận/Huyện" />
-                </SelectTrigger>
-                <SelectContent>
-                  {districts.map((d) => (
-                    <SelectItem key={d.id} value={String(d.id)}>
-                      {d.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Phường / Xã *</Label>
-              <Select
-                value={String(wardId)}
+                value={wardId > 0 ? String(wardId) : ""}
                 onValueChange={(val) => setWardId(Number(val))}
+                disabled={provinceId < 1 || loadingWards}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Chọn Phường/Xã" />
+                  <SelectValue placeholder={loadingWards ? "Đang tải phường/xã..." : "Chọn Phường/Xã/Đặc khu"} />
                 </SelectTrigger>
                 <SelectContent>
                   {wards.map((w) => (
@@ -315,14 +275,16 @@ export function CreatePickupDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {errors.ward_id && (
+                <p className="text-xs text-destructive">{errors.ward_id}</p>
+              )}
             </div>
           </div>
-
           <div className="space-y-1.5">
             <Label htmlFor="pickup-address-line">Số nhà, tên đường chi tiết *</Label>
             <Input
               id="pickup-address-line"
-              placeholder="VD: 35 Lê Duẩn, Phường Hải Châu I"
+              placeholder="VD: 35 Hòa Bình, Phường Ninh Kiều"
               value={pickupAddress}
               onChange={(e) => setPickupAddress(e.target.value)}
             />
@@ -330,8 +292,6 @@ export function CreatePickupDialog({
               <p className="text-xs text-destructive">{errors.pickup_address}</p>
             )}
           </div>
-
-          {/* Ước tính kiện hàng */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="pickup-parcel-count">Số kiện dự kiến *</Label>
@@ -348,7 +308,6 @@ export function CreatePickupDialog({
                 </p>
               )}
             </div>
-
             <div className="space-y-1.5">
               <Label htmlFor="pickup-weight-gram">
                 Tổng trọng lượng dự kiến (gram) *
@@ -368,7 +327,6 @@ export function CreatePickupDialog({
               )}
             </div>
           </div>
-
           <div className="space-y-1.5">
             <Label htmlFor="pickup-note">Ghi chú cho tài xế</Label>
             <Input
@@ -378,7 +336,6 @@ export function CreatePickupDialog({
               onChange={(e) => setNote(e.target.value)}
             />
           </div>
-
           <DialogFooter>
             <Button
               type="button"

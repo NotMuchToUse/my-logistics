@@ -33,7 +33,6 @@ import {
 } from "@/core/auth/rbacAccess";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
-
 interface MenuItem {
   to: string;
   label: string;
@@ -43,14 +42,11 @@ interface MenuItem {
   alwaysVisible?: boolean;
   scopeAction?: ScopeAction;
 }
-
 interface MenuGroup {
   title: string;
   items: MenuItem[];
 }
-
 const ADMIN_ROLES = ["system_admin", "system_dev"] as const;
-
 const menuGroups: MenuGroup[] = [
   {
     title: "Mạng lưới & người dùng",
@@ -110,29 +106,29 @@ const menuGroups: MenuGroup[] = [
         to: "/shipment-create",
         label: "Tạo vận đơn",
         icon: PackagePlus,
-        anyPermissions: ["shipments.create"],
-        roles: [...ADMIN_ROLES, "branch_manager", "accountant", "coordinator"],
+        anyPermissions: ["shipments.create", "shipment.create"],
+        roles: [...ADMIN_ROLES, "branch_manager", "accountant", "coordinator", "receptionist"],
       },
       {
         to: "/shipment-list",
         label: "Danh sách vận đơn",
         icon: PackageSearch,
         anyPermissions: ["shipments.read", "shipment.read"],
-        roles: [...ADMIN_ROLES, "branch_manager", "coordinator", "accountant", "warehouse_staff"],
+        roles: [...ADMIN_ROLES, "branch_manager", "coordinator", "accountant", "receptionist", "warehouse_staff"],
       },
       {
         to: "/shipment-detail",
         label: "Chi tiết vận đơn",
         icon: PackageCheck,
         anyPermissions: ["shipments.read", "shipment.read"],
-        roles: [...ADMIN_ROLES, "branch_manager", "coordinator", "accountant", "warehouse_staff"],
+        roles: [...ADMIN_ROLES, "branch_manager", "coordinator", "accountant", "receptionist", "warehouse_staff"],
         scopeAction: "view",
       },
       {
         to: "/shipment-bulk-import",
         label: "Nhập vận đơn hàng loạt",
         icon: FileInput,
-        anyPermissions: ["shipments.create"],
+        anyPermissions: ["shipments.create", "shipment.create"],
         roles: [...ADMIN_ROLES, "branch_manager", "coordinator"],
         scopeAction: "operate",
       },
@@ -162,8 +158,8 @@ const menuGroups: MenuGroup[] = [
         to: "/waybill-print",
         label: "Phiếu gửi & in ấn",
         icon: Printer,
-        anyPermissions: ["shipments.print", "shipments.read"],
-        roles: [...ADMIN_ROLES, "branch_manager", "coordinator", "accountant", "warehouse_staff"],
+        anyPermissions: ["shipments.print", "shipment.print", "shipments.read", "shipment.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "coordinator", "accountant", "receptionist", "warehouse_staff"],
       },
     ],
   },
@@ -209,7 +205,7 @@ const menuGroups: MenuGroup[] = [
         to: "/warehouse-audit",
         label: "Kiểm kê kho",
         icon: ClipboardList,
-        anyPermissions: ["warehouse.inventory", "warehouse.read"],
+        anyPermissions: ["warehouse.audit", "warehouse.inventory", "warehouse.read"],
         roles: [...ADMIN_ROLES, "branch_manager", "warehouse_staff"],
         scopeAction: "view",
       },
@@ -285,24 +281,19 @@ const menuGroups: MenuGroup[] = [
     ],
   },
 ];
-
 export interface DynamicSidebarProps {
   onNavigate?: () => void;
 }
-
 export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const roles = useAuthStore((state) => state.roles);
   const activeScope = useBranchScopeStore((state) => state.activeScope);
-
   const isPrivilegedAdmin =
     hasPermission("*") ||
     roles.includes("system_admin") ||
     roles.includes("system_dev");
-
   const canAny = (codes: readonly string[]) =>
     isPrivilegedAdmin || codes.some((code) => hasPermission(code));
-
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="flex h-16 shrink-0 items-center border-b px-5">
@@ -326,11 +317,9 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
               (!item.scopeAction ||
                 canAccessScopeAction(activeScope, item.scopeAction, roles)),
           );
-
           if (visibleItems.length === 0) {
             return null;
           }
-
           return (
             <section key={group.title} className="space-y-1">
               <h2 className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">

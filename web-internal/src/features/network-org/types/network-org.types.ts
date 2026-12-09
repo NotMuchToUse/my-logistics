@@ -23,7 +23,7 @@ export interface Branch {
   name: string;
   branch_type: BranchType;
   province_id: number;
-  district_id: number;
+  district_id?: number | null;
   ward_id: number;
   address_line: string;
   latitude: number;
@@ -45,7 +45,7 @@ export interface Warehouse {
   longitude: number;
   max_capacity_parcels: number;
   province_id?: number;
-  district_id?: number;
+  district_id?: number | null;
   ward_id?: number;
   operating_hours?: string;
   is_active: number;
@@ -57,5 +57,5 @@ export type WarehouseInput = Omit<Warehouse, "id" | "public_id">;
 export interface NetworkOrgLocations {
   provinces: Array<{ id: number; name: string }>;
   districts: Array<{ id: number; province_id: number; name: string }>;
-  wards: Array<{ id: number; district_id: number; name: string }>;
+  wards: Array<{ id: number; district_id?: number | null; name: string }>;
 }

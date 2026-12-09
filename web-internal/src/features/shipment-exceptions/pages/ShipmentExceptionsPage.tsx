@@ -3,7 +3,6 @@ import { ForwardShipmentDialog } from "@/features/shipment-exceptions/components
 import { ReturnShipmentDialog } from "@/features/shipment-exceptions/components/ReturnShipmentDialog";
 import { ShipmentExceptionsTabs } from "@/features/shipment-exceptions/components/ShipmentExceptionsTabs";
 import { useShipmentExceptions } from "@/features/shipment-exceptions/hooks/useShipmentExceptions";
-
 export function ShipmentExceptionsPage() {
   const shipmentExceptions = useShipmentExceptions();
   const { onOpen: openReturnDialog } = shipmentExceptions.returnDialog;
@@ -12,7 +11,6 @@ export function ShipmentExceptionsPage() {
     publicId: string;
     trigger: HTMLElement;
   } | null>(null);
-
   const handleOpenReturn = useCallback(
     (publicId: string, trigger?: HTMLElement | null): boolean => {
       const opened = openReturnDialog(publicId);
@@ -22,7 +20,6 @@ export function ShipmentExceptionsPage() {
     },
     [openReturnDialog],
   );
-
   const handleOpenForward = useCallback(
     (publicId: string, trigger?: HTMLElement | null): boolean => {
       const opened = openForwardDialog(publicId);
@@ -32,13 +29,10 @@ export function ShipmentExceptionsPage() {
     },
     [openForwardDialog],
   );
-
   const handleDialogCloseAutoFocus = (event: Event) => {
     event.preventDefault();
-
     const target = focusReturnRef.current;
     focusReturnRef.current = null;
-
     if (
       !target ||
       !target.trigger.isConnected ||
@@ -46,10 +40,8 @@ export function ShipmentExceptionsPage() {
     ) {
       return;
     }
-
     target.trigger.focus();
   };
-
   return (
     <div className="space-y-6">
       <header>
@@ -60,18 +52,20 @@ export function ShipmentExceptionsPage() {
           Theo dõi vận đơn giao thất bại, gặp sự cố và vận đơn chờ chuyển hoàn.
         </p>
       </header>
-
       <ShipmentExceptionsTabs
         activeTab={shipmentExceptions.activeTab}
+        actionNotice={shipmentExceptions.actionNotice}
         capabilities={shipmentExceptions.capabilities}
         dataSource={shipmentExceptions.dataSource}
         errorKind={shipmentExceptions.errorKind}
         isEmpty={shipmentExceptions.isEmpty}
         isError={shipmentExceptions.isError}
         isLoading={shipmentExceptions.isLoading}
+        isProcessingAction={shipmentExceptions.isProcessingAction}
         isReadOnlyMockPreview={shipmentExceptions.isReadOnlyMockPreview}
         isRefreshing={shipmentExceptions.isRefreshing}
         isSearchEmpty={shipmentExceptions.isSearchEmpty}
+        onApproveRedelivery={shipmentExceptions.approveRedelivery}
         onOpenForward={handleOpenForward}
         onOpenReturn={handleOpenReturn}
         pagination={shipmentExceptions.pagination}
@@ -83,12 +77,14 @@ export function ShipmentExceptionsPage() {
         setSearchTerm={shipmentExceptions.setSearchTerm}
         shipments={shipmentExceptions.shipments}
       />
-
       <ReturnShipmentDialog
         isOpen={shipmentExceptions.returnDialog.isOpen}
         onClose={shipmentExceptions.returnDialog.onClose}
         onCloseAutoFocus={handleDialogCloseAutoFocus}
-        unavailableReason={shipmentExceptions.returnDialog.unavailableReason}
+        onSubmit={shipmentExceptions.returnDialog.onSubmit}
+        isSubmitting={shipmentExceptions.returnDialog.isSubmitting}
+        submitError={shipmentExceptions.returnDialog.submitError}
+        canCreate={shipmentExceptions.returnDialog.canCreate}
         selectedShipment={shipmentExceptions.selectedShipment}
         selectedShipmentPublicId={
           shipmentExceptions.selectedShipmentPublicId
@@ -97,16 +93,17 @@ export function ShipmentExceptionsPage() {
         inheritedInfoStatus={shipmentExceptions.inheritedInfoStatus}
         capabilities={shipmentExceptions.capabilities}
       />
-
       <ForwardShipmentDialog
         isOpen={shipmentExceptions.forwardDialog.isOpen}
         onClose={shipmentExceptions.forwardDialog.onClose}
         onCloseAutoFocus={handleDialogCloseAutoFocus}
-        unavailableReason={shipmentExceptions.forwardDialog.unavailableReason}
         canCreate={shipmentExceptions.forwardDialog.canCreate}
         form={shipmentExceptions.forwardDialog.form}
         formState={shipmentExceptions.forwardDialog.formState}
         validate={shipmentExceptions.forwardDialog.validate}
+        onSubmit={shipmentExceptions.forwardDialog.onSubmit}
+        isSubmitting={shipmentExceptions.forwardDialog.isSubmitting}
+        submitError={shipmentExceptions.forwardDialog.submitError}
         selectedShipment={shipmentExceptions.selectedShipment}
         selectedShipmentPublicId={
           shipmentExceptions.selectedShipmentPublicId
@@ -114,10 +111,6 @@ export function ShipmentExceptionsPage() {
         inheritedInfo={shipmentExceptions.inheritedInfo}
         inheritedInfoStatus={shipmentExceptions.inheritedInfoStatus}
         capabilities={shipmentExceptions.capabilities}
-        catalogAvailable={shipmentExceptions.catalogAvailable}
-        catalogUnavailableReason={
-          shipmentExceptions.catalogUnavailableReason
-        }
       />
     </div>
   );

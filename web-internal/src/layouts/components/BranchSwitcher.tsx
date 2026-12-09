@@ -14,12 +14,10 @@ import {
   useBranchScopeStore,
 } from "@/core/stores/useBranchScopeStore";
 import type { UserBranchScope } from "@/types/rbac.types";
-
 function getScopeLabel(scope: UserBranchScope): string {
   if (scope.scope_type === "hq_all") {
     return "Toàn hệ thống";
   }
-
   const branchLabel =
     scope.branch_name ??
     (scope.scope_type === "post_office"
@@ -27,37 +25,30 @@ function getScopeLabel(scope: UserBranchScope): string {
       : scope.scope_type === "region_center"
         ? `Trung tâm vùng #${scope.branch_id}`
         : `Chi nhánh #${scope.branch_id}`);
-
   if (scope.warehouse_id !== null) {
     const warehouseLabel =
       scope.warehouse_name ?? `Kho #${scope.warehouse_id}`;
-
     return `${branchLabel} · ${warehouseLabel}`;
   }
-
   return branchLabel;
 }
-
 export function BranchSwitcher() {
   const token = useAuthStore((state) => state.token);
   const scopes = useBranchScopeStore((state) => state.scopes);
   const activeScope = useBranchScopeStore((state) => state.activeScope);
   const switchScope = useBranchScopeStore((state) => state.switchScope);
-
   const hasHqAll = scopes.some((scope) => scope.scope_type === "hq_all");
-
   useEffect(() => {
     if (!hasHqAll || scopes.length > 1 || !token) {
       return;
     }
-
     let cancelled = false;
     const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
-
     void fetch(`${baseUrl}/api/v1/public/branches?per_page=100`, {
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
+        "X-Client-Type": "web-internal",
       },
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -69,7 +60,6 @@ export function BranchSwitcher() {
             ? payload.data.items
             : [];
         if (rows.length === 0) return;
-
         const hqEntry: UserBranchScope = {
           scope_type: "hq_all",
           branch_id: null,
@@ -77,7 +67,6 @@ export function BranchSwitcher() {
           is_primary: true,
           branch_name: "Toàn hệ thống",
         };
-
         const branchEntries: UserBranchScope[] = rows.map(
           (row: Record<string, unknown>) => ({
             scope_type:
@@ -92,20 +81,16 @@ export function BranchSwitcher() {
             branch_name: `${String(row.code ?? "")} · ${String(row.name ?? "")}`.trim(),
           }),
         );
-
         useBranchScopeStore.setState({
           scopes: [hqEntry, ...branchEntries],
         });
       })
       .catch(() => {});
-
     return () => {
       cancelled = true;
     };
   }, [hasHqAll, scopes.length, token]);
-
   const isSingleLockedScope = !hasHqAll && scopes.length <= 1;
-
   return (
     <div className="flex min-w-0 items-center gap-2">
       <Label

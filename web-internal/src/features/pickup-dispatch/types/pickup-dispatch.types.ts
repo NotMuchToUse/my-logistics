@@ -16,7 +16,7 @@ export interface PickupRequestItem {
   sender_phone?: string | null;
   sender_phone_masked: string;
   province_id: number;
-  district_id: number;
+  district_id?: number | null;
   ward_id: number;
   pickup_address: string;
   latitude?: number | null;
@@ -53,7 +53,7 @@ export interface BranchOption {
   code: string;
   name: string;
   province_id: number;
-  district_id: number;
+  district_id?: number | null;
 }
 
 export interface GeoOption {
@@ -67,7 +67,7 @@ export interface CreatePickupRequestInput {
   sender_name: string;
   sender_phone: string;
   province_id: number;
-  district_id: number;
+  district_id?: number | null;
   ward_id: number;
   pickup_address: string;
   estimated_parcel_count: number;

@@ -1,5 +1,7 @@
-import { Controller } from "react-hook-form";
-import { Info } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Controller, useWatch } from "react-hook-form";
+import { LoaderCircle } from "lucide-react";
+import axiosClient from "@/core/api/axiosClient";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,14 +16,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
+  SelectContent,
+  SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  fetchVnProvincesV2,
+  fetchVnWardsByProvinceV2,
+  type VnProvinceItem,
+  type VnWardItem,
+} from "@/shared/services/vnProvincesApi";
 import { ShipmentInheritedInfo } from "@/features/shipment-exceptions/components/ShipmentInheritedInfo";
 import type { useShipmentExceptions } from "@/features/shipment-exceptions/hooks/useShipmentExceptions";
-
 type ShipmentExceptionsHookState = ReturnType<typeof useShipmentExceptions>;
-
 export type ForwardShipmentDialogProps = Pick<
   ShipmentExceptionsHookState,
   | "selectedShipment"
@@ -29,29 +37,24 @@ export type ForwardShipmentDialogProps = Pick<
   | "inheritedInfo"
   | "inheritedInfoStatus"
   | "capabilities"
-  | "catalogAvailable"
-  | "catalogUnavailableReason"
 > &
   Pick<
     ShipmentExceptionsHookState["forwardDialog"],
     | "isOpen"
     | "onClose"
-    | "unavailableReason"
     | "canCreate"
     | "form"
     | "formState"
     | "validate"
+    | "onSubmit"
+    | "isSubmitting"
+    | "submitError"
   > & {
     onCloseAutoFocus?: DialogContentProps["onCloseAutoFocus"];
   };
-
-const FORWARD_PREVIEW_BLOCKED_REASON =
-  "Chưa thể xác nhận chuyển tiếp. Danh mục địa giới, chi nhánh đích và điều kiện kết nối Backend chưa được xác nhận đầy đủ.";
-
 function hasValidPublicId(value: string): boolean {
   return value.trim().length > 0 && value.trim() === value;
 }
-
 export function ForwardShipmentDialog({
   isOpen,
   selectedShipment,
@@ -59,15 +62,60 @@ export function ForwardShipmentDialog({
   inheritedInfo,
   inheritedInfoStatus,
   capabilities,
-  catalogAvailable,
-  catalogUnavailableReason,
   onClose,
   onCloseAutoFocus,
-  unavailableReason,
+  canCreate,
   form,
   formState,
   validate,
+  onSubmit,
+  isSubmitting,
+  submitError,
 }: ForwardShipmentDialogProps) {
+  const [provinces, setProvinces] = useState<VnProvinceItem[]>([]);
+  const [wards, setWards] = useState<VnWardItem[]>([]);
+  const [loadingWards, setLoadingWards] = useState(false);
+  const [branches, setBranches] = useState<Array<{ id: number; code: string; name: string }>>([]);
+  const watchedProvinceId = useWatch({
+    control: form.control,
+    name: "recipient_province_id",
+  });
+  useEffect(() => {
+    if (!isOpen) return;
+    const controller = new AbortController();
+    void fetchVnProvincesV2(controller.signal)
+      .then((list) => setProvinces(list))
+      .catch(() => {});
+    void axiosClient
+      .get<{ data?: Array<{ id: number; code: string; name: string }> }>("/api/v1/public/branches", {
+        signal: controller.signal,
+      })
+      .then((res) => {
+        if (Array.isArray(res.data?.data)) {
+          setBranches(res.data.data);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isOpen]);
+  useEffect(() => {
+    const pCode = Number(watchedProvinceId);
+    if (!isOpen || !pCode || pCode <= 0) {
+      setWards([]);
+      return;
+    }
+    const controller = new AbortController();
+    setLoadingWards(true);
+    void fetchVnWardsByProvinceV2(pCode, controller.signal)
+      .then((list) => setWards(list))
+      .catch(() => {
+        if (!controller.signal.aborted) setWards([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingWards(false);
+      });
+    return () => controller.abort();
+  }, [isOpen, watchedProvinceId]);
   const hasConsistentSelection =
     selectedShipment !== null &&
     selectedShipmentPublicId !== null &&
@@ -79,49 +127,42 @@ export function ForwardShipmentDialog({
     isOpen &&
     hasConsistentSelection &&
     capabilities.canOpenForwardModal;
-
   if (!canShowPreview || selectedShipment === null) {
     return null;
   }
-
   const handleOpenChange = (open: boolean) => {
-    if (!open) {
+    if (!open && !isSubmitting) {
       onClose();
     }
   };
-
-  const reason =
-    unavailableReason.trim() || FORWARD_PREVIEW_BLOCKED_REASON;
-  const catalogReason =
-    catalogUnavailableReason.trim() ||
-    "Danh mục địa giới và chi nhánh đích chưa khả dụng.";
   const { errors } = formState;
-
   return (
     <Dialog open={canShowPreview} onOpenChange={handleOpenChange}>
       <DialogContent
         aria-describedby="forward-shipment-description"
-        className="w-[95vw] max-w-3xl"
+        className="w-[95vw] max-w-3xl max-h-[90vh] overflow-y-auto"
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader className="pr-8">
           <DialogTitle>Tạo vận đơn chuyển tiếp</DialogTitle>
           <DialogDescription id="forward-shipment-description">
-            Nhập thông tin người nhận mới trong giao diện xem trước.
+            Nhập thông tin người nhận mới theo chuẩn địa giới 2 cấp (34 Tỉnh/Thành phố — Phường/Xã/Đặc khu).
           </DialogDescription>
         </DialogHeader>
-
         <div className="space-y-4">
           <ShipmentInheritedInfo
             selectedShipment={selectedShipment}
             inheritedInfo={inheritedInfo}
             inheritedInfoStatus={inheritedInfoStatus}
           />
-
           <form
+            id="forward-shipment-form"
             className="grid grid-cols-1 gap-4 sm:grid-cols-2"
             noValidate
-            onSubmit={(event) => event.preventDefault()}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void onSubmit();
+            }}
           >
             <div className="space-y-2">
               <Label htmlFor="forward-recipient-name">
@@ -149,7 +190,6 @@ export function ForwardShipmentDialog({
                 </p>
               )}
             </div>
-
             <div className="space-y-2">
               <Label htmlFor="forward-recipient-phone">
                 Số điện thoại
@@ -177,8 +217,88 @@ export function ForwardShipmentDialog({
                 </p>
               )}
             </div>
-
-            <div className="space-y-2 sm:col-span-2">
+            <Controller
+              control={form.control}
+              name="recipient_province_id"
+              render={({ field }) => (
+                <div className="space-y-2">
+                  <Label htmlFor="forward-recipient-province">
+                    Tỉnh / Thành phố (34 Tỉnh/TP)
+                  </Label>
+                  <Select
+                    disabled={provinces.length === 0}
+                    name={field.name}
+                    onValueChange={(val) => {
+                      field.onChange(val);
+                      form.setValue("recipient_ward_id", "");
+                    }}
+                    value={field.value}
+                  >
+                    <SelectTrigger
+                      id="forward-recipient-province"
+                      aria-invalid={Boolean(errors.recipient_province_id)}
+                    >
+                      <SelectValue placeholder="Chọn Tỉnh/Thành phố" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {provinces.map((p) => (
+                        <SelectItem key={p.id} value={String(p.id)}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {errors.recipient_province_id && (
+                    <p className="text-sm text-destructive" role="alert">
+                      {errors.recipient_province_id.message}
+                    </p>
+                  )}
+                </div>
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="recipient_ward_id"
+              render={({ field }) => (
+                <div className="space-y-2">
+                  <Label htmlFor="forward-recipient-ward">
+                    Phường / Xã / Đặc khu
+                  </Label>
+                  <Select
+                    disabled={!watchedProvinceId || loadingWards}
+                    name={field.name}
+                    onValueChange={field.onChange}
+                    value={field.value}
+                  >
+                    <SelectTrigger
+                      id="forward-recipient-ward"
+                      aria-invalid={Boolean(errors.recipient_ward_id)}
+                    >
+                      <SelectValue
+                        placeholder={
+                          loadingWards
+                            ? "Đang tải phường/xã..."
+                            : "Chọn Phường/Xã/Đặc khu"
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {wards.map((w) => (
+                        <SelectItem key={w.id} value={String(w.id)}>
+                          {w.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {errors.recipient_ward_id && (
+                    <p className="text-sm text-destructive" role="alert">
+                      {errors.recipient_ward_id.message}
+                    </p>
+                  )}
+                </div>
+              )}
+            />
+            <div className="space-y-2">
               <Label htmlFor="forward-recipient-address">
                 Địa chỉ chi tiết
               </Label>
@@ -204,97 +324,6 @@ export function ForwardShipmentDialog({
                 </p>
               )}
             </div>
-
-            <Controller
-              control={form.control}
-              name="recipient_province_id"
-              render={({ field }) => (
-                <div className="space-y-2">
-                  <Label htmlFor="forward-recipient-province">
-                    Tỉnh / Thành phố
-                  </Label>
-                  <Select
-                    disabled={!catalogAvailable}
-                    name={field.name}
-                    onValueChange={field.onChange}
-                    value={field.value}
-                  >
-                    <SelectTrigger
-                      id="forward-recipient-province"
-                      aria-invalid={Boolean(errors.recipient_province_id)}
-                    >
-                      <SelectValue placeholder="Chưa có danh mục tỉnh/thành" />
-                    </SelectTrigger>
-                  </Select>
-                  {errors.recipient_province_id && (
-                    <p className="text-sm text-destructive" role="alert">
-                      {errors.recipient_province_id.message}
-                    </p>
-                  )}
-                </div>
-              )}
-            />
-
-            <Controller
-              control={form.control}
-              name="recipient_district_id"
-              render={({ field }) => (
-                <div className="space-y-2">
-                  <Label htmlFor="forward-recipient-district">
-                    Quận / Huyện
-                  </Label>
-                  <Select
-                    disabled={!catalogAvailable}
-                    name={field.name}
-                    onValueChange={field.onChange}
-                    value={field.value}
-                  >
-                    <SelectTrigger
-                      id="forward-recipient-district"
-                      aria-invalid={Boolean(errors.recipient_district_id)}
-                    >
-                      <SelectValue placeholder="Chưa có danh mục quận/huyện" />
-                    </SelectTrigger>
-                  </Select>
-                  {errors.recipient_district_id && (
-                    <p className="text-sm text-destructive" role="alert">
-                      {errors.recipient_district_id.message}
-                    </p>
-                  )}
-                </div>
-              )}
-            />
-
-            <Controller
-              control={form.control}
-              name="recipient_ward_id"
-              render={({ field }) => (
-                <div className="space-y-2">
-                  <Label htmlFor="forward-recipient-ward">
-                    Phường / Xã
-                  </Label>
-                  <Select
-                    disabled={!catalogAvailable}
-                    name={field.name}
-                    onValueChange={field.onChange}
-                    value={field.value}
-                  >
-                    <SelectTrigger
-                      id="forward-recipient-ward"
-                      aria-invalid={Boolean(errors.recipient_ward_id)}
-                    >
-                      <SelectValue placeholder="Chưa có danh mục phường/xã" />
-                    </SelectTrigger>
-                  </Select>
-                  {errors.recipient_ward_id && (
-                    <p className="text-sm text-destructive" role="alert">
-                      {errors.recipient_ward_id.message}
-                    </p>
-                  )}
-                </div>
-              )}
-            />
-
             <Controller
               control={form.control}
               name="destination_branch_id"
@@ -304,7 +333,7 @@ export function ForwardShipmentDialog({
                     Chi nhánh đích
                   </Label>
                   <Select
-                    disabled={!catalogAvailable}
+                    disabled={branches.length === 0}
                     name={field.name}
                     onValueChange={field.onChange}
                     value={field.value}
@@ -313,8 +342,15 @@ export function ForwardShipmentDialog({
                       id="forward-destination-branch"
                       aria-invalid={Boolean(errors.destination_branch_id)}
                     >
-                      <SelectValue placeholder="Chưa có danh mục chi nhánh" />
+                      <SelectValue placeholder="Chọn chi nhánh đích" />
                     </SelectTrigger>
+                    <SelectContent>
+                      {branches.map((b) => (
+                        <SelectItem key={b.id} value={String(b.id)}>
+                          {b.code} - {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
                   </Select>
                   {errors.destination_branch_id && (
                     <p className="text-sm text-destructive" role="alert">
@@ -325,33 +361,26 @@ export function ForwardShipmentDialog({
               )}
             />
           </form>
-
-          {!catalogAvailable && (
-            <div
-              className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground"
-              role="status"
+          {submitError && (
+            <p
+              className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+              role="alert"
             >
-              {catalogReason}
-            </div>
+              {submitError}
+            </p>
           )}
-
-          <div
-            className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
-            role="status"
-          >
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0"
-              aria-hidden="true"
-            />
-            <p>{reason}</p>
-          </div>
         </div>
-
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button
+            disabled={isSubmitting}
+            type="button"
+            variant="outline"
+            onClick={onClose}
+          >
             Đóng
           </Button>
           <Button
+            disabled={isSubmitting}
             type="button"
             variant="outline"
             onClick={() => {
@@ -361,17 +390,15 @@ export function ForwardShipmentDialog({
             Kiểm tra thông tin
           </Button>
           <Button
-            type="button"
-            disabled
-            aria-describedby="forward-shipment-unavailable"
-            title={reason}
+            disabled={!canCreate || isSubmitting}
+            form="forward-shipment-form"
+            type="submit"
           >
+            {isSubmitting && (
+              <LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+            )}
             Xác nhận chuyển tiếp
           </Button>
-          <span className="sr-only" id="forward-shipment-unavailable">
-            Nút xác nhận luôn bị vô hiệu hóa vì chưa có điều kiện tạo vận đơn
-            chuyển tiếp.
-          </span>
         </DialogFooter>
       </DialogContent>
     </Dialog>

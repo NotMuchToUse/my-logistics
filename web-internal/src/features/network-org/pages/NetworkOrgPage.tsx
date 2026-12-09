@@ -40,13 +40,18 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  fetchVnProvincesV2,
+  fetchVnWardsByProvinceV2,
+  type VnProvinceItem,
+  type VnWardItem,
+} from "@/shared/services/vnProvincesApi";
+import {
   createBranch,
   createWarehouse,
   deactivateBranch,
   deactivateWarehouse,
   getBranches,
   getWarehouses,
-  networkOrgLocations,
   updateBranch,
   updateWarehouse,
 } from "../api/network-org.api";
@@ -64,14 +69,12 @@ import {
   type WarehouseInput,
   type WarehouseType,
 } from "../types/network-org.types";
-
 type BranchDraft = {
   code: string;
   name: string;
   branch_type: BranchType;
   parent_branch_id: string;
   province_id: string;
-  district_id: string;
   ward_id: string;
   address_line: string;
   latitude: string;
@@ -80,7 +83,6 @@ type BranchDraft = {
   accepts_counter_dropoff: string;
   is_active: string;
 };
-
 type WarehouseDraft = {
   branch_id: string;
   code: string;
@@ -88,7 +90,6 @@ type WarehouseDraft = {
   warehouse_type: WarehouseType;
   max_capacity_parcels: string;
   province_id: string;
-  district_id: string;
   ward_id: string;
   address_line: string;
   latitude: string;
@@ -96,39 +97,33 @@ type WarehouseDraft = {
   operating_hours: string;
   is_active: string;
 };
-
 type DialogState =
   | { kind: "branch"; branch?: Branch; suggestedParentId?: number }
   | { kind: "warehouse"; warehouse?: Warehouse; branchId?: number }
   | null;
-
 const branchTypeLabels: Record<BranchType, string> = {
   hq: "Trụ sở",
   regional_hub: "Trung tâm vùng",
   branch: "Chi nhánh",
   post_office: "Bưu cục",
 };
-
 const warehouseTypeLabels: Record<WarehouseType, string> = {
   hub_sorting: "Kho khai thác",
   branch_warehouse: "Kho chi nhánh",
   post_office_storage: "Kho bưu cục",
 };
-
 const parentTypeOptions: Record<BranchType, BranchType[]> = {
   hq: [],
   regional_hub: ["hq"],
   branch: ["regional_hub"],
   post_office: ["branch"],
 };
-
 const childTypeOptions: Record<BranchType, BranchType> = {
   hq: "regional_hub",
   regional_hub: "branch",
   branch: "post_office",
   post_office: "hq",
 };
-
 function getErrorMessage(error: unknown): string {
   if (
     typeof error === "object" &&
@@ -143,15 +138,12 @@ function getErrorMessage(error: unknown): string {
   }
   return error instanceof Error ? error.message : "Đã xảy ra lỗi, vui lòng thử lại.";
 }
-
 function getDescendantIds(branches: Branch[], branchId: number): Set<number> {
   const descendants = new Set<number>();
   const pending = [branchId];
-
   while (pending.length > 0) {
     const parentId = pending.pop();
     if (parentId === undefined) continue;
-
     branches
       .filter((branch) => branch.parent_branch_id === parentId)
       .forEach((branch) => {
@@ -161,10 +153,8 @@ function getDescendantIds(branches: Branch[], branchId: number): Set<number> {
         }
       });
   }
-
   return descendants;
 }
-
 function Field({
   label,
   error,
@@ -182,16 +172,17 @@ function Field({
     </label>
   );
 }
-
 function BranchFormDialog({
   branch,
   branches,
+  provinces,
   suggestedParentId,
   onOpenChange,
   onSave,
 }: {
   branch?: Branch;
   branches: Branch[];
+  provinces: VnProvinceItem[];
   suggestedParentId?: number;
   onOpenChange: (open: boolean) => void;
   onSave: (input: BranchInput) => Promise<boolean>;
@@ -214,7 +205,6 @@ function BranchFormDialog({
           ? String(suggestedParentId)
           : "",
     province_id: branch ? String(branch.province_id) : "",
-    district_id: branch ? String(branch.district_id) : "",
     ward_id: branch ? String(branch.ward_id) : "",
     address_line: branch?.address_line ?? "",
     latitude: branch ? String(branch.latitude) : "",
@@ -223,9 +213,30 @@ function BranchFormDialog({
     accepts_counter_dropoff: String(branch?.accepts_counter_dropoff ?? 1),
     is_active: String(branch?.is_active ?? 1),
   }));
+  const [wards, setWards] = useState<VnWardItem[]>([]);
+  const [loadingWards, setLoadingWards] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-
+  useEffect(() => {
+    const pCode = Number(draft.province_id);
+    if (!pCode || pCode <= 0) {
+      setWards([]);
+      return;
+    }
+    const controller = new AbortController();
+    setLoadingWards(true);
+    void fetchVnWardsByProvinceV2(pCode, controller.signal)
+      .then((list) => {
+        setWards(list);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setWards([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingWards(false);
+      });
+    return () => controller.abort();
+  }, [draft.province_id]);
   const excludedParentIds = useMemo(
     () => (branch ? getDescendantIds(branches, branch.id) : new Set<number>()),
     [branch, branches],
@@ -236,37 +247,20 @@ function BranchFormDialog({
       item.id !== branch?.id &&
       !excludedParentIds.has(item.id),
   );
-  const provinces = networkOrgLocations.provinces;
-  const districts = networkOrgLocations.districts.filter(
-    (item) => String(item.province_id) === draft.province_id,
-  );
-  const wards = networkOrgLocations.wards.filter(
-    (item) => String(item.district_id) === draft.district_id,
-  );
-
   function update<K extends keyof BranchDraft>(key: K, value: BranchDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
-
-  function setLocation(key: "province_id" | "district_id" | "ward_id", value: string) {
+  function setLocation(key: "province_id" | "ward_id", value: string) {
     if (key === "province_id") {
       setDraft((current) => ({
         ...current,
         province_id: value === "none" ? "" : value,
-        district_id: "",
-        ward_id: "",
-      }));
-    } else if (key === "district_id") {
-      setDraft((current) => ({
-        ...current,
-        district_id: value === "none" ? "" : value,
         ward_id: "",
       }));
     } else {
       update("ward_id", value === "none" ? "" : value);
     }
   }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = branchFormSchema.safeParse(draft);
@@ -278,7 +272,6 @@ function BranchFormDialog({
       );
       return;
     }
-
     const input: BranchInput = {
       ...parsed.data,
       parent_branch_id:
@@ -297,20 +290,18 @@ function BranchFormDialog({
       setErrors({ parent_branch_id: "Vui lòng chọn đơn vị cấp trên phù hợp." });
       return;
     }
-
     setSaving(true);
     const saved = await onSave(input);
     setSaving(false);
     if (saved) onOpenChange(false);
   }
-
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{branch ? "Sửa đơn vị mạng lưới" : "Thêm đơn vị mạng lưới"}</DialogTitle>
           <DialogDescription>
-            Khai báo loại đơn vị, cấp trên, địa chỉ, tọa độ GPS và giờ hoạt động.
+            Khai báo loại đơn vị, cấp trên, địa giới 2 cấp (34 Tỉnh/TP — Phường/Xã/Đặc khu), tọa độ GPS và giờ hoạt động.
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-5" onSubmit={submit}>
@@ -376,17 +367,15 @@ function BranchFormDialog({
               </Select>
             </Field>
           </div>
-
           <LocationFields
             draft={draft}
             errors={errors}
             provinces={provinces}
-            districts={districts}
             wards={wards}
+            loadingWards={loadingWards}
             update={update}
             setLocation={setLocation}
           />
-
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Giờ hoạt động (HH:mm-HH:mm)" error={errors.operating_hours}>
               <Input
@@ -430,10 +419,8 @@ function BranchFormDialog({
     </Dialog>
   );
 }
-
 function LocationFields<Draft extends {
   province_id: string;
-  district_id: string;
   ward_id: string;
   address_line: string;
   latitude: string;
@@ -442,23 +429,23 @@ function LocationFields<Draft extends {
   draft,
   errors,
   provinces,
-  districts,
   wards,
+  loadingWards,
   update,
   setLocation,
 }: {
   draft: Draft;
   errors: Record<string, string>;
-  provinces: typeof networkOrgLocations.provinces;
-  districts: typeof networkOrgLocations.districts;
-  wards: typeof networkOrgLocations.wards;
+  provinces: VnProvinceItem[];
+  wards: VnWardItem[];
+  loadingWards: boolean;
   update: <K extends keyof Draft>(key: K, value: Draft[K]) => void;
-  setLocation: (key: "province_id" | "district_id" | "ward_id", value: string) => void;
+  setLocation: (key: "province_id" | "ward_id", value: string) => void;
 }) {
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Tỉnh / Thành phố" error={errors.province_id}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Tỉnh / Thành phố (34 Tỉnh/TP)" error={errors.province_id}>
           <Select value={draft.province_id || "none"} onValueChange={(value) => setLocation("province_id", value)}>
             <SelectTrigger><SelectValue placeholder="Chọn tỉnh / thành phố" /></SelectTrigger>
             <SelectContent>
@@ -467,28 +454,17 @@ function LocationFields<Draft extends {
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Quận / Huyện" error={errors.district_id}>
-          <Select
-            value={draft.district_id || "none"}
-            onValueChange={(value) => setLocation("district_id", value)}
-            disabled={!draft.province_id}
-          >
-            <SelectTrigger><SelectValue placeholder="Chọn quận / huyện" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Chọn quận / huyện</SelectItem>
-              {districts.map((item) => <SelectItem key={item.id} value={String(item.id)}>{item.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label="Phường / Xã" error={errors.ward_id}>
+        <Field label="Phường / Xã / Đặc khu" error={errors.ward_id}>
           <Select
             value={draft.ward_id || "none"}
             onValueChange={(value) => setLocation("ward_id", value)}
-            disabled={!draft.district_id}
+            disabled={!draft.province_id || loadingWards}
           >
-            <SelectTrigger><SelectValue placeholder="Chọn phường / xã" /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue placeholder={loadingWards ? "Đang tải phường/xã..." : "Chọn phường / xã / đặc khu"} />
+            </SelectTrigger>
             <SelectContent>
-              <SelectItem value="none">Chọn phường / xã</SelectItem>
+              <SelectItem value="none">Chọn phường / xã / đặc khu</SelectItem>
               {wards.map((item) => <SelectItem key={item.id} value={String(item.id)}>{item.name}</SelectItem>)}
             </SelectContent>
           </Select>
@@ -508,16 +484,17 @@ function LocationFields<Draft extends {
     </div>
   );
 }
-
 function WarehouseFormDialog({
   warehouse,
   branches,
+  provinces,
   suggestedBranchId,
   onOpenChange,
   onSave,
 }: {
   warehouse?: Warehouse;
   branches: Branch[];
+  provinces: VnProvinceItem[];
   suggestedBranchId?: number;
   onOpenChange: (open: boolean) => void;
   onSave: (input: WarehouseInput) => Promise<boolean>;
@@ -532,7 +509,6 @@ function WarehouseFormDialog({
     warehouse_type: warehouse?.warehouse_type ?? "branch_warehouse",
     max_capacity_parcels: String(warehouse?.max_capacity_parcels ?? 1000),
     province_id: String(warehouse?.province_id ?? initialBranch?.province_id ?? ""),
-    district_id: String(warehouse?.district_id ?? initialBranch?.district_id ?? ""),
     ward_id: String(warehouse?.ward_id ?? initialBranch?.ward_id ?? ""),
     address_line: warehouse?.address_line ?? initialBranch?.address_line ?? "",
     latitude: String(warehouse?.latitude ?? initialBranch?.latitude ?? ""),
@@ -540,39 +516,42 @@ function WarehouseFormDialog({
     operating_hours: warehouse?.operating_hours ?? initialBranch?.operating_hours ?? "08:00-17:30",
     is_active: String(warehouse?.is_active ?? 1),
   }));
+  const [wards, setWards] = useState<VnWardItem[]>([]);
+  const [loadingWards, setLoadingWards] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const provinces = networkOrgLocations.provinces;
-  const districts = networkOrgLocations.districts.filter(
-    (item) => String(item.province_id) === draft.province_id,
-  );
-  const wards = networkOrgLocations.wards.filter(
-    (item) => String(item.district_id) === draft.district_id,
-  );
-
+  useEffect(() => {
+    const pCode = Number(draft.province_id);
+    if (!pCode || pCode <= 0) {
+      setWards([]);
+      return;
+    }
+    const controller = new AbortController();
+    setLoadingWards(true);
+    void fetchVnWardsByProvinceV2(pCode, controller.signal)
+      .then((list) => setWards(list))
+      .catch(() => {
+        if (!controller.signal.aborted) setWards([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingWards(false);
+      });
+    return () => controller.abort();
+  }, [draft.province_id]);
   function update<K extends keyof WarehouseDraft>(key: K, value: WarehouseDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
-
-  function setLocation(key: "province_id" | "district_id" | "ward_id", value: string) {
+  function setLocation(key: "province_id" | "ward_id", value: string) {
     if (key === "province_id") {
       setDraft((current) => ({
         ...current,
         province_id: value === "none" ? "" : value,
-        district_id: "",
-        ward_id: "",
-      }));
-    } else if (key === "district_id") {
-      setDraft((current) => ({
-        ...current,
-        district_id: value === "none" ? "" : value,
         ward_id: "",
       }));
     } else {
       update("ward_id", value === "none" ? "" : value);
     }
   }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = warehouseFormSchema.safeParse(draft);
@@ -584,20 +563,18 @@ function WarehouseFormDialog({
       );
       return;
     }
-
     setSaving(true);
     const saved = await onSave(parsed.data);
     setSaving(false);
     if (saved) onOpenChange(false);
   }
-
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{warehouse ? "Sửa kho bãi" : "Thêm kho bãi"}</DialogTitle>
           <DialogDescription>
-            Gắn kho với đơn vị quản lý và khai báo vị trí, tọa độ GPS, giờ hoạt động.
+            Gắn kho với đơn vị quản lý và khai báo vị trí theo chuẩn địa giới 2 cấp, tọa độ GPS, giờ hoạt động.
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-5" onSubmit={submit}>
@@ -614,7 +591,6 @@ function WarehouseFormDialog({
                       ...current,
                       branch_id: branchId,
                       province_id: String(selectedBranch.province_id),
-                      district_id: String(selectedBranch.district_id),
                       ward_id: String(selectedBranch.ward_id),
                       address_line: selectedBranch.address_line,
                       latitude: String(selectedBranch.latitude),
@@ -671,17 +647,15 @@ function WarehouseFormDialog({
               <Input value={draft.operating_hours} onChange={(event) => update("operating_hours", event.target.value)} />
             </Field>
           </div>
-
           <LocationFields
             draft={draft}
             errors={errors}
             provinces={provinces}
-            districts={districts}
             wards={wards}
+            loadingWards={loadingWards}
             update={update}
             setLocation={setLocation}
           />
-
           <Field label="Trạng thái">
             <Select value={draft.is_active} onValueChange={(value) => update("is_active", value)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -704,21 +678,21 @@ function WarehouseFormDialog({
     </Dialog>
   );
 }
-
 export function NetworkOrgPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [provinces, setProvinces] = useState<VnProvinceItem[]>([]);
   const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [loading, setLoading] = useState(true);
-
   useEffect(() => {
     let active = true;
-    Promise.all([getBranches(), getWarehouses()])
-      .then(([branchData, warehouseData]) => {
+    Promise.all([getBranches(), getWarehouses(), fetchVnProvincesV2().catch(() => [])])
+      .then(([branchData, warehouseData, provinceData]) => {
         if (!active) return;
         setBranches(branchData);
         setWarehouses(warehouseData);
+        setProvinces(provinceData);
         setSelectedBranchId((current) =>
           current !== null && branchData.some((branch) => branch.id === current)
             ? current
@@ -735,12 +709,10 @@ export function NetworkOrgPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
-
     return () => {
       active = false;
     };
   }, []);
-
   const selectedBranch = branches.find((branch) => branch.id === selectedBranchId);
   const visibleWarehouses = warehouses.filter(
     (warehouse) =>
@@ -753,7 +725,6 @@ export function NetworkOrgPage() {
     }),
     [branches, warehouses],
   );
-
   async function saveBranch(id: number | undefined, input: BranchInput): Promise<boolean> {
     try {
       const existing =
@@ -776,7 +747,6 @@ export function NetworkOrgPage() {
       return false;
     }
   }
-
   async function saveWarehouse(
     id: number | undefined,
     input: WarehouseInput,
@@ -804,7 +774,6 @@ export function NetworkOrgPage() {
       return false;
     }
   }
-
   async function removeBranch(branch: Branch) {
     const hasChildren = branches.some(
       (item) => item.parent_branch_id === branch.id,
@@ -817,7 +786,6 @@ export function NetworkOrgPage() {
       return;
     }
     if (!window.confirm(`Ngừng hoạt động đơn vị "${branch.name}"?`)) return;
-
     try {
       const updated = await deactivateBranch(branch.public_id);
       setBranches((current) =>
@@ -828,7 +796,6 @@ export function NetworkOrgPage() {
       toast.error(`Không thể xóa đơn vị: ${getErrorMessage(error)}`);
     }
   }
-
   async function removeWarehouse(warehouse: Warehouse) {
     if (!window.confirm(`Ngừng hoạt động kho "${warehouse.name}"?`)) return;
     try {
@@ -841,7 +808,6 @@ export function NetworkOrgPage() {
       toast.error(`Không thể xóa kho: ${getErrorMessage(error)}`);
     }
   }
-
   function renderBranchRows(parentId: number | null, depth = 0): ReactNode[] {
     return branches
       .filter((branch) => branch.parent_branch_id === parentId)
@@ -914,7 +880,6 @@ export function NetworkOrgPage() {
         ...renderBranchRows(branch.id, depth + 1),
       ]);
   }
-
   return (
     <section className="space-y-6">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -924,7 +889,7 @@ export function NetworkOrgPage() {
             Trung tâm, chi nhánh & kho bãi
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Quản lý cây đơn vị từ trụ sở đến bưu cục và các kho trực thuộc.
+            Quản lý cây đơn vị từ trụ sở đến bưu cục và các kho trực thuộc theo địa giới 2 cấp (34 Tỉnh/Thành phố).
           </p>
         </div>
         <Button
@@ -942,7 +907,6 @@ export function NetworkOrgPage() {
           Thêm đơn vị
         </Button>
       </header>
-
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="flex items-center gap-3 p-5">
@@ -963,7 +927,6 @@ export function NetworkOrgPage() {
           </CardContent>
         </Card>
       </div>
-
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
@@ -1009,7 +972,6 @@ export function NetworkOrgPage() {
           )}
         </CardContent>
       </Card>
-
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
@@ -1059,7 +1021,7 @@ export function NetworkOrgPage() {
               <TableBody>
                 {visibleWarehouses.map((warehouse) => {
                   const owner = branches.find((branch) => branch.id === warehouse.branch_id);
-                  const provinceName = networkOrgLocations.provinces.find(
+                  const provinceName = provinces.find(
                     (province) => province.id === (warehouse.province_id ?? owner?.province_id),
                   )?.name;
                   return (
@@ -1110,12 +1072,12 @@ export function NetworkOrgPage() {
           )}
         </CardContent>
       </Card>
-
       {dialog?.kind === "branch" ? (
         <BranchFormDialog
           key={dialog.branch?.id ?? `new-${dialog.suggestedParentId ?? "root"}`}
           branch={dialog.branch}
           branches={branches}
+          provinces={provinces}
           suggestedParentId={dialog.suggestedParentId}
           onOpenChange={(open) => {
             if (!open) setDialog(null);
@@ -1128,6 +1090,7 @@ export function NetworkOrgPage() {
           key={dialog.warehouse?.id ?? `new-${dialog.branchId ?? "unassigned"}`}
           warehouse={dialog.warehouse}
           branches={branches}
+          provinces={provinces}
           suggestedBranchId={dialog.branchId}
           onOpenChange={(open) => {
             if (!open) setDialog(null);

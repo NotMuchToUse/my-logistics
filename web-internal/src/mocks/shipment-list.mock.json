@@ -1,9 +1,9 @@
 {
   "success": true,
-  "message": "Bộ fixture Mock KHA-26 đã sẵn sàng.",
+  "message": "Dữ liệu danh sách vận đơn đã sẵn sàng.",
   "data": {
     "mock_only": {
-      "description": "Dữ liệu tổng hợp phục vụ kiểm thử giao diện KHA-26; không phải bằng chứng về API thật.",
+      "description": "Dữ liệu mẫu danh sách vận đơn.",
       "extra_filter_fields": ["origin_branch_id", "destination_branch_id", "service_type_id"],
       "sensitive_fields_included": false,
       "branch_scope_fixtures": [
