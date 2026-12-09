@@ -9,7 +9,7 @@
       "user": {
         "public_id": "01JDC9X8K2M4N6P8Q0R2S4T6V8",
         "full_name": "Nguyễn Minh An",
-        "email": "reception@vietstar.test",
+        "email": "reception@Vietcargo.test",
         "employee_code": "VST0001",
         "phone_masked": "090***6789",
         "user_type": "staff",
@@ -54,7 +54,7 @@
       "user": {
         "public_id": "01JDC9X8K2M4N6P8Q0R2S4T6V9",
         "full_name": "Lê Hoàng Minh",
-        "email": "admin@vietstar.test",
+        "email": "admin@Vietcargo.test",
         "employee_code": "VST0000",
         "phone_masked": "091***8888",
         "user_type": "staff",
@@ -163,7 +163,7 @@
       {
         "public_id": "01JDC9X8K2M4N6P8Q0R2S4T6V8",
         "full_name": "Nguyễn Minh An",
-        "email": "reception@vietstar.test",
+        "email": "reception@Vietcargo.test",
         "employee_code": "VST0001",
         "user_type": "staff",
         "must_change_password": 0
@@ -171,7 +171,7 @@
       {
         "public_id": "01JDC9X8K2M4N6P8Q0R2S4T6V9",
         "full_name": "Lê Hoàng Minh",
-        "email": "admin@vietstar.test",
+        "email": "admin@Vietcargo.test",
         "employee_code": "VST0000",
         "user_type": "staff",
         "must_change_password": 0

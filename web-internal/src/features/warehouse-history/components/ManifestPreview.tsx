@@ -10,7 +10,7 @@ export function ManifestPreview({ receipt, onClose }: { receipt: Receipt; onClos
   const printing = useRef(false);
   const content = (
     <article className="space-y-4 bg-white p-6 text-black">
-      <p className="font-semibold">VIETSTAR LOGISTICS</p>
+      <p className="font-semibold">Vietcargo Logistics</p>
       <h2 className="text-center text-xl font-bold">
         {manifestType(receipt) === "delivery_manifest" ? "BẢNG KÊ GIAO HÀNG" : "BẢNG KÊ XUẤT KHO"}
       </h2>

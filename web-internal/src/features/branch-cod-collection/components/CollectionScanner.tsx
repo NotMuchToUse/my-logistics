@@ -84,7 +84,7 @@ function ScannerForm({
   }
   const reason = blockedReason?.trim() || (
     !scopeKey
-      ? "Vui lòng chọn phạm vi hợp lệ để quét demo."
+      ? "Vui lòng chọn phạm vi hợp lệ để quét mã vận đơn."
       : !selectedDriver
         ? "Vui lòng chọn tài xế trước khi quét demo."
         : "Chức năng quét demo hiện không khả dụng."

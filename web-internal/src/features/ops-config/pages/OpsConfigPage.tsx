@@ -29,7 +29,7 @@ export function OpsConfigPage() {
         <EmptyState
           icon={Settings}
           title="Không có quyền truy cập"
-          description="Trang này chỉ dành cho tài khoản system_admin có quyền system.manage_settings trong phạm vi HQ."
+          description="Tài khoản hiện tại chỉ có quyền xem cấu hình vận hành."
         />
       </section>
     );

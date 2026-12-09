@@ -335,7 +335,7 @@ function ScopeItem({
 }
 
 function getScopeName(scope: UserBranchScope): string {
-  if (scope.scope_type === "hq_all") return "Toàn bộ mạng lưới Vietstar";
+  if (scope.scope_type === "hq_all") return "Toàn bộ mạng lưới Vietcargo";
   if (scope.warehouse_name) return scope.warehouse_name;
   return scope.branch_name ?? SCOPE_LABELS[scope.scope_type];
 }

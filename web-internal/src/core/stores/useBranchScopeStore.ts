@@ -90,7 +90,7 @@ export const useBranchScopeStore = create<BranchScopeState>()(
         }),
     }),
     {
-      name: "vietstar-internal-branch-scope",
+      name: "Vietcargo-internal-branch-scope",
     },
   ),
 );

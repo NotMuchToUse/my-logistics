@@ -1,3 +1,4 @@
+import { AdministrativeMergerBanner } from "@/shared/components/AdministrativeMergerBanner";
 import { useEffect, useState } from "react";
 import { FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -88,7 +89,7 @@ export function ShipmentCreatePage() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  if (!isAdminPreview && !roles.some((role) => role === "receptionist" || role === "coordinator" || role === "system_admin")) return <section className="space-y-4"><h1 className="text-xl font-semibold sm:text-2xl">Tạo vận đơn</h1><p role="status">Chức năng chưa sẵn sàng cho tài khoản này. Vui lòng liên hệ quản trị viên.</p></section>;
+  if (!isAdminPreview && !roles.some((role) => role === "receptionist" || role === "coordinator" || role === "system_admin")) return <section className="space-y-4"><h1 className="text-xl font-semibold sm:text-2xl">Tạo vận đơn</h1><AdministrativeMergerBanner /><p role="status">Chức năng chưa sẵn sàng cho tài khoản này. Vui lòng liên hệ quản trị viên.</p></section>;
 
   const previewShipment = async () => {
     const valid = await form.trigger();
@@ -242,7 +243,7 @@ export function ShipmentCreatePage() {
             </section>
           </div>
           <aside className="h-fit space-y-4 rounded-lg border p-4 sm:p-6" aria-live="polite">
-            <h2 className="font-semibold">Tóm tắt và báo giá Mock</h2>
+            <h2 className="font-semibold">Tóm tắt và tạm tính cước</h2>
             <dl className="space-y-2">
               <dt>Số kiện</dt><dd className="text-right tabular-nums">{summary.count}</dd>
               <dt>Trọng lượng thực</dt>
@@ -251,7 +252,7 @@ export function ShipmentCreatePage() {
               <dd className="text-right tabular-nums">{quote ? formatWeight(quote.volumetricWeightGram) : "Chưa có kết quả"}</dd>
               <dt>Trọng lượng tính cước</dt>
               <dd className="text-right tabular-nums">{quote ? formatWeight(quote.chargeableWeightGram) : "Chưa có kết quả"}</dd>
-              <dt>Tuyến Mock</dt><dd className="text-right">{quote?.route.label ?? "Chưa xác định"}</dd>
+              <dt>Tuyến vận chuyển</dt><dd className="text-right">{quote?.route.label ?? "Chưa xác định"}</dd>
             </dl>
             {quote ? (
               <dl className="space-y-2 border-t pt-3">

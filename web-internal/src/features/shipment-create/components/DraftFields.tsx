@@ -24,6 +24,32 @@ export function DraftSelect({ name, label, resource, parentId = null, onChange }
 export function ContactFields({ side, title, onPriceChange }: { side: "sender" | "receiver"; title: string; onPriceChange?: () => void }) {
   const { control, setValue } = useFormContext<ShipmentDraft>();
   const provinceId = useWatch({ control, name: `${side}.provinceId` });
-  const districtId = useWatch({ control, name: `${side}.districtId` });
-  return <section className="space-y-4 rounded-lg border p-4 sm:p-6"><h2 className="font-semibold">{title}</h2><div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><DraftInput name={`${side}.name`} label="Họ và tên" /><DraftInput name={`${side}.phone`} label="Số điện thoại" /><DraftSelect name={`${side}.provinceId`} label="Tỉnh/Thành phố" resource="provinces" onChange={() => { setValue(`${side}.districtId`, 0); setValue(`${side}.wardId`, 0); onPriceChange?.(); }} /><DraftSelect name={`${side}.districtId`} label="Quận/Huyện" resource="districts" parentId={provinceId} onChange={() => setValue(`${side}.wardId`, 0)} /><DraftSelect name={`${side}.wardId`} label="Phường/Xã" resource="wards" parentId={districtId} /><DraftInput name={`${side}.addressDetail`} label="Địa chỉ chi tiết" /></div></section>;
+  return (
+    <section className="space-y-4 rounded-lg border p-4 sm:p-6">
+      <h2 className="font-semibold">{title}</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <DraftInput name={`${side}.name`} label="Họ và tên" />
+        <DraftInput name={`${side}.phone`} label="Số điện thoại" />
+        <DraftSelect
+          name={`${side}.provinceId`}
+          label="Tỉnh/Thành phố"
+          resource="provinces"
+          onChange={() => {
+            setValue(`${side}.districtId`, 0);
+            setValue(`${side}.wardId`, 0);
+            onPriceChange?.();
+          }}
+        />
+        <DraftSelect
+          name={`${side}.wardId`}
+          label="Phường/Xã/Đặc khu"
+          resource="wards"
+          parentId={provinceId}
+        />
+        <div className="sm:col-span-2">
+          <DraftInput name={`${side}.addressDetail`} label="Địa chỉ chi tiết (Số nhà, đường, ấp/khóm)" />
+        </div>
+      </div>
+    </section>
+  );
 }

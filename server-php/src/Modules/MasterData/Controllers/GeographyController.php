@@ -40,7 +40,12 @@ final class GeographyController extends BaseController
 
     public function wards(Request $request): Response
     {
-        return $this->list($request, 'wards', 'district_id');
+        $params = $request->queryParameters();
+        $parentField = isset($params['province_id']) && $params['province_id'] !== ''
+            ? 'province_id'
+            : (isset($params['district_id']) && $params['district_id'] !== '' ? 'district_id' : null);
+
+        return $this->list($request, 'wards', $parentField);
     }
 
     public function ward(Request $request): Response

@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { PAYMENT_METHODS } from "../constants/shipment-create.constants.ts";
 
-// UI validation only; these schemas do not define the unconfirmed API payload.
 const dimensionSchema = z.number().finite().positive().max(999999.99)
   .refine((value) => /^\d+(?:\.\d{1,2})?$/.test(String(value)), {
     message: "Kích thước chỉ được có tối đa 2 chữ số thập phân.",
@@ -28,12 +27,11 @@ export const contactSchema = z.object({
     return /^0[0-9]{9,10}$/.test(digits);
   }, "Số điện thoại Việt Nam không hợp lệ."),
   provinceId: selectedId,
-  districtId: selectedId,
+  districtId: z.number().int().nonnegative(),
   wardId: selectedId,
   addressDetail: requiredText(255),
 });
 
-// Decimal strings preserve money precision and reject empty/scientific notation.
 export const moneyInputSchema = z.string().regex(/^\d{1,13}(?:\.\d{1,2})?$/, "Nhập số tiền không âm, tối đa 13 chữ số nguyên và 2 chữ số thập phân.");
 export const shipmentDraftSchema = z.object({
   sender: contactSchema,

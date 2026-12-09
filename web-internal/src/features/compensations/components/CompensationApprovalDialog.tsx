@@ -253,7 +253,7 @@ function ApprovalDialogSession({
           <DialogDescription>Kiểm tra đề xuất và phân bổ chi phí mô phỏng.</DialogDescription>
         </DialogHeader>
         <p role="note" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          Chế độ mô phỏng (DEMO) — Không phát sinh giao dịch tài chính thực tế.
+          
         </p>
         {!visibleRecord ? (
           <p role="alert" className="text-sm text-destructive">Hồ sơ không khả dụng trong phạm vi hiện tại.</p>

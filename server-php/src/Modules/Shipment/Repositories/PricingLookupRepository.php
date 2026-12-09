@@ -48,32 +48,28 @@ final class PricingLookupRepository
         ];
     }
 
-    public function assertAddress(int $provinceId, int $districtId, int $wardId, string $fieldPrefix): void
+    public function assertAddress(int $provinceId, ?int $districtId, int $wardId, string $fieldPrefix): void
     {
         $statement = $this->pdo->prepare(
             'SELECT 1
              FROM wards w
-             INNER JOIN districts d ON d.id = w.district_id
-             INNER JOIN provinces p ON p.id = d.province_id
+             INNER JOIN provinces p ON p.id = w.province_id
              WHERE p.id = :province_id
-               AND d.id = :district_id
                AND w.id = :ward_id
                AND p.is_active = 1
-               AND d.is_active = 1
                AND w.is_active = 1
              LIMIT 1',
         );
         $statement->execute([
             ':province_id' => $provinceId,
-            ':district_id' => $districtId,
             ':ward_id' => $wardId,
         ]);
 
         if ($statement->fetchColumn() === false) {
             throw new ApiException(
                 '422_VALIDATION_ERROR',
-                'Địa chỉ vận đơn không khớp địa giới hành chính đang hoạt động.',
-                [$fieldPrefix . '_district_id' => ['Tỉnh, huyện và xã không cùng một nhánh địa giới.']],
+                'Địa chỉ vận đơn không khớp địa giới hành chính 2 cấp đang hoạt động.',
+                [$fieldPrefix . '_ward_id' => ['Tỉnh/Thành phố và Phường/Xã không cùng một đơn vị hành chính.']],
             );
         }
     }
@@ -271,8 +267,12 @@ final class PricingLookupRepository
         return $surcharge === false ? null : $surcharge;
     }
 
-    public function isRemoteDistrict(int $districtId): bool
+    public function isRemoteDistrict(?int $districtId): bool
     {
+        if ($districtId === null || $districtId <= 0) {
+            return false;
+        }
+
         $statement = $this->pdo->prepare(
             'SELECT is_remote_area FROM districts WHERE id = :id AND is_active = 1 LIMIT 1',
         );

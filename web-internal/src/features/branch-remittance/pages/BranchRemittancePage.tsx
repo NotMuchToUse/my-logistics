@@ -36,7 +36,7 @@ function BranchRemittanceContent() {
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Lập bảng kê nộp tiền</h1>
         <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
           {state.needsMockBranchScope
-            ? "Admin Mock đang ở phạm vi Toàn hệ thống. Hãy chọn Chi nhánh hoặc Bưu cục trong thanh Phạm vi để xem dữ liệu trải nghiệm."
+            ? "Đang ở phạm vi Toàn hệ thống. Hãy chọn Chi nhánh hoặc Bưu cục trong thanh Phạm vi để xem dữ liệu trải nghiệm."
             : "Bạn chưa có quyền xem nghiệp vụ nộp tiền trong phạm vi được cấp."}
         </p>
       </section>

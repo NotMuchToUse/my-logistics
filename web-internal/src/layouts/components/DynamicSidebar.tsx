@@ -33,15 +33,15 @@ import {
 } from "@/core/auth/rbacAccess";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
-import type { RoleCode } from "@/types/rbac.types";
 
 interface MenuItem {
   to: string;
   label: string;
   icon: LucideIcon;
-  permissionCode: string | null;
+  anyPermissions: readonly string[];
+  roles?: readonly string[];
+  alwaysVisible?: boolean;
   scopeAction?: ScopeAction;
-  roles?: readonly RoleCode[];
 }
 
 interface MenuGroup {
@@ -49,7 +49,8 @@ interface MenuGroup {
   items: MenuItem[];
 }
 
-// Permission codes are omitted until the API contract defines the per-feature mapping.
+const ADMIN_ROLES = ["system_admin", "system_dev"] as const;
+
 const menuGroups: MenuGroup[] = [
   {
     title: "Mạng lưới & người dùng",
@@ -58,13 +59,15 @@ const menuGroups: MenuGroup[] = [
         to: "/network-org",
         label: "Mạng lưới chi nhánh",
         icon: Building2,
-        permissionCode: null,
+        anyPermissions: ["network.read"],
+        roles: [...ADMIN_ROLES, "branch_manager"],
       },
       {
         to: "/user-management",
         label: "Người dùng & phân quyền",
         icon: Users,
-        permissionCode: "users.read",
+        anyPermissions: ["users.read"],
+        roles: [...ADMIN_ROLES, "branch_manager"],
         scopeAction: "view",
       },
     ],
@@ -76,13 +79,15 @@ const menuGroups: MenuGroup[] = [
         to: "/pricing-catalog",
         label: "Danh mục & bảng giá",
         icon: Banknote,
-        permissionCode: null,
+        anyPermissions: ["pricing.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "accountant"],
       },
       {
         to: "/ops-config",
         label: "Cấu hình vận hành",
         icon: Settings,
-        permissionCode: null,
+        anyPermissions: ["ops.read", "system.settings.read", "system.manage_settings"],
+        roles: [...ADMIN_ROLES],
       },
     ],
   },
@@ -93,7 +98,8 @@ const menuGroups: MenuGroup[] = [
         to: "/pickup-dispatch",
         label: "Điều phối lấy hàng",
         icon: Truck,
-        permissionCode: null,
+        anyPermissions: ["pickup.read", "pickup.read_assigned", "pickup.assign"],
+        roles: [...ADMIN_ROLES, "branch_manager", "coordinator"],
       },
     ],
   },
@@ -104,53 +110,60 @@ const menuGroups: MenuGroup[] = [
         to: "/shipment-create",
         label: "Tạo vận đơn",
         icon: PackagePlus,
-        permissionCode: null,
+        anyPermissions: ["shipments.create"],
+        roles: [...ADMIN_ROLES, "branch_manager", "accountant", "coordinator"],
       },
       {
         to: "/shipment-list",
         label: "Danh sách vận đơn",
         icon: PackageSearch,
-        permissionCode: null,
+        anyPermissions: ["shipments.read", "shipment.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "coordinator", "accountant", "warehouse_staff"],
       },
       {
         to: "/shipment-detail",
         label: "Chi tiết vận đơn",
         icon: PackageCheck,
-        permissionCode: "shipment.read",
+        anyPermissions: ["shipments.read", "shipment.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "coordinator", "accountant", "warehouse_staff"],
         scopeAction: "view",
       },
       {
         to: "/shipment-bulk-import",
         label: "Nhập vận đơn hàng loạt",
         icon: FileInput,
-        permissionCode: "shipment.create",
+        anyPermissions: ["shipments.create"],
+        roles: [...ADMIN_ROLES, "branch_manager", "coordinator"],
         scopeAction: "operate",
       },
       {
         to: "/shipment-exceptions",
         label: "Đơn chờ xử lý",
         icon: ShieldAlert,
-        permissionCode: null,
+        anyPermissions: ["shipments.read", "shipment.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "coordinator"],
       },
       {
         to: "/shipment-incidents",
         label: "Sự cố vận đơn",
         icon: Activity,
-        permissionCode: null,
+        anyPermissions: ["shipments.read", "shipment.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "coordinator"],
       },
       {
         to: "/branch-approvals",
         label: "Phê duyệt chi nhánh",
         icon: ShieldCheck,
-        permissionCode: null,
+        anyPermissions: ["shipments.read", "shipment.read"],
+        roles: [...ADMIN_ROLES, "branch_manager"],
         scopeAction: "view",
-        roles: ["coordinator", "branch_manager", "system_admin"],
       },
       {
         to: "/waybill-print",
         label: "Phiếu gửi & in ấn",
         icon: Printer,
-        permissionCode: null,
+        anyPermissions: ["shipments.print", "shipments.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "coordinator", "accountant", "warehouse_staff"],
       },
     ],
   },
@@ -161,37 +174,43 @@ const menuGroups: MenuGroup[] = [
         to: "/warehouse-inbound",
         label: "Nhập kho",
         icon: FileInput,
-        permissionCode: null,
+        anyPermissions: ["warehouse.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "warehouse_staff"],
       },
       {
         to: "/warehouse-bags",
         label: "Túi hàng & niêm phong",
         icon: Boxes,
-        permissionCode: null,
+        anyPermissions: ["warehouse.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "warehouse_staff"],
       },
       {
         to: "/warehouse-outbound-linehaul",
         label: "Xuất kho trung chuyển",
         icon: FileOutput,
-        permissionCode: null,
+        anyPermissions: ["warehouse.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "warehouse_staff"],
       },
       {
         to: "/warehouse-outbound-delivery",
         label: "Xuất kho giao hàng",
         icon: Package,
-        permissionCode: null,
+        anyPermissions: ["warehouse.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "warehouse_staff"],
       },
       {
         to: "/warehouse-history",
         label: "Lịch sử kho",
         icon: FileClock,
-        permissionCode: null,
+        anyPermissions: ["warehouse.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "warehouse_staff"],
       },
       {
         to: "/warehouse-audit",
         label: "Kiểm kê kho",
         icon: ClipboardList,
-        permissionCode: "warehouse.inventory",
+        anyPermissions: ["warehouse.inventory", "warehouse.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "warehouse_staff"],
         scopeAction: "view",
       },
     ],
@@ -203,26 +222,30 @@ const menuGroups: MenuGroup[] = [
         to: "/branch-cod-collection",
         label: "Thu COD tại bưu cục",
         icon: Banknote,
-        permissionCode: null,
+        anyPermissions: ["finance.collect", "finance.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "accountant"],
       },
       {
         to: "/branch-remittance",
         label: "Nộp tiền về trung tâm",
         icon: FileCheck2,
-        permissionCode: "finance.read",
+        anyPermissions: ["finance.remit", "finance.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "accountant"],
       },
       {
         to: "/hq-finance",
         label: "Tài chính trung tâm",
         icon: Gauge,
-        permissionCode: "finance.read",
+        anyPermissions: ["finance.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "accountant"],
         scopeAction: "view",
       },
       {
         to: "/compensations",
         label: "Hồ sơ đền bù",
         icon: FileText,
-        permissionCode: "compensation.read",
+        anyPermissions: ["compensation.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "accountant", "coordinator"],
       },
     ],
   },
@@ -233,27 +256,31 @@ const menuGroups: MenuGroup[] = [
         to: "/auth",
         label: "Tài khoản & xác thực",
         icon: UserCog,
-        permissionCode: null,
+        anyPermissions: [],
+        alwaysVisible: true,
       },
       {
         to: "/driver-gps-monitor",
         label: "Giám sát GPS tài xế",
         icon: MapPinned,
-        permissionCode: "monitoring.read",
+        anyPermissions: ["monitoring.read"],
+        roles: [...ADMIN_ROLES, "branch_manager"],
         scopeAction: "view",
       },
       {
         to: "/reports-analytics",
         label: "Báo cáo & phân tích",
         icon: FileBarChart,
-        permissionCode: "reports.read",
+        anyPermissions: ["reports.read"],
+        roles: [...ADMIN_ROLES, "branch_manager", "accountant"],
         scopeAction: "view",
       },
       {
         to: "/system-logs-settings",
         label: "Nhật ký và cấu hình hệ thống",
         icon: Workflow,
-        permissionCode: "monitoring.read",
+        anyPermissions: ["system.read", "system.read_errors", "system.settings.read"],
+        roles: [...ADMIN_ROLES],
       },
     ],
   },
@@ -264,20 +291,24 @@ export interface DynamicSidebarProps {
 }
 
 export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
-  const isMock = import.meta.env.VITE_USE_MOCK === "true";
   const hasPermission = useAuthStore((state) => state.hasPermission);
-  const isAdminPreview = useAuthStore((state) => state.isAdminPreview());
   const roles = useAuthStore((state) => state.roles);
-  const hasRole = useAuthStore((state) => state.hasRole);
-  const hasAdministrativeAccess =
-    hasRole("system_admin") || hasRole("system_dev");
   const activeScope = useBranchScopeStore((state) => state.activeScope);
+
+  const isPrivilegedAdmin =
+    hasPermission("*") ||
+    roles.includes("system_admin") ||
+    roles.includes("system_dev");
+
+  const canAny = (codes: readonly string[]) =>
+    isPrivilegedAdmin || codes.some((code) => hasPermission(code));
+
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="flex h-16 shrink-0 items-center border-b px-5">
         <div className="flex items-center gap-2 font-semibold tracking-tight">
           <PackageCheck className="h-5 w-5" aria-hidden="true" />
-          <span>Vietstar Logistics</span>
+          <span>Vietcargo Logistics</span>
         </div>
       </div>
       <nav
@@ -287,19 +318,13 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
         {menuGroups.map((group) => {
           const visibleItems = group.items.filter(
             (item) =>
-              item.to === "/system-logs-settings"
-                ? hasPermission("monitoring.read") ||
-                  hasPermission("system.settings.read")
-                : (item.roles === undefined ||
-                    item.roles.some((role) => hasRole(role))) &&
-                  (item.permissionCode === null
-                    ? isAdminPreview ||
-                      hasAdministrativeAccess ||
-                    isMock ||
-                      hasPermission("*")
-                    : hasPermission(item.permissionCode)) &&
-                  (!item.scopeAction ||
-                    canAccessScopeAction(activeScope, item.scopeAction, roles)),
+              (item.alwaysVisible ||
+                isPrivilegedAdmin ||
+                (item.roles !== undefined &&
+                  item.roles.some((role) => (roles as readonly string[]).includes(role)))) &&
+              (item.alwaysVisible || canAny(item.anyPermissions)) &&
+              (!item.scopeAction ||
+                canAccessScopeAction(activeScope, item.scopeAction, roles)),
           );
 
           if (visibleItems.length === 0) {

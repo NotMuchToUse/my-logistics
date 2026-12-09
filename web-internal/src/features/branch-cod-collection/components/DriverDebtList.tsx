@@ -93,7 +93,7 @@ export function DriverDebtList({
               <EmptyState
                 icon={Users}
                 title="Không có tài xế trong phạm vi"
-                description="Chưa có dữ liệu tài xế demo trong phạm vi đang chọn."
+                description="Chưa có dữ liệu công nợ tài xế trong phạm vi đang chọn."
               />
             )
           ) : filteredDebts.length === 0 ? (

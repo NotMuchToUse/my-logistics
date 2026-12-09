@@ -13,7 +13,7 @@ export function BagReadFeedback({ state }: { state: Pick<WarehouseBagsModel["bag
 export function BagContextNotice({ model }: { model: WarehouseBagsModel }) {
   return <div className="space-y-3 text-sm">
     <p>Chi nhánh hiện tại: {model.context.branchId ?? "Chưa chọn"} · Kho làm việc: {model.context.warehouseId ?? "Chưa xác định"}</p>
-    {model.dataset.data && <p role="note" className="flex gap-2 rounded-md border bg-muted/50 p-3"><FlaskConical className="h-4 w-4 shrink-0" aria-hidden="true" />{"resetDemo" in model ? "CHẾ ĐỘ DEMO — Dữ liệu và thao tác giả lập, không ảnh hưởng hệ thống thật." : "Dữ liệu Mock để xem thử, chưa xác nhận quyền hoặc phạm vi kho vận hành."}</p>}
+    {model.dataset.data && <p role="note" className="flex gap-2 rounded-md border bg-muted/50 p-3"><FlaskConical className="h-4 w-4 shrink-0" aria-hidden="true" />{"resetDemo" in model ? "" : "Dữ liệu Mock để xem thử, chưa xác nhận quyền hoặc phạm vi kho vận hành."}</p>}
     <BagReadFeedback state={model.dataset} />
     <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" disabled={model.dataset.status === "loading"} onClick={() => void model.refetch()}>Tải lại dữ liệu đọc</Button>{"resetDemo" in model && <Button type="button" variant="outline" size="sm" onClick={model.resetDemo}>Đặt lại dữ liệu Demo</Button>}</div>
   </div>;
