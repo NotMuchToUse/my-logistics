@@ -1,4 +1,4 @@
-import { Info, Package, UserRound } from "lucide-react";
+import { Package, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
@@ -13,34 +13,28 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatVndCurrency } from "@/core/utils/formatters";
 import type { useShipmentExceptions } from "@/features/shipment-exceptions/hooks/useShipmentExceptions";
 import type { ShipmentType } from "@/features/shipment-exceptions/types/shipment-exceptions.types";
-
 export type ShipmentInheritedInfoProps = Pick<
   ReturnType<typeof useShipmentExceptions>,
   | "selectedShipment"
   | "inheritedInfo"
   | "inheritedInfoStatus"
 >;
-
 function getOptionalText(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
 }
-
 function getCodLabel(value: number | string | null | undefined): string | null {
   if (typeof value === "number") {
     return Number.isFinite(value) && value >= 0
       ? formatVndCurrency(value)
       : null;
   }
-
   if (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value.trim())) {
     return null;
   }
-
   const amount = Number(value);
   return Number.isFinite(amount) ? formatVndCurrency(amount) : null;
 }
-
 function getShipmentTypeLabel(
   shipmentType: ShipmentType | undefined,
 ): string {
@@ -55,7 +49,6 @@ function getShipmentTypeLabel(
       return "Chưa có thông tin";
   }
 }
-
 function InformationItem({
   label,
   children,
@@ -66,7 +59,6 @@ function InformationItem({
   if (children === null) {
     return null;
   }
-
   return (
     <div className="min-w-0 space-y-1">
       <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -74,7 +66,6 @@ function InformationItem({
     </div>
   );
 }
-
 export function ShipmentInheritedInfo({
   selectedShipment,
   inheritedInfo,
@@ -86,7 +77,6 @@ export function ShipmentInheritedInfo({
     inheritedInfo !== null &&
     inheritedInfo.public_id === selectedShipment.public_id;
   const detail = detailMatchesSelected ? inheritedInfo : null;
-
   const recipientName =
     getOptionalText(detail?.recipient_name) ??
     getOptionalText(selectedShipment?.recipient_name);
@@ -100,13 +90,12 @@ export function ShipmentInheritedInfo({
     detail?.shipment_type ?? selectedShipment?.shipment_type;
   const parcelCount = detail?.parcel_count;
   const deliveryAttemptCount = selectedShipment?.delivery_attempt_count;
-
   return (
     <Card className="min-w-0">
       <CardHeader className="p-4 sm:p-5">
         <CardTitle className="text-lg">Thông tin vận đơn gốc</CardTitle>
         <CardDescription>
-          Thông tin chỉ đọc để tham khảo trong thao tác hiện tại.
+          Thông tin tham chiếu của vận đơn gốc cho thao tác hiện tại.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 px-4 pb-4 sm:px-5 sm:pb-5">
@@ -148,7 +137,6 @@ export function ShipmentInheritedInfo({
                 )}
               </dl>
             </section>
-
             {inheritedInfoStatus === "loading" && (
               <div
                 className="space-y-2"
@@ -163,35 +151,12 @@ export function ShipmentInheritedInfo({
                 </span>
               </div>
             )}
-
             {inheritedInfoStatus === "error" && (
               <p className="text-sm text-destructive" role="alert">
                 Không thể tải thông tin chi tiết. Các thông tin danh sách của
                 đúng vận đơn đang chọn vẫn được giữ lại nếu có.
               </p>
             )}
-
-            {inheritedInfoStatus === "unavailable" && (
-              <p className="text-sm text-muted-foreground" role="status">
-                Thông tin chi tiết vận đơn gốc hiện chưa khả dụng.
-              </p>
-            )}
-
-            {inheritedInfoStatus === "ready" &&
-              inheritedInfo !== null &&
-              !detailMatchesSelected && (
-                <p className="text-sm text-muted-foreground" role="status">
-                  Thông tin chi tiết không khớp với vận đơn đang chọn nên không
-                  được hiển thị.
-                </p>
-              )}
-
-            {inheritedInfoStatus === "idle" && (
-              <p className="text-sm text-muted-foreground" role="status">
-                Chưa tải thông tin chi tiết vận đơn gốc.
-              </p>
-            )}
-
             {detail !== null && (
               <>
                 <Separator />
@@ -221,7 +186,6 @@ export function ShipmentInheritedInfo({
                 <Separator />
               </>
             )}
-
             {(detail !== null ||
               recipientName !== null ||
               recipientPhone !== null) && (
@@ -250,7 +214,6 @@ export function ShipmentInheritedInfo({
                 </section>
               </>
             )}
-
             {detail !== null && (
               <>
                 <Separator />
@@ -273,18 +236,6 @@ export function ShipmentInheritedInfo({
                 </section>
               </>
             )}
-
-            <div className="flex gap-2 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
-              <Info
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <p>
-                Đây là dữ liệu tham chiếu của vận đơn gốc. Chưa xác nhận trường
-                nào sẽ được kế thừa, quy tắc chuyển hoàn, hay trạng thái của
-                vận đơn mới và vận đơn gốc sau thao tác.
-              </p>
-            </div>
           </>
         )}
       </CardContent>

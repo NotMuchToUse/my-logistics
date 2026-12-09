@@ -17,13 +17,10 @@ import {
   ShipmentExportLimitError,
 } from "../utils/shipment-list-export";
 import { getShipmentErrorMessage } from "../utils/shipment-list-display";
-
 type ShipmentListState = ReturnType<typeof useShipmentList>;
-
 interface ShipmentExportButtonProps {
   list: ShipmentListState;
 }
-
 export function ShipmentExportButton({ list }: ShipmentExportButtonProps) {
   const [exporting, setExporting] = useState(false);
   const activeController = useRef<AbortController | null>(null);
@@ -65,7 +62,6 @@ export function ShipmentExportButton({ list }: ShipmentExportButtonProps) {
   );
   const currentContextKey = useRef(contextKey);
   currentContextKey.current = contextKey;
-
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -73,14 +69,12 @@ export function ShipmentExportButton({ list }: ShipmentExportButtonProps) {
       activeController.current?.abort();
     };
   }, []);
-
   useEffect(
     () => () => {
       activeController.current?.abort();
     },
     [contextKey],
   );
-
   const handleExport = async () => {
     if (
       !list.canRead ||
@@ -90,14 +84,12 @@ export function ShipmentExportButton({ list }: ShipmentExportButtonProps) {
     ) {
       return;
     }
-
     const controller = new AbortController();
     const startContextKey = contextKey;
     const scopeKey = list.branchScope.key;
     const startSessionKey = sessionKey;
     activeController.current = controller;
     setExporting(true);
-
     const isContextCurrent = () => {
       const auth = useAuthStore.getState();
       const scope = useBranchScopeStore.getState().activeScope;
@@ -116,7 +108,6 @@ export function ShipmentExportButton({ list }: ShipmentExportButtonProps) {
         currentScopeKey === scopeKey
       );
     };
-
     try {
       const rows = await collectShipmentsForExport({
         filters: list.appliedFilters,
@@ -130,11 +121,9 @@ export function ShipmentExportButton({ list }: ShipmentExportButtonProps) {
         isContextCurrent,
         fetchPage: fetchShipmentsApi,
       });
-
       if (!isContextCurrent()) {
         throw new ShipmentExportAbortedError();
       }
-
       downloadShipmentCsv(rows);
       toast.success(`Đã xuất ${rows.length.toLocaleString("vi-VN")} vận đơn CSV.`);
     } catch (error) {
@@ -158,18 +147,17 @@ export function ShipmentExportButton({ list }: ShipmentExportButtonProps) {
       if (mounted.current) setExporting(false);
     }
   };
-
   const disabled =
     !list.canRead ||
     !canExport ||
     exporting ||
     (!list.capabilities.branchFilters && hasMockOnlyBranchFilter);
-
   return (
-    <div className="space-y-1">
+    <div className="flex flex-col items-start gap-1 sm:items-end">
       <Button
         type="button"
         variant="outline"
+        size="sm"
         disabled={disabled}
         onClick={() => void handleExport()}
         aria-describedby="shipment-export-help"
@@ -184,10 +172,10 @@ export function ShipmentExportButton({ list }: ShipmentExportButtonProps) {
         )}
         {exporting ? "Đang xuất..." : "Xuất CSV"}
       </Button>
-      <p id="shipment-export-help" className="max-w-sm text-xs text-muted-foreground">
-        Xuất toàn bộ kết quả đang lọc, giữ thứ tự sắp xếp; tối đa 5.000 dòng.
-        Quyền xuất danh sách KHA-26 chưa được xác nhận; thao tác đang tạm khóa.
-        Dữ liệu có thể thay đổi trong lúc tải nhiều trang.
+      <p id="shipment-export-help" className="text-xs text-muted-foreground">
+        {!canExport
+          ? "Tài khoản hiện tại chưa được cấp quyền xuất tệp CSV."
+          : "Tối đa 5.000 dòng theo bộ lọc hiện tại."}
       </p>
     </div>
   );

@@ -3,22 +3,18 @@ import {
   SHIPMENT_IMPORT_COLUMN_KEYS,
   type ShipmentImportColumnKey,
 } from "../constants/shipment-bulk-import.constants.ts";
-
 const cellText = (value: unknown) =>
   value === undefined || value === null ? "" : String(value).trim();
-
 const requiredText = (maxLength: number) =>
   z.preprocess(
     cellText,
     z.string().min(1, "Trường này là bắt buộc.").max(maxLength),
   );
-
 const positiveId = z.coerce
   .number()
   .int("Giá trị phải là số nguyên dương.")
   .positive("Giá trị phải là số nguyên dương.")
   .max(Number.MAX_SAFE_INTEGER);
-
 const moneyAmount = z.preprocess(
   cellText,
   z
@@ -28,7 +24,6 @@ const moneyAmount = z.preprocess(
       "Nhập số không âm, tối đa 13 chữ số nguyên và 2 chữ số thập phân.",
     ),
 );
-
 const dimension = z.preprocess(
   cellText,
   z
@@ -39,7 +34,6 @@ const dimension = z.preprocess(
     )
     .refine((value) => Number(value) > 0, "Kích thước phải lớn hơn 0."),
 );
-
 const parcelSchema = z.object({
   actual_weight_gram: z.coerce
     .number()
@@ -57,7 +51,6 @@ const parcelSchema = z.object({
     z.string().max(255).nullable(),
   ),
 });
-
 const parcelsFromJson = z
   .string()
   .min(1, "Cần nhập mảng kiện hàng dưới dạng JSON.")
@@ -73,7 +66,6 @@ const parcelsFromJson = z
     }
   })
   .pipe(z.array(parcelSchema).min(1, "Cần có ít nhất một kiện hàng."));
-
 const idList = z.preprocess(
   (value) =>
     cellText(value)
@@ -85,7 +77,6 @@ const idList = z.preprocess(
     message: "Danh sách mã không được trùng.",
   }),
 );
-
 const phone = z.preprocess(
   cellText,
   z.string().refine((value) => {
@@ -94,19 +85,16 @@ const phone = z.preprocess(
     return /^0[0-9]{9,10}$/.test(digits);
   }, "Số điện thoại Việt Nam không hợp lệ."),
 );
-
 const shipmentImportInputSchema = z.object({
   sender_name: requiredText(150),
   sender_phone: phone,
   sender_address: requiredText(255),
   sender_province_id: positiveId,
-  sender_district_id: positiveId,
   sender_ward_id: positiveId,
   recipient_name: requiredText(150),
   recipient_phone: phone,
   recipient_address: requiredText(255),
   recipient_province_id: positiveId,
-  recipient_district_id: positiveId,
   recipient_ward_id: positiveId,
   destination_branch_id: positiveId,
   service_type_id: positiveId,
@@ -119,24 +107,22 @@ const shipmentImportInputSchema = z.object({
   vas_ids: idList,
   surcharge_ids: idList,
 });
-
 export const shipmentBulkImportRowSchema = shipmentImportInputSchema.transform(
   ({ parcels_json, ...shipment }) => ({
     ...shipment,
+    sender_district_id: null,
+    recipient_district_id: null,
     parcels: parcels_json,
   }),
 );
-
 export type ShipmentBulkImportInput = z.output<
   typeof shipmentBulkImportRowSchema
 >;
-
 export interface ShipmentImportCellError {
   field: string;
   columnKey: ShipmentImportColumnKey | null;
   message: string;
 }
-
 export interface ShipmentImportPreviewRow {
   rowNumber: number;
   cells: Record<ShipmentImportColumnKey, string>;
@@ -146,7 +132,6 @@ export interface ShipmentImportPreviewRow {
   apiStatus?: "created" | "failed";
   publicId?: string;
 }
-
 export function getShipmentImportColumnKey(
   field: string,
 ): ShipmentImportColumnKey | null {

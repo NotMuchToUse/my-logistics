@@ -46,9 +46,7 @@ import type {
   ShipmentParty,
   ShipmentStatusHistory,
 } from "../types/shipment-detail.types";
-
 type HistoryFilter = "all" | ShipmentHistoryVisibility;
-
 const STATUS_LABELS: Record<string, string> = {
   draft: "Nháp",
   pending_pickup: "Chờ lấy hàng",
@@ -65,14 +63,24 @@ const STATUS_LABELS: Record<string, string> = {
   incident: "Có sự cố",
   cancelled: "Đã hủy",
 };
-
-function formatMoney(amount: number | null | undefined): string {
-  if (amount === null || amount === undefined) {
+const PRINT_DOC_LABELS: Record<string, string> = {
+  waybill_a4: "Phiếu gửi A4",
+  waybill_label: "Tem dán kiện hàng",
+  barcode_sticker: "Tem mã vạch",
+  delivery_manifest: "Bảng kê phát",
+  outbound_manifest: "Bảng kê xuất kho",
+  collection_receipt: "Phiếu thu hộ",
+};
+function formatMoney(amount: number | string | null | undefined): string {
+  if (amount === null || amount === undefined || amount === "") {
     return "—";
   }
-  return `${new Intl.NumberFormat("vi-VN").format(amount)} đ`;
+  const numeric = typeof amount === "number" ? amount : Number(amount);
+  if (!Number.isFinite(numeric)) {
+    return "—";
+  }
+  return `${new Intl.NumberFormat("vi-VN").format(numeric)} đ`;
 }
-
 function formatDate(value: string | null | undefined): string {
   if (!value) {
     return "—";
@@ -85,7 +93,6 @@ function formatDate(value: string | null | undefined): string {
         timeStyle: "short",
       }).format(date);
 }
-
 function formatWeight(
   kilograms: number | null | undefined,
   grams: number | null | undefined,
@@ -102,42 +109,50 @@ function formatWeight(
         maximumFractionDigits: 2,
       }).format(value)} kg`;
 }
-
 function partyName(party: ShipmentParty): string {
   return party.full_name ?? party.name ?? "Chưa có thông tin";
 }
-
 function partyAddress(party: ShipmentParty): string {
-  return [
-    party.address_line ?? party.address,
-    party.ward_name,
-    party.district_name,
-    party.province_name,
-  ]
-    .filter((part): part is string => Boolean(part))
-    .join(", ") || "—";
-}
-
-function statusLabel(status: string): string {
   return (
-    STATUS_LABELS[status] ??
-    status.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())
+    [
+      party.address_line ?? party.address,
+      party.ward_name,
+      party.district_name,
+      party.province_name,
+    ]
+      .filter((part): part is string => Boolean(part))
+      .join(", ") || "—"
   );
 }
-
+function statusLabel(status?: string | null): string {
+  const normalized = status ?? "";
+  return (
+    STATUS_LABELS[normalized] ??
+    normalized.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())
+  );
+}
 function historyVisibility(
   item: ShipmentStatusHistory,
 ): ShipmentHistoryVisibility {
   return item.visibility ?? item.scope ?? (item.is_public ? "public" : "internal");
 }
-
 function chargeName(charge: ShipmentChargeSnapshot): string {
-  return charge.name ?? charge.vas_name ?? charge.surcharge_name ?? charge.code ?? "Khoản phí";
+  return (
+    charge.name ??
+    charge.vas_name ??
+    charge.vas_name_snapshot ??
+    charge.surcharge_name ??
+    charge.surcharge_name_snapshot ??
+    charge.code ??
+    "Khoản phí"
+  );
 }
-
-function chargeAmount(charge: ShipmentChargeSnapshot): number | null {
+function chargeAmount(charge: ShipmentChargeSnapshot): number | string | null {
   if (charge.amount !== null && charge.amount !== undefined) {
     return charge.amount;
+  }
+  if (charge.fee_amount !== null && charge.fee_amount !== undefined) {
+    return charge.fee_amount;
   }
   if (
     charge.unit_price !== null &&
@@ -149,14 +164,12 @@ function chargeAmount(charge: ShipmentChargeSnapshot): number | null {
   }
   return null;
 }
-
 function readErrorMessage(error: unknown): string {
   return getApiErrorMessage(
     error,
     "Không thể tải thông tin vận đơn. Vui lòng thử lại.",
   );
 }
-
 function PartyCard({
   title,
   party,
@@ -175,14 +188,13 @@ function PartyCard({
       <CardContent className="space-y-1 text-sm">
         <p className="font-medium">{party ? partyName(party) : "—"}</p>
         <p className="text-muted-foreground">
-          {party?.phone_masked ?? party?.phone ?? "—"}
+          {party?.phone ?? party?.phone_masked ?? "—"}
         </p>
         <p className="text-muted-foreground">{party ? partyAddress(party) : "—"}</p>
       </CardContent>
     </Card>
   );
 }
-
 function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
   const navigate = useNavigate();
   const [lookupValue, setLookupValue] = useState(publicId ?? "");
@@ -190,12 +202,10 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
   const [loading, setLoading] = useState(Boolean(publicId));
   const [errorMessage, setErrorMessage] = useState("");
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
-
   useEffect(() => {
     if (!publicId) {
       return;
     }
-
     let active = true;
     void getShipmentDetail(publicId)
       .then((result) => {
@@ -213,12 +223,10 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
           setLoading(false);
         }
       });
-
     return () => {
       active = false;
     };
   }, [publicId]);
-
   function handleLookup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = lookupValue.trim();
@@ -226,7 +234,6 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
       navigate(`/shipment-detail/${encodeURIComponent(value)}`);
     }
   }
-
   const history =
     shipment?.shipment_status_history ?? shipment?.status_history ?? [];
   const filteredHistory =
@@ -237,8 +244,14 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
   const vas = shipment?.shipment_vas ?? [];
   const surcharges = shipment?.shipment_surcharges ?? [];
   const mainShippingFee =
-    shipment?.base_shipping_fee ?? shipment?.freight_fee ?? shipment?.shipping_fee;
-
+    shipment?.base_shipping_fee ??
+    shipment?.base_freight_amount ??
+    shipment?.freight_fee ??
+    shipment?.shipping_fee;
+  const displayTrackingCode =
+    shipment?.tracking_code && shipment.tracking_code.trim() !== ""
+      ? shipment.tracking_code
+      : shipment?.public_id ?? "";
   return (
     <main className="space-y-6">
       <header className="space-y-4">
@@ -257,7 +270,7 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
             aria-label="Mã vận đơn"
             autoComplete="off"
             onChange={(event) => setLookupValue(event.target.value)}
-            placeholder="Nhập mã vận đơn (public_id)"
+            placeholder="Nhập mã vận đơn (VD: VCTNK00050016)"
             value={lookupValue}
           />
           <Button disabled={!lookupValue.trim() || loading} type="submit">
@@ -270,7 +283,6 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
           </Button>
         </form>
       </header>
-
       {loading && (
         <Card>
           <CardContent className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
@@ -279,7 +291,6 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
           </CardContent>
         </Card>
       )}
-
       {errorMessage && (
         <Card>
           <CardContent className="py-5 text-sm text-destructive">
@@ -287,7 +298,6 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
           </CardContent>
         </Card>
       )}
-
       {!loading && !errorMessage && !shipment && (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
@@ -299,14 +309,20 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
           </CardContent>
         </Card>
       )}
-
       {shipment && (
         <div className="space-y-6">
           <Card>
             <CardContent className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1">
                 <p className="text-sm text-muted-foreground">Mã vận đơn</p>
-                <p className="break-all text-lg font-semibold">{shipment.public_id}</p>
+                <p className="font-mono text-lg font-semibold tracking-wide">
+                  {displayTrackingCode}
+                </p>
+                {shipment.public_id && shipment.public_id !== displayTrackingCode ? (
+                  <p className="font-mono text-xs text-muted-foreground">
+                    ID hệ thống: {shipment.public_id}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 {shipment.status && (
@@ -323,19 +339,16 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
               </div>
             </CardContent>
           </Card>
-
           <div className="grid gap-4 md:grid-cols-2">
             <PartyCard title="Người gửi" party={shipment.sender} />
             <PartyCard title="Người nhận" party={shipment.receiver} />
           </div>
-
           <Tabs className="space-y-4" defaultValue="overview">
             <TabsList className="h-auto flex-wrap justify-start">
               <TabsTrigger value="overview">Chi tiết & phí</TabsTrigger>
               <TabsTrigger value="timeline">Hành trình</TabsTrigger>
               <TabsTrigger value="prints">Lịch sử in</TabsTrigger>
             </TabsList>
-
             <TabsContent className="space-y-6" value="overview">
               <Card>
                 <CardHeader>
@@ -376,18 +389,23 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
                                 : "—"}
                             </TableCell>
                             <TableCell>
-                              {formatWeight(parcel.actual_weight_kg, parcel.actual_weight_g)}
+                              {formatWeight(
+                                parcel.actual_weight_kg,
+                                parcel.actual_weight_g ?? parcel.actual_weight_gram,
+                              )}
                             </TableCell>
                             <TableCell>
                               {formatWeight(
                                 parcel.volumetric_weight_kg,
-                                parcel.volumetric_weight_g,
+                                parcel.volumetric_weight_g ??
+                                  parcel.volumetric_weight_gram,
                               )}
                             </TableCell>
                             <TableCell>
                               {formatWeight(
                                 parcel.chargeable_weight_kg,
-                                parcel.chargeable_weight_g,
+                                parcel.chargeable_weight_g ??
+                                  parcel.chargeable_weight_gram,
                               )}
                             </TableCell>
                           </TableRow>
@@ -406,7 +424,6 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
                   </Table>
                 </CardContent>
               </Card>
-
               <Card>
                 <CardHeader>
                   <CardTitle className="text-lg">Bóc tách phí snapshot</CardTitle>
@@ -442,24 +459,44 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
                           </TableCell>
                         </TableRow>
                       ))}
+                      {shipment.vat_amount !== null &&
+                      shipment.vat_amount !== undefined ? (
+                        <TableRow>
+                          <TableCell>Thuế VAT (10%)</TableCell>
+                          <TableCell className="text-right">
+                            {formatMoney(shipment.vat_amount)}
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
+                      {shipment.total_freight_amount !== null &&
+                      shipment.total_freight_amount !== undefined ? (
+                        <TableRow className="font-semibold">
+                          <TableCell>Tổng cước vận chuyển</TableCell>
+                          <TableCell className="text-right">
+                            {formatMoney(shipment.total_freight_amount)}
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
                       <TableRow>
                         <TableCell>COD thu hộ</TableCell>
                         <TableCell className="text-right">
                           {formatMoney(shipment.cod_amount)}
                         </TableCell>
                       </TableRow>
-                      <TableRow>
-                        <TableCell>Phí COD</TableCell>
-                        <TableCell className="text-right">
-                          {formatMoney(shipment.cod_fee)}
-                        </TableCell>
-                      </TableRow>
+                      {shipment.cod_fee !== null &&
+                      shipment.cod_fee !== undefined ? (
+                        <TableRow>
+                          <TableCell>Phí COD</TableCell>
+                          <TableCell className="text-right">
+                            {formatMoney(shipment.cod_fee)}
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
                     </TableBody>
                   </Table>
                 </CardContent>
               </Card>
             </TabsContent>
-
             <TabsContent value="timeline">
               <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -483,6 +520,7 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
                     <ol className="space-y-0">
                       {filteredHistory.map((item, index) => {
                         const visibility = historyVisibility(item);
+                        const itemStatus = item.status ?? item.to_status ?? "";
                         return (
                           <li
                             className="relative flex gap-4 pb-6 last:pb-0"
@@ -500,7 +538,7 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
                             />
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <p className="font-medium">{statusLabel(item.status)}</p>
+                                <p className="font-medium">{statusLabel(itemStatus)}</p>
                                 <Badge variant="outline">
                                   {visibility === "public" ? "Công khai" : "Nội bộ"}
                                 </Badge>
@@ -531,7 +569,6 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
                 </CardContent>
               </Card>
             </TabsContent>
-
             <TabsContent value="prints">
               <Card>
                 <CardHeader>
@@ -552,20 +589,23 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
                     </TableHeader>
                     <TableBody>
                       {shipment.print_logs?.length ? (
-                        shipment.print_logs.map((log) => (
-                          <TableRow key={log.id}>
-                            <TableCell>
-                              {log.print_type ?? log.document_type ?? "—"}
-                            </TableCell>
-                            <TableCell>
-                              {log.printed_by_name ?? log.employee_name ?? "—"}
-                            </TableCell>
-                            <TableCell>{log.copies ?? "—"}</TableCell>
-                            <TableCell>
-                              {formatDate(log.printed_at ?? log.created_at)}
-                            </TableCell>
-                          </TableRow>
-                        ))
+                        shipment.print_logs.map((log) => {
+                          const docCode = log.print_type ?? log.document_type ?? "";
+                          return (
+                            <TableRow key={log.id}>
+                              <TableCell>
+                                {PRINT_DOC_LABELS[docCode] ?? (docCode || "—")}
+                              </TableCell>
+                              <TableCell>
+                                {log.printed_by_name ?? log.employee_name ?? "—"}
+                              </TableCell>
+                              <TableCell>{log.copies ?? log.print_count ?? "—"}</TableCell>
+                              <TableCell>
+                                {formatDate(log.printed_at ?? log.created_at)}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })
                       ) : (
                         <TableRow>
                           <TableCell
@@ -587,7 +627,6 @@ function ShipmentDetailContent({ publicId }: { publicId: string | undefined }) {
     </main>
   );
 }
-
 export function ShipmentDetailPage() {
   const { publicId } = useParams<{ publicId: string }>();
   return (

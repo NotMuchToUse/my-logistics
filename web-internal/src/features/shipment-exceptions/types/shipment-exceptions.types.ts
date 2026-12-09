@@ -83,13 +83,13 @@ export interface RawShipmentMockDetail {
   sender_name: string;
   sender_phone_masked: string;
   sender_province_id: number;
-  sender_district_id: number;
+  sender_district_id?: number | null;
   sender_ward_id: number;
   sender_address: string;
   recipient_name: string;
   recipient_phone_masked: string;
   recipient_province_id: number;
-  recipient_district_id: number;
+  recipient_district_id?: number | null;
   recipient_ward_id: number;
   recipient_address: string;
   parcel_count: number;
@@ -150,7 +150,6 @@ export type ForwardShipmentField =
   | "recipient_phone"
   | "recipient_address"
   | "recipient_province_id"
-  | "recipient_district_id"
   | "recipient_ward_id"
   | "destination_branch_id";
 
@@ -159,7 +158,7 @@ export interface ForwardShipmentRequest {
   recipient_phone: string;
   recipient_address: string;
   recipient_province_id: number;
-  recipient_district_id: number;
+  recipient_district_id?: number | null;
   recipient_ward_id: number;
   destination_branch_id: number;
 }
@@ -169,7 +168,6 @@ export interface ForwardShipmentFormValues {
   recipient_phone: string;
   recipient_address: string;
   recipient_province_id: string;
-  recipient_district_id: string;
   recipient_ward_id: string;
   destination_branch_id: string;
 }
@@ -183,7 +181,6 @@ export interface ForwardShipmentFormBlankValues {
   recipient_phone: "";
   recipient_address: "";
   recipient_province_id: "";
-  recipient_district_id: "";
   recipient_ward_id: "";
   destination_branch_id: "";
 }
@@ -196,7 +193,7 @@ export interface ShipmentInheritedInfo {
   sender_phone_masked: string;
   sender_address: string;
   sender_province_id: number;
-  sender_district_id: number;
+  sender_district_id?: number | null;
   sender_ward_id: number;
   parcel_count: number;
   cod_amount: number | string;
@@ -204,7 +201,7 @@ export interface ShipmentInheritedInfo {
   recipient_phone_masked: string;
   recipient_address: string;
   recipient_province_id: number;
-  recipient_district_id: number;
+  recipient_district_id?: number | null;
   recipient_ward_id: number;
   destination_branch_id: number;
 }

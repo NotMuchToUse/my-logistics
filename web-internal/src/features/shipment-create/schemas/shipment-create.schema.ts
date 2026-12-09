@@ -1,22 +1,17 @@
 import { z } from "zod";
 import { PAYMENT_METHODS } from "../constants/shipment-create.constants.ts";
-
 const dimensionSchema = z.number().finite().positive().max(999999.99)
   .refine((value) => /^\d+(?:\.\d{1,2})?$/.test(String(value)), {
     message: "Kích thước chỉ được có tối đa 2 chữ số thập phân.",
   });
-
 export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
-
 export const parcelInputSchema = z.object({
   lengthCm: dimensionSchema,
   widthCm: dimensionSchema,
   heightCm: dimensionSchema,
   actualWeightGram: z.number().finite().int().positive().max(4294967295),
 });
-
 export const parcelListSchema = z.array(parcelInputSchema).min(1);
-
 const requiredText = (max: number) => z.string().trim().min(1, "Vui lòng nhập thông tin.").max(max);
 const selectedId = z.number().int().positive("Vui lòng chọn một giá trị.").max(Number.MAX_SAFE_INTEGER);
 export const contactSchema = z.object({
@@ -31,7 +26,6 @@ export const contactSchema = z.object({
   wardId: selectedId,
   addressDetail: requiredText(255),
 });
-
 export const moneyInputSchema = z.string().regex(/^\d{1,13}(?:\.\d{1,2})?$/, "Nhập số tiền không âm, tối đa 13 chữ số nguyên và 2 chữ số thập phân.");
 export const shipmentDraftSchema = z.object({
   sender: contactSchema,
@@ -44,5 +38,4 @@ export const shipmentDraftSchema = z.object({
   declaredValue: moneyInputSchema,
   paymentMethod: paymentMethodSchema,
 });
-
 export type ShipmentDraft = z.infer<typeof shipmentDraftSchema>;

@@ -14,27 +14,24 @@ import type {
   ShipmentExceptionCapabilities,
   ShipmentExceptionListItem,
 } from "@/features/shipment-exceptions/types/shipment-exceptions.types";
-
 export interface ShipmentExceptionActionsProps {
   shipment: ShipmentExceptionListItem;
   capabilities: ShipmentExceptionCapabilities;
   onOpenReturn?: (publicId: string, trigger?: HTMLElement | null) => boolean;
   onOpenForward?: (publicId: string, trigger?: HTMLElement | null) => boolean;
+  onApproveRedelivery?: (publicId: string) => void;
+  isProcessingAction?: boolean;
 }
-
 interface ActionMenuItemProps {
   icon: LucideIcon;
   label: string;
   disabled?: boolean;
-  unavailableReason?: string;
   onSelect?: () => void;
 }
-
 function ActionMenuItem({
   icon: Icon,
   label,
   disabled = false,
-  unavailableReason,
   onSelect,
 }: ActionMenuItemProps) {
   return (
@@ -44,45 +41,17 @@ function ActionMenuItem({
       onSelect={onSelect}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      <span className="grid min-w-0 gap-1">
-        <span>{label}</span>
-        {unavailableReason && (
-          <span className="whitespace-normal text-xs leading-snug text-muted-foreground">
-            {unavailableReason}
-          </span>
-        )}
-      </span>
+      <span>{label}</span>
     </DropdownMenuItem>
   );
 }
-
-function getUnavailableReason(
-  hasPublicId: boolean,
-  capabilityAllowsOpening: boolean,
-  callbackExists: boolean,
-  capabilityReason: string | undefined,
-  actionLabel: string,
-): string | undefined {
-  if (!hasPublicId) {
-    return "Không thể mở thao tác vì mã vận đơn không hợp lệ.";
-  }
-
-  if (!capabilityAllowsOpening) {
-    return capabilityReason ?? `${actionLabel} hiện chưa khả dụng.`;
-  }
-
-  if (!callbackExists) {
-    return `Không thể mở hộp thoại ${actionLabel.toLocaleLowerCase("vi-VN")} lúc này.`;
-  }
-
-  return undefined;
-}
-
 export function ShipmentExceptionActions({
   shipment,
   capabilities,
   onOpenReturn,
   onOpenForward,
+  onApproveRedelivery,
+  isProcessingAction = false,
 }: ShipmentExceptionActionsProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const publicId = shipment.public_id;
@@ -92,46 +61,25 @@ export function ShipmentExceptionActions({
   const triggerLabel = trackingCode
     ? `Thao tác vận đơn ${trackingCode}`
     : "Thao tác vận đơn";
-
   const canOpenReturn =
     shipment.status === "pending_return" &&
     capabilities.canOpenReturnModal &&
     hasPublicId &&
-    typeof onOpenReturn === "function";
+    typeof onOpenReturn === "function" &&
+    !isProcessingAction;
   const canOpenForward =
     (shipment.status === "delivery_failed" ||
       shipment.status === "pending_return") &&
     capabilities.canOpenForwardModal &&
     hasPublicId &&
-    typeof onOpenForward === "function";
-
-  const openReturn = () => {
-    if (
-      shipment.status !== "pending_return" ||
-      !capabilities.canOpenReturnModal ||
-      !hasPublicId ||
-      !onOpenReturn
-    ) {
-      return;
-    }
-
-    onOpenReturn(publicId, triggerRef.current);
-  };
-
-  const openForward = () => {
-    if (
-      (shipment.status !== "delivery_failed" &&
-        shipment.status !== "pending_return") ||
-      !capabilities.canOpenForwardModal ||
-      !hasPublicId ||
-      !onOpenForward
-    ) {
-      return;
-    }
-
-    onOpenForward(publicId, triggerRef.current);
-  };
-
+    typeof onOpenForward === "function" &&
+    !isProcessingAction;
+  const canApproveRedelivery =
+    shipment.status === "pending_return" &&
+    capabilities.canApproveRedelivery &&
+    hasPublicId &&
+    typeof onApproveRedelivery === "function" &&
+    !isProcessingAction;
   if (
     shipment.status !== "pending_return" &&
     shipment.status !== "delivery_failed"
@@ -142,22 +90,6 @@ export function ShipmentExceptionActions({
       </span>
     );
   }
-
-  const returnUnavailableReason = getUnavailableReason(
-    hasPublicId,
-    capabilities.canOpenReturnModal,
-    typeof onOpenReturn === "function",
-    capabilities.unavailableReason,
-    "Chuyển hoàn",
-  );
-  const forwardUnavailableReason = getUnavailableReason(
-    hasPublicId,
-    capabilities.canOpenForwardModal,
-    typeof onOpenForward === "function",
-    capabilities.unavailableReason,
-    "Chuyển tiếp",
-  );
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -168,49 +100,61 @@ export function ShipmentExceptionActions({
           size="icon"
           className="h-8 w-8"
           aria-label={triggerLabel}
+          disabled={isProcessingAction}
         >
           <Ellipsis className="h-4 w-4" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-64 max-w-[calc(100vw-2rem)]"
+        className="w-60 max-w-[calc(100vw-2rem)]"
       >
         <DropdownMenuLabel>Thao tác vận đơn</DropdownMenuLabel>
         <DropdownMenuSeparator />
-
         {shipment.status === "pending_return" && (
           <>
             <ActionMenuItem
               icon={RotateCcw}
               label="Duyệt tiếp tục giao lại"
-              disabled
-              unavailableReason="Chưa có API contract duyệt tiếp tục giao lại."
+              disabled={!canApproveRedelivery}
+              onSelect={() => {
+                if (canApproveRedelivery && onApproveRedelivery) {
+                  onApproveRedelivery(publicId);
+                }
+              }}
             />
             <ActionMenuItem
               icon={Truck}
-              label="Mở xem trước chuyển hoàn"
+              label="Tạo vận đơn chuyển hoàn"
               disabled={!canOpenReturn}
-              unavailableReason={returnUnavailableReason}
-              onSelect={openReturn}
+              onSelect={() => {
+                if (canOpenReturn && onOpenReturn) {
+                  onOpenReturn(publicId, triggerRef.current);
+                }
+              }}
             />
             <ActionMenuItem
               icon={Forward}
-              label="Mở xem trước chuyển tiếp"
+              label="Tạo vận đơn chuyển tiếp"
               disabled={!canOpenForward}
-              unavailableReason={forwardUnavailableReason}
-              onSelect={openForward}
+              onSelect={() => {
+                if (canOpenForward && onOpenForward) {
+                  onOpenForward(publicId, triggerRef.current);
+                }
+              }}
             />
           </>
         )}
-
         {shipment.status === "delivery_failed" && (
           <ActionMenuItem
             icon={Forward}
-            label="Mở xem trước chuyển tiếp"
+            label="Tạo vận đơn chuyển tiếp"
             disabled={!canOpenForward}
-            unavailableReason={forwardUnavailableReason}
-            onSelect={openForward}
+            onSelect={() => {
+              if (canOpenForward && onOpenForward) {
+                onOpenForward(publicId, triggerRef.current);
+              }
+            }}
           />
         )}
       </DropdownMenuContent>

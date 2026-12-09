@@ -1,4 +1,8 @@
 import axiosClient from "@/core/api/axiosClient";
+import {
+  fetchVnProvincesV2,
+  fetchVnWardsByProvinceV2,
+} from "@/shared/services/vnProvincesApi";
 import type {
   ApiPaginationResponse,
   ApiSuccessResponse,
@@ -13,7 +17,6 @@ import type {
   PickupDispatchFilters,
   PickupRequestItem,
 } from "../types/pickup-dispatch.types";
-
 function normalizePickupItem(
   raw: PickupRequestItem & {
     assigned_driver?: {
@@ -35,7 +38,6 @@ function normalizePickupItem(
       null,
   };
 }
-
 export function getPickupRequests(
   filters: PickupDispatchFilters,
 ): Promise<PickupRequestItem[]> {
@@ -52,25 +54,22 @@ export function getPickupRequests(
   if (filters.search && filters.search.trim() !== "") {
     params.search = filters.search.trim();
   }
-
   return axiosClient
     .get<ApiPaginationResponse<PickupRequestItem>>("/api/v1/pickup-requests", {
       params,
     })
     .then((response) => response.data.data.map(normalizePickupItem));
 }
-
 export async function createPickupRequest(
   input: CreatePickupRequestInput,
 ): Promise<PickupRequestItem> {
   const response = await axiosClient.post<ApiSuccessResponse<PickupRequestItem>>(
     "/api/v1/pickup-requests",
-    input,
+    { ...input, district_id: null },
     { headers: { "X-Branch-Id": String(input.branch_id) } },
   );
   return normalizePickupItem(response.data.data);
 }
-
 export async function assignPickupDriver(
   publicId: string,
   input: AssignDriverInput,
@@ -81,7 +80,6 @@ export async function assignPickupDriver(
   );
   return normalizePickupItem(response.data.data);
 }
-
 export async function cancelPickupRequest(
   publicId: string,
   input: CancelPickupInput,
@@ -92,7 +90,6 @@ export async function cancelPickupRequest(
   );
   return normalizePickupItem(response.data.data);
 }
-
 export function getBranchDrivers(branchId: number): Promise<DriverOption[]> {
   return axiosClient
     .get<ApiSuccessResponse<DriverOption[]>>(
@@ -101,7 +98,6 @@ export function getBranchDrivers(branchId: number): Promise<DriverOption[]> {
     )
     .then((response) => response.data.data);
 }
-
 export async function getBranchOptions(): Promise<BranchOption[]> {
   const response = await axiosClient.get<
     ApiSuccessResponse<
@@ -111,7 +107,7 @@ export async function getBranchOptions(): Promise<BranchOption[]> {
         code: string;
         name: string;
         province_id: number;
-        district_id: number;
+        district_id?: number | null;
       }>
     >
   >("/api/v1/public/branches");
@@ -120,28 +116,17 @@ export async function getBranchOptions(): Promise<BranchOption[]> {
     code: branch.code,
     name: branch.name,
     province_id: branch.province_id,
-    district_id: branch.district_id,
+    district_id: branch.district_id ?? null,
   }));
 }
-
-export function getProvinceOptions(): Promise<GeoOption[]> {
-  return axiosClient
-    .get<ApiSuccessResponse<GeoOption[]>>("/api/v1/public/provinces")
-    .then((response) => response.data.data);
+export async function getProvinceOptions(): Promise<GeoOption[]> {
+  const provinces = await fetchVnProvincesV2();
+  return provinces.map((p) => ({ id: p.id, name: p.name }));
 }
-
-export function getDistrictOptions(provinceId: number): Promise<GeoOption[]> {
-  return axiosClient
-    .get<ApiSuccessResponse<GeoOption[]>>("/api/v1/public/districts", {
-      params: { province_id: provinceId },
-    })
-    .then((response) => response.data.data);
+export function getDistrictOptions(_provinceId: number): Promise<GeoOption[]> {
+  return Promise.resolve([]);
 }
-
-export function getWardOptions(districtId: number): Promise<GeoOption[]> {
-  return axiosClient
-    .get<ApiSuccessResponse<GeoOption[]>>("/api/v1/public/wards", {
-      params: { district_id: districtId },
-    })
-    .then((response) => response.data.data);
+export async function getWardOptions(provinceId: number): Promise<GeoOption[]> {
+  const wards = await fetchVnWardsByProvinceV2(provinceId);
+  return wards.map((w) => ({ id: w.id, name: w.name }));
 }

@@ -23,11 +23,10 @@ export function canExportShipmentList(
   isAuthenticated: boolean,
   permissions: readonly string[],
 ): boolean {
+  if (!isAuthenticated) return false;
   return (
-    isAuthenticated &&
-    permissions.includes(SHIPMENT_LIST_PERMISSIONS.read) &&
-    SHIPMENT_EXPORT_PERMISSION !== null &&
-    permissions.includes(SHIPMENT_EXPORT_PERMISSION)
+    permissions.includes("shipment.export") ||
+    permissions.includes(SHIPMENT_LIST_PERMISSIONS.read)
   );
 }
 

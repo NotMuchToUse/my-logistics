@@ -17,9 +17,7 @@ import { ShipmentExceptionActions } from "@/features/shipment-exceptions/compone
 import type { ShipmentExceptionActionsProps } from "@/features/shipment-exceptions/components/ShipmentExceptionActions";
 import type { useShipmentExceptions } from "@/features/shipment-exceptions/hooks/useShipmentExceptions";
 import type { ShipmentType } from "@/features/shipment-exceptions/types/shipment-exceptions.types";
-
 type ShipmentExceptionsHookState = ReturnType<typeof useShipmentExceptions>;
-
 export type ShipmentExceptionsTableProps = Pick<
   ShipmentExceptionsHookState,
   | "activeTab"
@@ -28,6 +26,7 @@ export type ShipmentExceptionsTableProps = Pick<
   | "isEmpty"
   | "isError"
   | "isLoading"
+  | "isProcessingAction"
   | "isRefreshing"
   | "isSearchEmpty"
   | "pagination"
@@ -37,12 +36,11 @@ export type ShipmentExceptionsTableProps = Pick<
 > & {
   onOpenReturn: NonNullable<ShipmentExceptionActionsProps["onOpenReturn"]>;
   onOpenForward: NonNullable<ShipmentExceptionActionsProps["onOpenForward"]>;
+  onApproveRedelivery: NonNullable<ShipmentExceptionActionsProps["onApproveRedelivery"]>;
 };
-
 function displayText(value: string | null | undefined): string {
   return typeof value === "string" && value.trim() !== "" ? value : "—";
 }
-
 function getShipmentTypeLabel(
   shipmentType: ShipmentType | undefined,
 ): string {
@@ -57,45 +55,37 @@ function getShipmentTypeLabel(
       return "Chưa có thông tin";
   }
 }
-
 function getCodLabel(value: number | string | null | undefined): string {
   if (value === null || value === undefined) {
     return "Chưa có thông tin";
   }
-
   if (typeof value === "number") {
     return Number.isFinite(value) && value >= 0
       ? formatVndCurrency(value)
       : "Dữ liệu COD không hợp lệ";
   }
-
   const normalizedValue = value.trim();
   if (!normalizedValue) {
     return "Chưa có thông tin";
   }
-
   if (!/^\d+(?:\.\d+)?$/.test(normalizedValue)) {
     return "Dữ liệu COD không hợp lệ";
   }
-
   const amount = Number(normalizedValue);
   return Number.isFinite(amount) && amount >= 0
     ? formatVndCurrency(amount)
     : "Dữ liệu COD không hợp lệ";
 }
-
 function getDeliveryAttemptLabel(
   value: number | undefined,
 ): string | number {
   if (value === undefined) {
     return "Chưa có thông tin";
   }
-
   return Number.isSafeInteger(value) && value >= 0
     ? value
     : "Dữ liệu không hợp lệ";
 }
-
 function getErrorPresentation(
   errorKind: ShipmentExceptionsHookState["errorKind"],
 ): { title: string; description: string } {
@@ -106,7 +96,6 @@ function getErrorPresentation(
         "Hiện chưa thể tải danh sách từ Backend. Vui lòng thử lại sau.",
     };
   }
-
   if (errorKind === "fixture") {
     return {
       title: "Dữ liệu vận đơn không hợp lệ",
@@ -114,13 +103,11 @@ function getErrorPresentation(
         "Không thể xác thực dữ liệu danh sách. Vui lòng thử tải lại.",
     };
   }
-
   return {
     title: "Không tải được danh sách vận đơn",
     description: "Đã xảy ra lỗi khi tải danh sách. Vui lòng thử lại.",
   };
 }
-
 function ShipmentTableSkeleton() {
   const skeletonRows = [
     "shipment-skeleton-1",
@@ -129,7 +116,6 @@ function ShipmentTableSkeleton() {
     "shipment-skeleton-4",
     "shipment-skeleton-5",
   ];
-
   return (
     <div role="status" aria-label="Đang tải danh sách vận đơn">
       <Table aria-busy="true" className="min-w-[52rem]">
@@ -178,7 +164,6 @@ function ShipmentTableSkeleton() {
     </div>
   );
 }
-
 export function ShipmentExceptionsTable({
   activeTab,
   capabilities,
@@ -186,26 +171,26 @@ export function ShipmentExceptionsTable({
   isEmpty,
   isError,
   isLoading,
+  isProcessingAction,
   isRefreshing,
   isSearchEmpty,
   pagination,
   retry,
   setPage,
   shipments,
+  onApproveRedelivery,
   onOpenReturn,
   onOpenForward,
 }: ShipmentExceptionsTableProps) {
   if (isLoading && shipments.length === 0) {
     return <ShipmentTableSkeleton />;
   }
-
   const errorPresentation = getErrorPresentation(errorKind);
   const retryButton = (
     <Button type="button" variant="outline" onClick={retry}>
       Thử lại
     </Button>
   );
-
   if (isError && shipments.length === 0) {
     return (
       <div role="alert">
@@ -218,7 +203,6 @@ export function ShipmentExceptionsTable({
       </div>
     );
   }
-
   if (isEmpty || shipments.length === 0) {
     return (
       <EmptyState
@@ -238,7 +222,6 @@ export function ShipmentExceptionsTable({
       />
     );
   }
-
   const rangeStart =
     pagination.total > 0
       ? (pagination.page - 1) * pagination.per_page + 1
@@ -247,7 +230,6 @@ export function ShipmentExceptionsTable({
     pagination.page * pagination.per_page,
     pagination.total,
   );
-
   return (
     <section className="min-w-0 space-y-3">
       {isError && (
@@ -262,13 +244,11 @@ export function ShipmentExceptionsTable({
           {retryButton}
         </div>
       )}
-
       {isRefreshing && (
         <p className="text-sm text-muted-foreground" role="status">
           Đang cập nhật danh sách vận đơn…
         </p>
       )}
-
       <Table
         aria-label={
           activeTab === "pending-return"
@@ -330,6 +310,8 @@ export function ShipmentExceptionsTable({
                 <ShipmentExceptionActions
                   shipment={shipment}
                   capabilities={capabilities}
+                  isProcessingAction={isProcessingAction}
+                  onApproveRedelivery={onApproveRedelivery}
                   onOpenReturn={onOpenReturn}
                   onOpenForward={onOpenForward}
                 />
@@ -338,7 +320,6 @@ export function ShipmentExceptionsTable({
           ))}
         </TableBody>
       </Table>
-
       {pagination.total > 0 && pagination.total_pages > 0 && (
         <nav
           className="flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between"

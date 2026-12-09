@@ -12,9 +12,7 @@ import { ShipmentExceptionsTable } from "@/features/shipment-exceptions/componen
 import type { ShipmentExceptionsTableProps } from "@/features/shipment-exceptions/components/ShipmentExceptionsTable";
 import type { useShipmentExceptions } from "@/features/shipment-exceptions/hooks/useShipmentExceptions";
 import type { ShipmentExceptionsTab } from "@/features/shipment-exceptions/types/shipment-exceptions.types";
-
 type ShipmentExceptionsHookState = ReturnType<typeof useShipmentExceptions>;
-
 export type ShipmentExceptionsTabsProps = Omit<
   ShipmentExceptionsTableProps,
   "activeTab"
@@ -22,6 +20,7 @@ export type ShipmentExceptionsTabsProps = Omit<
   Pick<
     ShipmentExceptionsHookState,
     | "activeTab"
+    | "actionNotice"
     | "dataSource"
     | "isReadOnlyMockPreview"
     | "refresh"
@@ -29,22 +28,23 @@ export type ShipmentExceptionsTabsProps = Omit<
     | "setActiveTab"
     | "setSearchTerm"
   >;
-
 function isShipmentExceptionsTab(value: string): value is ShipmentExceptionsTab {
   return value === "exceptions" || value === "pending-return";
 }
-
 export function ShipmentExceptionsTabs({
   activeTab,
+  actionNotice,
   capabilities,
   dataSource,
   errorKind,
   isEmpty,
   isError,
   isLoading,
+  isProcessingAction,
   isReadOnlyMockPreview,
   isRefreshing,
   isSearchEmpty,
+  onApproveRedelivery,
   onOpenForward,
   onOpenReturn,
   pagination,
@@ -63,8 +63,10 @@ export function ShipmentExceptionsTabs({
     isEmpty,
     isError,
     isLoading,
+    isProcessingAction,
     isRefreshing,
     isSearchEmpty,
+    onApproveRedelivery,
     onOpenForward,
     onOpenReturn,
     pagination,
@@ -72,17 +74,14 @@ export function ShipmentExceptionsTabs({
     setPage,
     shipments,
   };
-
   const handleTabChange = (value: string) => {
     if (isShipmentExceptionsTab(value)) {
       setActiveTab(value);
     }
   };
-
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
   };
-
   return (
     <div className="space-y-4">
       <Tabs value={activeTab} onValueChange={handleTabChange}>
@@ -104,7 +103,6 @@ export function ShipmentExceptionsTabs({
               Chờ chuyển hoàn
             </TabsTrigger>
           </TabsList>
-
           <div className="flex flex-col gap-2 sm:min-w-0 sm:flex-1 sm:flex-row sm:items-end sm:justify-end">
             <form
               aria-label="Tìm kiếm vận đơn"
@@ -141,7 +139,6 @@ export function ShipmentExceptionsTabs({
                 </Button>
               )}
             </form>
-
             <Button
               aria-label={
                 isRefreshing ? "Đang tải lại danh sách" : "Tải lại danh sách"
@@ -161,7 +158,18 @@ export function ShipmentExceptionsTabs({
             </Button>
           </div>
         </div>
-
+        {actionNotice && (
+          <div
+            className={`mt-4 rounded-md border p-3 text-sm ${
+              actionNotice.type === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-950"
+                : "border-destructive/30 bg-destructive/5 text-destructive"
+            }`}
+            role="status"
+          >
+            {actionNotice.message}
+          </div>
+        )}
         {dataSource === "mock" && (
           <p
             className="mt-4 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground"
@@ -172,7 +180,6 @@ export function ShipmentExceptionsTabs({
               : "Dữ liệu mô phỏng — chưa kết nối nghiệp vụ tạo vận đơn."}
           </p>
         )}
-
         <TabsContent className="mt-4 space-y-3" value="exceptions">
           <p className="text-sm text-muted-foreground">
             Theo dõi các vận đơn giao thất bại hoặc gặp sự cố cần xử lý.
@@ -181,7 +188,6 @@ export function ShipmentExceptionsTabs({
             <ShipmentExceptionsTable {...tableProps} />
           )}
         </TabsContent>
-
         <TabsContent className="mt-4 space-y-3" value="pending-return">
           <p className="text-sm text-muted-foreground">
             Theo dõi các vận đơn đang chờ xử lý chuyển hoàn.
