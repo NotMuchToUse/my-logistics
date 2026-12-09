@@ -76,23 +76,18 @@ final class IncidentCompensationService
         string $ipAddress,
         ?string $userAgent,
     ): array {
-        $branchId = $this->activeBranchId($scopeContext);
-        $branchId = $this->resolveIncidentBranchId($1, $shipment);
-
         if ($input['responsible_user_id'] !== null) {
             $this->incidentRepository->assertUserExists((int) $input['responsible_user_id']);
         }
 
-        return Database::transaction(function () use ($input, $scopeContext, $branchId, $actorId, $ipAddress, $userAgent): array {
+        return Database::transaction(function () use ($input, $scopeContext, $actorId, $ipAddress, $userAgent): array {
             $shipment = $this->incidentRepository->findShipmentForUpdate((string) $input['shipment_identifier']);
             if ($shipment === null) {
                 throw new ApiException('404_NOT_FOUND', 'Không tìm thấy vận đơn tương ứng.');
             }
 
-            $shipmentBranchId = $shipment['current_branch_id'] === null
-                ? (int) $shipment['origin_branch_id']
-                : (int) $shipment['current_branch_id'];
-            ScopeGuard::assertBranchAccess($scopeContext, $shipmentBranchId);
+            $branchId = $this->resolveIncidentBranchId($scopeContext, $shipment);
+            $shipmentBranchId = $branchId;
 
             if (in_array((string) $shipment['status'], ['cancelled', 'returned'], true)) {
                 throw new ApiException(
@@ -188,7 +183,7 @@ final class IncidentCompensationService
             }
 
             $branchId = (int) $incident['branch_id'];
-            $branchId = $this->resolveIncidentBranchId($1, $shipment);
+            $branchId = $this->resolveIncidentBranchId($scopeContext, $shipment);
 
             $oldStatus = (string) $incident['status'];
             $newStatus = (string) ($updates['status'] ?? $oldStatus);
@@ -257,7 +252,7 @@ final class IncidentCompensationService
             }
 
             $branchId = (int) $incident['branch_id'];
-            $branchId = $this->resolveIncidentBranchId($1, $shipment);
+            $branchId = $this->resolveIncidentBranchId($scopeContext, $shipment);
 
             if ((string) $incident['status'] !== 'reported') {
                 throw new ApiException(
@@ -345,7 +340,6 @@ final class IncidentCompensationService
         ?string $userAgent,
     ): array {
         $branchId = $this->activeBranchId($scopeContext);
-        $branchId = $this->resolveIncidentBranchId($1, $shipment);
 
         if ($validated['assigned_driver_id'] !== null) {
             $this->incidentRepository->assertUserExists((int) $validated['assigned_driver_id']);
@@ -360,7 +354,8 @@ final class IncidentCompensationService
             $shipmentBranchId = $shipment['current_branch_id'] === null
                 ? (int) $shipment['origin_branch_id']
                 : (int) $shipment['current_branch_id'];
-            ScopeGuard::assertBranchAccess($scopeContext, $shipmentBranchId);
+            $shipmentBranchId = $this->resolveIncidentBranchId($scopeContext, $shipment);
+            if ($branchId < 1) { $branchId = $shipmentBranchId; }
 
             if ((int) $shipment['version'] !== (int) $validated['version']) {
                 throw new ApiException('409_VERSION_CONFLICT', 'Vận đơn vừa được cập nhật bởi thao tác khác, vui lòng tải lại dữ liệu.');
@@ -674,7 +669,6 @@ final class IncidentCompensationService
         ?string $userAgent,
     ): array {
         $branchId = $this->activeBranchId($scopeContext);
-        $branchId = $this->resolveIncidentBranchId($1, $shipment);
 
         return Database::transaction(function () use ($input, $scopeContext, $branchId, $actorId, $ipAddress, $userAgent): array {
             $shipment = $this->incidentRepository->findShipmentForUpdate((string) $input['shipment_identifier']);
@@ -685,7 +679,8 @@ final class IncidentCompensationService
             $shipmentBranchId = $shipment['current_branch_id'] === null
                 ? (int) $shipment['origin_branch_id']
                 : (int) $shipment['current_branch_id'];
-            ScopeGuard::assertBranchAccess($scopeContext, $shipmentBranchId);
+            $shipmentBranchId = $this->resolveIncidentBranchId($scopeContext, $shipment);
+            if ($branchId < 1) { $branchId = $shipmentBranchId; }
 
             $shipmentId = (int) $shipment['id'];
             $approvalType = (string) $input['approval_type'];
@@ -787,7 +782,7 @@ final class IncidentCompensationService
             }
 
             $branchId = (int) $approval['branch_id'];
-            $branchId = $this->resolveIncidentBranchId($1, $shipment);
+            $branchId = $this->resolveIncidentBranchId($scopeContext, $shipment);
 
             if ((int) ($approval['requested_by'] ?? 0) === $actorId) {
                 throw new ApiException('403_FORBIDDEN', 'Không thể tự phê duyệt yêu cầu do chính mình tạo.');
@@ -988,6 +983,9 @@ final class IncidentCompensationService
     {
         $branchId = filter_var($scopeContext['active_branch_id'] ?? null, FILTER_VALIDATE_INT);
         if (($branchId === false) or ($branchId < 1)) {
+            if (!empty($scopeContext['is_hq_all']) || (($scopeContext['scope_type'] ?? '') === 'hq_all')) {
+                return 0;
+            }
             throw new ApiException('403_BRANCH_SCOPE', 'Thiếu chi nhánh đang làm việc hợp lệ.');
         }
 

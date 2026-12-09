@@ -54,7 +54,7 @@ export function BranchSwitcher() {
     };
 
     async function loadAllBranches() {
-      for (const endpoint of ["/api/v1/branches", "/api/v1/public/branches"]) {
+      for (const endpoint of ["/api/v1/branches?per_page=100", "/api/v1/public/branches"]) {
         try {
           const res = await fetch(`${baseUrl}${endpoint}`, { headers });
           if (!res.ok) continue;

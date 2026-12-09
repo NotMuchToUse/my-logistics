@@ -217,8 +217,13 @@ final class ShipmentIncidentRepository extends BaseRepository
         }
 
         $staff = [];
+        $seenStaffIds = [];
         foreach ($staffRows as $row) {
             $uId = (int) $row['id'];
+            if (isset($seenStaffIds[$uId])) {
+                continue;
+            }
+            $seenStaffIds[$uId] = true;
             $empCode = trim((string) ($row['employee_code'] ?? ''));
             if ($empCode === '') {
                 $empCode = 'NV' . $uId;
