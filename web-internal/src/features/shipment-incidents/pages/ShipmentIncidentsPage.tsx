@@ -10,9 +10,14 @@ import type { IncidentSession } from '../types/shipmentIncidents.types.ts';
 export function ShipmentIncidentsPage() {
   const auth = useAuthStore();
   const branch = useBranchScopeStore();
-  const canRead = USE_MOCK || auth.hasPermission('compensation.read');
-  const canCreate = USE_MOCK ? canRead : auth.hasPermission('compensation.create');
-  const canUpdate = USE_MOCK ? canRead : (auth.hasPermission('compensation.create') || auth.hasPermission('compensation.approve'));
+  const isSystemAdmin = auth.user?.user_type === 'system_dev' || auth.permissions.includes('*');
+  const canRead = USE_MOCK || isSystemAdmin || auth.hasPermission('shipment.read') || auth.hasPermission('compensation.read');
+  const canCreate = USE_MOCK
+    ? canRead
+    : (isSystemAdmin || auth.hasPermission('shipment.update_status') || auth.hasPermission('compensation.create'));
+  const canUpdate = USE_MOCK
+    ? canRead
+    : (isSystemAdmin || auth.hasPermission('shipment.update_status') || auth.hasPermission('compensation.create') || auth.hasPermission('compensation.approve'));
   const mockBranchId = branch.activeScope && ['branch', 'post_office'].includes(branch.activeScope.scope_type)
     ? branch.activeScope.branch_id
     : branch.scopes.find(scope => ['branch', 'post_office'].includes(scope.scope_type))?.branch_id ?? null;
