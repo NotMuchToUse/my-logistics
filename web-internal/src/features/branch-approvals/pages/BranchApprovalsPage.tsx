@@ -53,16 +53,20 @@ export function BranchApprovalsPage() {
   const activeBranchId = useBranchScopeStore((state) => state.activeBranchId);
   const activeScope = useBranchScopeStore((state) => state.activeScope);
   const roles = useAuthStore((state) => state.roles);
+
+  const isSystemAdmin = hasRole("system_admin");
   const canCreate =
-    hasRole("coordinator") &&
-    canAccessScopeAction(activeScope, "operate", roles);
+    isSystemAdmin ||
+    (hasRole("coordinator") &&
+      canAccessScopeAction(activeScope, "operate", roles));
   const canReview =
-    hasRole("branch_manager") &&
-    canAccessScopeAction(activeScope, "approve", roles);
-  const canInspectAll = hasRole("system_admin");
+    isSystemAdmin ||
+    (hasRole("branch_manager") &&
+      canAccessScopeAction(activeScope, "approve", roles));
   const canAccess =
-    (canCreate || canReview || canInspectAll) &&
+    (canCreate || canReview || isSystemAdmin) &&
     canAccessScopeAction(activeScope, "view", roles);
+
   const [approvals, setApprovals] = useState<BranchApproval[]>([]);
   const [filters, setFilters] =
     useState<BranchApprovalFilters>(INITIAL_FILTERS);
@@ -75,10 +79,10 @@ export function BranchApprovalsPage() {
   const branches = useMemo<ApprovalBranchOption[]>(() => {
     const options = new Map<number, ApprovalBranchOption>();
     for (const scope of scopes) {
-      if (
-        scope.branch_id === null ||
-        !canAccessScopeAction(scope, "operate", roles)
-      ) continue;
+      if (scope.branch_id === null) continue;
+      if (!isSystemAdmin && !canAccessScopeAction(scope, "operate", roles)) {
+        continue;
+      }
       const fallback = FALLBACK_APPROVAL_BRANCHES.find(
         (branch) => branch.id === scope.branch_id,
       );
@@ -95,7 +99,7 @@ export function BranchApprovalsPage() {
     if (
       options.size === 0 &&
       activeBranchId !== null &&
-      canAccessScopeAction(activeScope, "operate", roles)
+      (isSystemAdmin || canAccessScopeAction(activeScope, "operate", roles))
     ) {
       const fallback = FALLBACK_APPROVAL_BRANCHES.find(
         (branch) => branch.id === activeBranchId,
@@ -106,12 +110,18 @@ export function BranchApprovalsPage() {
         name: fallback?.name ?? `Chi nhánh #${activeBranchId}`,
       });
     }
+
+    if (options.size === 0 && isSystemAdmin) {
+      for (const fallback of FALLBACK_APPROVAL_BRANCHES) {
+        options.set(fallback.id, fallback);
+      }
+    }
     return [...options.values()];
-  }, [activeBranchId, activeScope, roles, scopes]);
+  }, [activeBranchId, activeScope, isSystemAdmin, roles, scopes]);
 
   const canAccessApprovalScope = useCallback(
     (approval: BranchApproval, action: "view" | "approve") =>
-      roles.includes("system_admin") ||
+      isSystemAdmin ||
       scopes.some((scope) => {
         const coversBranch =
           scope.scope_type === "hq_all" ||
@@ -119,8 +129,9 @@ export function BranchApprovalsPage() {
           scope.branch_id === approval.branch_id;
         return coversBranch && canAccessScopeAction(scope, action, roles);
       }),
-    [roles, scopes],
+    [isSystemAdmin, roles, scopes],
   );
+
   const visibleApprovals = approvals.filter((approval) =>
     canAccessApprovalScope(approval, "view"),
   );
@@ -349,7 +360,7 @@ export function BranchApprovalsPage() {
                         title={approval.review_note}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Có ghi chú
+                        {approval.review_note}
                       </span>
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>

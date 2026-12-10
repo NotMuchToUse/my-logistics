@@ -244,7 +244,13 @@ final class ShipmentRepository extends BaseRepository
     {
         $parameters = [];
         $conditions = ['s.deleted_at IS NULL'];
-        $conditions[] = ScopeGuard::buildBranchWhereClause($scopeContext, 's.current_branch_id', $parameters);
+        $branchClause = ScopeGuard::buildBranchWhereClause($scopeContext, 's.current_branch_id', $parameters);
+        if ($branchClause === '1 = 1') {
+            $conditions[] = '1 = 1';
+        } else {
+            $warehouseClause = ScopeGuard::applyWarehouseFilter($scopeContext, 's.current_warehouse_id', $parameters);
+            $conditions[] = '(' . $branchClause . ' OR ' . $warehouseClause . ')';
+        }
 
         if ($filters->status !== null) {
             $conditions[] = 's.status = :status';

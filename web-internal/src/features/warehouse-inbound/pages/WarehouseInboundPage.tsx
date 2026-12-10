@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { FileCheck2, LoaderCircle, PackageCheck, ScanBarcode } from "lucide-react";
+import { AlertTriangle, FileCheck2, LoaderCircle, PackageCheck, ScanBarcode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,14 @@ import {
 } from "../api/warehouse-inbound.api";
 import type { WarehouseInboundType } from "../types/warehouse-inbound.types";
 
+const SHIPMENT_STATUS_LABELS: Record<string, string> = {
+  in_warehouse: "Đã nhập kho",
+  bagged: "Đã đóng túi",
+  in_transit: "Đang trung chuyển",
+  out_for_delivery: "Đang giao hàng",
+  pending_return: "Chờ chuyển hoàn",
+};
+
 function getErrorMessage(error: unknown): string {
   if (typeof error === "object" && error !== null && "error" in error) {
     const apiError = error.error;
@@ -45,6 +53,8 @@ export function WarehouseInboundPage() {
   const [scanning, setScanning] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const items = receipt?.items ?? [];
 
   useEffect(() => {
     let active = true;
@@ -89,7 +99,7 @@ export function WarehouseInboundPage() {
   }, [barcode, inboundType, receipt, scanning, warehouseId]);
 
   const confirm = useCallback(async () => {
-    if (!receipt || receipt.items.length === 0 || confirming) return;
+    if (!receipt || items.length === 0 || confirming) return;
     setConfirming(true);
     setErrorMessage(null);
     try {
@@ -99,7 +109,7 @@ export function WarehouseInboundPage() {
     } finally {
       setConfirming(false);
     }
-  }, [confirming, receipt]);
+  }, [confirming, items.length, receipt]);
 
   const canScan = warehouseId !== null && receipt?.status !== "confirmed";
 
@@ -136,7 +146,7 @@ export function WarehouseInboundPage() {
             <Select
               value={inboundType}
               onValueChange={(value) => setInboundType(value as WarehouseInboundType)}
-              disabled={Boolean(receipt && receipt.items.length > 0) || scanning}
+              disabled={!canScan || scanning || loading}
             >
               <SelectTrigger id="inbound-source">
                 <SelectValue />
@@ -179,7 +189,7 @@ export function WarehouseInboundPage() {
             <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
               <LoaderCircle className="h-4 w-4 animate-spin" /> Đang tải phiếu nhập kho.
             </div>
-          ) : !receipt || receipt.items.length === 0 ? (
+          ) : !receipt || items.length === 0 ? (
             <p className="text-sm text-muted-foreground">Chưa có vận đơn trong phiếu nhập đang mở.</p>
           ) : (
             <div className="overflow-x-auto">
@@ -189,11 +199,20 @@ export function WarehouseInboundPage() {
                   <th className="p-3">Trạng thái</th><th className="p-3">Thời điểm quét</th>
                 </tr></thead>
                 <tbody>
-                  {receipt.items.map((item) => (
+                  {items.map((item) => (
                     <tr key={item.id} className="border-b last:border-0">
-                      <td className="p-3 font-mono">{item.tracking_code}</td>
+                      <td className="p-3 font-mono">
+                        <div className="flex items-center gap-2">
+                          <span>{item.tracking_code}</span>
+                          {Boolean(item.is_wrong_route) ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-sans text-amber-800">
+                              <AlertTriangle className="h-3 w-3" /> Sai tuyến
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
                       <td className="p-3">{WAREHOUSE_INBOUND_OPTIONS.find((option) => option.value === item.inbound_source_type)?.label ?? item.inbound_source_type}</td>
-                      <td className="p-3">{item.status}</td>
+                      <td className="p-3">{SHIPMENT_STATUS_LABELS[item.status] ?? item.status}</td>
                       <td className="p-3">{formatDateTime(item.scanned_at)}</td>
                     </tr>
                   ))}
@@ -203,7 +222,7 @@ export function WarehouseInboundPage() {
           )}
           <Button
             type="button"
-            disabled={!receipt || receipt.items.length === 0 || receipt.status === "confirmed" || confirming || scanning}
+            disabled={!receipt || items.length === 0 || receipt.status === "confirmed" || confirming || scanning}
             onClick={() => void confirm()}
           >
             {confirming ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <FileCheck2 className="mr-2 h-4 w-4" />}

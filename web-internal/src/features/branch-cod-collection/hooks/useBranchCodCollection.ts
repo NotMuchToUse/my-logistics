@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import {
@@ -216,7 +216,7 @@ export function useBranchCodCollection() {
   const current = currentCollection ? historyCollections.find((item) => item.id === currentCollection.public_id) ?? null : null;
 
   return {
-    isMockMode: true,
+    isMockMode: false,
     hasRead,
     hasCollect,
     scope,
@@ -246,3 +246,4 @@ export function useBranchCodCollection() {
     startNewCollection: (): ActionResult => { setCurrentCollection(null); setScanned([]); return { ok: true }; },
   };
 }
+

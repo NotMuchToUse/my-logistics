@@ -183,6 +183,9 @@ function WarehouseBagsContent() {
       .finally(() => setSaving(false));
   }
 
+  const scopedOriginWarehouses = activeWarehouseId ? warehouses.filter((warehouse) => warehouse.id === activeWarehouseId) : warehouses;
+  const originWarehouses = scopedOriginWarehouses.length > 0 ? scopedOriginWarehouses : warehouses;
+
   const warehouseName = (id: number) => warehouses.find((warehouse) => warehouse.id === id)?.name ?? `Kho #${id}`;
 
   if (loading && warehouses.length === 0) {
@@ -219,8 +222,8 @@ function WarehouseBagsContent() {
               <form className="grid gap-4 sm:grid-cols-2" onSubmit={(event) => void handleCreateBag(event)}>
                 <div className="space-y-2">
                   <Label htmlFor="bag-origin">Kho xuất</Label>
-                  <select id="bag-origin" className="h-10 w-full rounded-md border bg-background px-3" value={originWarehouseId} onChange={(event) => setOriginWarehouseId(event.target.value)}>
-                    {warehouses.map((warehouse) => <option key={warehouse.public_id} value={warehouse.id}>{warehouse.code} — {warehouse.name}</option>)}
+                  <select id="bag-origin" className="h-10 w-full rounded-md border bg-background px-3" value={originWarehouseId} onChange={(event) => { const nextOriginId = event.target.value; setOriginWarehouseId(nextOriginId); if (destinationWarehouseId === nextOriginId) { const nextDest = warehouses.find((warehouse) => String(warehouse.id) !== nextOriginId); setDestinationWarehouseId(nextDest ? String(nextDest.id) : ""); } }}>
+                    {originWarehouses.map((warehouse) => <option key={warehouse.public_id} value={warehouse.id}>{warehouse.code} — {warehouse.name}</option>)}
                   </select>
                 </div>
                 <div className="space-y-2">

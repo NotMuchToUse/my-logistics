@@ -177,6 +177,7 @@ final class BranchScopeMiddleware implements MiddlewareInterface
                 }
 
                 if ($scope['scope_type'] === 'warehouse') {
+                    $allowedBranchIds[] = $activeBranchId;
                     $allowedWarehouseIds = [
                         ...$allowedWarehouseIds,
                         ...$scope['allowed_warehouse_ids'],
@@ -363,7 +364,7 @@ final class BranchScopeMiddleware implements MiddlewareInterface
 
             $scopes[] = [
                 'scope_type' => 'warehouse',
-                'allowed_branch_ids' => [],
+                'allowed_branch_ids' => [$branchId],
                 'allowed_warehouse_ids' => [$warehouseId],
                 'header_branch_ids' => [$branchId],
             ];

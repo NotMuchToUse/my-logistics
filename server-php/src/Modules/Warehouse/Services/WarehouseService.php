@@ -16,9 +16,7 @@ final class WarehouseService
 
     public function __construct(private readonly WarehouseRepository $repository)
     {
-    }
-
-    /**
+    }    /**
      * @param array<string, mixed> $query
      * @param array<string, mixed> $scopeContext
      * @return array<string, mixed>
@@ -39,10 +37,11 @@ final class WarehouseService
                 $destinationBranchId = (int) $shipment['destination_branch_id'];
             }
             if ($originWarehouseId === null) {
+                $allowedWhIds = $this->resolveAllowedWarehouseIds($scopeContext);
                 if ($shipment['current_warehouse_id'] !== null) {
                     $originWarehouseId = (int) $shipment['current_warehouse_id'];
-                } elseif (!empty($scopeContext['allowed_warehouse_ids'])) {
-                    $originWarehouseId = (int) $scopeContext['allowed_warehouse_ids'][0];
+                } elseif (!empty($allowedWhIds)) {
+                    $originWarehouseId = $allowedWhIds[0];
                 } elseif ($shipment['current_branch_id'] !== null) {
                     $primaryWh = $this->repository->findPrimaryWarehouseByBranchId((int) $shipment['current_branch_id']);
                     if ($primaryWh !== null) {
@@ -241,9 +240,7 @@ final class WarehouseService
             'wrong_route_count' => $wrongRouteCount,
             'items' => $items,
         ];
-    }
-
-    /**
+    }    /**
      * @param list<array{tracking_code: string, inbound_source_type: string}> $scanItems
      * @param array<string, mixed> $scopeContext
      * @return array<string, mixed>
@@ -282,27 +279,7 @@ final class WarehouseService
                 $userId,
             );
             $this->repository->recalculateReceiptTotals($receiptId, $userId);
-
-            if (!empty($receipt['vehicle_id'])) {
-                $vehicleId = (int) $receipt['vehicle_id'];
-                $vehicle = $this->repository->findVehicleById($vehicleId);
-                if ($vehicle !== null) {
-                    $totalWeightGram = 0;
-                    foreach ($activeItems as $it) {
-                        $totalWeightGram += $it['shipment_id'] !== null
-                            ? (int) ($it['chargeable_weight_gram'] ?? 0)
-                            : (int) ($it['bag_weight_gram'] ?? 0);
-                    }
-                    $maxPayloadGram = (int) round(((float) $vehicle['max_payload_kg']) * 1000);
-                    if ($maxPayloadGram > 0 && $totalWeightGram > $maxPayloadGram) {
-                        throw new ApiException(
-                            '422_VALIDATION_ERROR',
-                            "Tổng trọng lượng xuất ({$totalWeightGram}g) vượt quá tải trọng tối đa của xe {$vehicle['plate_number']} ({$maxPayloadGram}g).",
-                        );
-                    }
-                    $this->repository->updateVehicleStatus($vehicleId, 'in_transit', $userId);
-                }
-            }
+            $this->repository->bumpReceiptVersion($receiptId, $userId);
 
             $updatedReceipt = $this->repository->findReceiptByPublicId($publicId, false);
             $items = $this->repository->listReceiptItems($receiptId);
@@ -399,9 +376,7 @@ final class WarehouseService
                 'items' => $items,
             ];
         });
-    }
-
-    /**
+    }    /**
      * @param array{unlock_reason: string, version: int} $payload
      * @param array<string, mixed> $scopeContext
      * @param array<string, mixed> $auth
@@ -434,9 +409,10 @@ final class WarehouseService
                 throw new ApiException('404_NOT_FOUND', 'Không tìm thấy phiếu kho.');
             }
 
-            $this->assertWarehouseInScope((int) $receipt['warehouse_id'], $scopeContext);
+            $warehouse = $this->assertWarehouseInScope((int) $receipt['warehouse_id'], $scopeContext);
+            $receiptType = (string) $receipt['receipt_type'];
 
-            if (!in_array((string) $receipt['receipt_type'], ['outbound_linehaul', 'outbound_delivery'], true)) {
+            if (!in_array($receiptType, ['outbound_linehaul', 'outbound_delivery'], true)) {
                 throw new ApiException(
                     '422_VALIDATION_ERROR',
                     'Chỉ hỗ trợ mở khóa cho phiếu xuất kho trung chuyển hoặc xuất kho giao hàng.',
@@ -465,6 +441,95 @@ final class WarehouseService
             }
 
             $receiptId = (int) $receipt['id'];
+            $warehouseId = (int) $warehouse['id'];
+            $branchId = (int) $warehouse['branch_id'];
+            $activeItems = $this->repository->listReceiptItems($receiptId, false);
+
+            if ($receiptType === 'outbound_delivery') {
+                foreach ($activeItems as $item) {
+                    if (empty($item['tracking_code'])) {
+                        continue;
+                    }
+                    $shipment = $this->repository->findShipmentByTrackingCode((string) $item['tracking_code'], true);
+                    if ($shipment !== null && (string) $shipment['status'] === 'out_for_delivery') {
+                        $this->repository->updateShipmentWarehouseLocation(
+                            (int) $shipment['id'],
+                            $branchId,
+                            $warehouseId,
+                            'in_warehouse',
+                            $userId,
+                            true,
+                        );
+                        $this->repository->insertShipmentStatusHistory(
+                            (int) $shipment['id'],
+                            'out_for_delivery',
+                            'in_warehouse',
+                            $branchId,
+                            $warehouseId,
+                            $userId,
+                            "Mở khóa phiếu xuất giao hàng ({$receipt['receipt_code']}): {$payload['unlock_reason']}",
+                        );
+                    }
+                }
+            } else {
+                foreach ($activeItems as $item) {
+                    if ($item['shipment_id'] !== null && !empty($item['tracking_code'])) {
+                        $shipment = $this->repository->findShipmentByTrackingCode((string) $item['tracking_code'], true);
+                        if ($shipment !== null && (string) $shipment['status'] === 'in_transit') {
+                            $this->repository->updateShipmentWarehouseLocation(
+                                (int) $shipment['id'],
+                                $branchId,
+                                $warehouseId,
+                                'in_warehouse',
+                                $userId,
+                                true,
+                            );
+                            $this->repository->insertShipmentStatusHistory(
+                                (int) $shipment['id'],
+                                'in_transit',
+                                'in_warehouse',
+                                $branchId,
+                                $warehouseId,
+                                $userId,
+                                "Mở khóa phiếu xuất trung chuyển ({$receipt['receipt_code']}): {$payload['unlock_reason']}",
+                            );
+                        }
+                    } elseif ($item['bag_id'] !== null) {
+                        $bagId = (int) $item['bag_id'];
+                        $this->repository->markBagSealed($bagId, $userId);
+                        foreach ($this->repository->listBagItems($bagId, true) as $bagShipment) {
+                            $sId = (int) $bagShipment['shipment_id'];
+                            if ((string) $bagShipment['shipment_status'] === 'in_transit') {
+                                $this->repository->updateShipmentWarehouseLocation(
+                                    $sId,
+                                    $branchId,
+                                    $warehouseId,
+                                    'bagged',
+                                    $userId,
+                                    true,
+                                );
+                                $this->repository->insertShipmentStatusHistory(
+                                    $sId,
+                                    'in_transit',
+                                    'bagged',
+                                    $branchId,
+                                    $warehouseId,
+                                    $userId,
+                                    "Mở khóa phiếu xuất trung chuyển ({$receipt['receipt_code']}), túi Seal {$item['bag_code']} quay lại kho {$warehouse['code']}",
+                                );
+                            }
+                        }
+                    }
+                }
+
+                if (!empty($receipt['vehicle_id'])) {
+                    $vehicle = $this->repository->findVehicleById((int) $receipt['vehicle_id']);
+                    if ($vehicle !== null && (string) $vehicle['status'] === 'in_transit') {
+                        $this->repository->updateVehicleStatus((int) $vehicle['id'], 'available', $userId);
+                    }
+                }
+            }
+
             $this->repository->unlockReceipt($receiptId, $userId, $payload['unlock_reason']);
 
             $updated = $this->repository->findReceiptByPublicId($publicId, false);
@@ -472,7 +537,7 @@ final class WarehouseService
 
             $this->repository->insertAuditLog(
                 $userId,
-                (int) $receipt['branch_id'],
+                $branchId,
                 'unlock_warehouse_receipt',
                 'warehouse_receipts',
                 $receiptId,
@@ -885,7 +950,15 @@ final class WarehouseService
         $allowedWhIds = $this->resolveAllowedWarehouseIds($scopeContext);
         $allowedBranchIds = $this->resolveAllowedBranchIds($scopeContext);
 
-        $warehousesRaw = $this->repository->listActiveWarehouses($allowedWhIds);
+        $warehousesRaw = $this->repository->listActiveWarehouses(null);
+        if ($allowedWhIds !== null && $allowedWhIds !== []) {
+            usort($warehousesRaw, static function (array $a, array $b) use ($allowedWhIds): int {
+                $aIn = in_array((int) $a['id'], $allowedWhIds, true) ? 0 : 1;
+                $bIn = in_array((int) $b['id'], $allowedWhIds, true) ? 0 : 1;
+
+                return $aIn !== $bIn ? ($aIn <=> $bIn) : ((int) $a['id'] <=> (int) $b['id']);
+            });
+        }
         $warehouses = array_map(static fn (array $w): array => [
             'id' => (int) $w['id'],
             'code' => $w['code'],
@@ -893,6 +966,9 @@ final class WarehouseService
         ], $warehousesRaw);
 
         $vehiclesRaw = $this->repository->listVehicles($allowedBranchIds);
+        if ($vehiclesRaw === [] && $allowedBranchIds !== null) {
+            $vehiclesRaw = $this->repository->listVehicles(null);
+        }
         $vehicles = array_map(static fn (array $v): array => [
             'id' => (int) $v['id'],
             'plate_number' => $v['plate_number'],
@@ -944,9 +1020,7 @@ final class WarehouseService
             'sealed_bags' => $sealedBags,
             'routing_rules' => $routingRules,
         ];
-    }
-
-    /**
+    }    /**
      * @param array<string, mixed> $payload
      * @param array<string, mixed> $scopeContext
      * @return array<string, mixed>
@@ -970,8 +1044,8 @@ final class WarehouseService
 
         if ($payload['transport_mode'] === 'vehicle') {
             $vehicle = $this->repository->findVehicleById((int) $payload['vehicle_id']);
-            if ($vehicle === null || (string) $vehicle['status'] === 'retired') {
-                throw new ApiException('404_NOT_FOUND', 'Không tìm thấy phương tiện vận chuyển hợp lệ.');
+            if ($vehicle === null || in_array((string) $vehicle['status'], ['retired', 'maintenance'], true)) {
+                throw new ApiException('404_NOT_FOUND', 'Không tìm thấy phương tiện vận chuyển sẵn sàng.');
             }
         } else {
             $partner = $this->repository->findPartnerById((int) $payload['partner_id']);
@@ -1001,6 +1075,9 @@ final class WarehouseService
             if ($payload['items'] !== []) {
                 $this->performOutboundLinehaulScan($receiptId, $receiptCode, $warehouse, $payload['items'], $userId);
                 $this->repository->recalculateReceiptTotals($receiptId, $userId);
+                if ($payload['transport_mode'] === 'vehicle' && $payload['vehicle_id'] !== null) {
+                    $this->assertLinehaulVehicleCapacity((int) $payload['vehicle_id'], $receiptId, false, $userId);
+                }
             }
 
             $receipt = $this->repository->findReceiptByPublicId($publicId, false);
@@ -1028,9 +1105,7 @@ final class WarehouseService
                 'items' => $items,
             ];
         });
-    }
-
-    /**
+    }    /**
      * @param list<array{item_type: string, code: string}> $scanItems
      * @param array<string, mixed> $scopeContext
      * @return array<string, mixed>
@@ -1061,6 +1136,11 @@ final class WarehouseService
 
             $this->performOutboundLinehaulScan($receiptId, (string) $receipt['receipt_code'], $warehouse, $scanItems, $userId);
             $this->repository->recalculateReceiptTotals($receiptId, $userId);
+
+            if (!empty($receipt['vehicle_id'])) {
+                $this->assertLinehaulVehicleCapacity((int) $receipt['vehicle_id'], $receiptId, false, $userId);
+            }
+
             $this->repository->bumpReceiptVersion($receiptId, $userId);
 
             $updated = $this->repository->findReceiptByPublicId($publicId, false);
@@ -1083,9 +1163,7 @@ final class WarehouseService
                 'items' => $items,
             ];
         });
-    }
-
-    /**
+    }    /**
      * @param array{version: ?int, note: ?string} $payload
      * @param array<string, mixed> $scopeContext
      * @return array<string, mixed>
@@ -1134,28 +1212,64 @@ final class WarehouseService
 
             foreach ($activeItems as $item) {
                 if ($item['shipment_id'] !== null && !empty($item['tracking_code'])) {
-                    $shipment = $this->repository->findShipmentByTrackingCode((string) $item['tracking_code'], true);
-                    if ($shipment !== null) {
-                        $fromStatus = (string) $shipment['status'];
-                        $this->repository->updateShipmentWarehouseLocation(
-                            (int) $shipment['id'],
-                            $branchId,
-                            null,
-                            'in_transit',
-                            $userId,
-                        );
-                        $this->repository->insertShipmentStatusHistory(
-                            (int) $shipment['id'],
-                            $fromStatus,
-                            'in_transit',
-                            $branchId,
-                            $warehouseId,
-                            $userId,
-                            "Xuất kho trung chuyển ({$receipt['receipt_code']}) từ kho {$warehouse['code']}",
+                    $trackingCode = (string) $item['tracking_code'];
+                    $shipment = $this->repository->findShipmentByTrackingCode($trackingCode, true);
+                    if ($shipment === null) {
+                        throw new ApiException('404_NOT_FOUND', "Không tìm thấy vận đơn {$trackingCode}.");
+                    }
+
+                    $fromStatus = (string) $shipment['status'];
+                    if (!in_array($fromStatus, self::PACKABLE_SHIPMENT_STATUSES, true)) {
+                        throw new ApiException(
+                            '422_VALIDATION_ERROR',
+                            "Vận đơn {$trackingCode} đang ở trạng thái '{$fromStatus}', không thể chốt xuất trung chuyển.",
                         );
                     }
+
+                    if ($shipment['current_warehouse_id'] !== null && (int) $shipment['current_warehouse_id'] !== $warehouseId) {
+                        throw new ApiException(
+                            '422_VALIDATION_ERROR',
+                            "Vận đơn {$trackingCode} không còn nằm tại kho {$warehouse['code']}.",
+                        );
+                    }
+
+                    $this->repository->updateShipmentWarehouseLocation(
+                        (int) $shipment['id'],
+                        $branchId,
+                        null,
+                        'in_transit',
+                        $userId,
+                        true,
+                    );
+                    $this->repository->insertShipmentStatusHistory(
+                        (int) $shipment['id'],
+                        $fromStatus,
+                        'in_transit',
+                        $branchId,
+                        $warehouseId,
+                        $userId,
+                        "Xuất kho trung chuyển ({$receipt['receipt_code']}) từ kho {$warehouse['code']}",
+                    );
                 } elseif ($item['bag_id'] !== null) {
                     $bagId = (int) $item['bag_id'];
+                    $bagCode = (string) ($item['bag_code'] ?? "ID {$bagId}");
+                    $bag = $this->repository->findBagBySealOrCode($bagCode, true);
+                    if ($bag === null) {
+                        throw new ApiException('404_NOT_FOUND', "Không tìm thấy túi hàng {$bagCode}.");
+                    }
+                    if ((string) $bag['status'] !== 'sealed') {
+                        throw new ApiException(
+                            '422_VALIDATION_ERROR',
+                            "Túi hàng {$bagCode} đang ở trạng thái '{$bag['status']}', không thể chốt xuất trung chuyển.",
+                        );
+                    }
+                    if ((int) $bag['origin_warehouse_id'] !== $warehouseId) {
+                        throw new ApiException(
+                            '422_VALIDATION_ERROR',
+                            "Túi hàng {$bagCode} không thuộc kho xuất {$warehouse['code']}.",
+                        );
+                    }
+
                     $this->repository->markBagInTransit($bagId, $userId);
                     foreach ($this->repository->listBagItems($bagId, true) as $bagShipment) {
                         $sId = (int) $bagShipment['shipment_id'];
@@ -1166,6 +1280,7 @@ final class WarehouseService
                             null,
                             'in_transit',
                             $userId,
+                            true,
                         );
                         $this->repository->insertShipmentStatusHistory(
                             $sId,
@@ -1174,13 +1289,18 @@ final class WarehouseService
                             $branchId,
                             $warehouseId,
                             $userId,
-                            "Túi Seal {$item['bag_code']} xuất trung chuyển theo phiếu {$receipt['receipt_code']}",
+                            "Túi Seal {$bagCode} xuất trung chuyển theo phiếu {$receipt['receipt_code']}",
                         );
                     }
                 }
             }
 
             $this->repository->recalculateReceiptTotals($receiptId, $userId);
+
+            if (!empty($receipt['vehicle_id'])) {
+                $this->assertLinehaulVehicleCapacity((int) $receipt['vehicle_id'], $receiptId, true, $userId);
+            }
+
             $this->repository->confirmReceipt($receiptId, $userId, $payload['note']);
             $updated = $this->repository->findReceiptByPublicId($publicId, false);
             $items = $this->repository->listReceiptItems($receiptId);
@@ -1553,6 +1673,36 @@ final class WarehouseService
             'updated_at' => $row['updated_at'] ?? null,
             'items' => $items,
         ];
+    }    private function assertLinehaulVehicleCapacity(
+        int $vehicleId,
+        int $receiptId,
+        bool $markInTransit,
+        int $userId,
+    ): void {
+        $vehicle = $this->repository->findVehicleById($vehicleId);
+        if ($vehicle === null || in_array((string) $vehicle['status'], ['retired', 'maintenance'], true)) {
+            throw new ApiException('404_NOT_FOUND', 'Phương tiện vận chuyển không tồn tại hoặc không sẵn sàng.');
+        }
+
+        $activeItems = $this->repository->listReceiptItems($receiptId, false);
+        $totalWeightGram = 0;
+        foreach ($activeItems as $it) {
+            $totalWeightGram += $it['shipment_id'] !== null
+                ? (int) ($it['chargeable_weight_gram'] ?? 0)
+                : (int) ($it['bag_weight_gram'] ?? 0);
+        }
+
+        $maxPayloadGram = (int) round(((float) $vehicle['max_payload_kg']) * 1000);
+        if ($maxPayloadGram > 0 && $totalWeightGram > $maxPayloadGram) {
+            throw new ApiException(
+                '422_VALIDATION_ERROR',
+                "Tổng trọng lượng xuất ({$totalWeightGram}g) vượt quá tải trọng tối đa của xe {$vehicle['plate_number']} ({$maxPayloadGram}g).",
+            );
+        }
+
+        if ($markInTransit) {
+            $this->repository->updateVehicleStatus($vehicleId, 'in_transit', $userId);
+        }
     }
 
     /**
@@ -1567,7 +1717,6 @@ final class WarehouseService
         int $userId,
     ): void {
         $warehouseId = (int) $warehouse['id'];
-        $branchId = (int) $warehouse['branch_id'];
 
         foreach ($scanItems as $item) {
             $type = $item['item_type'];
@@ -1578,10 +1727,10 @@ final class WarehouseService
                 if ($bag === null) {
                     throw new ApiException('404_NOT_FOUND', "Không tìm thấy túi hàng Seal {$code}.");
                 }
-                if (!in_array((string) $bag['status'], ['sealed', 'in_transit'], true)) {
+                if ((string) $bag['status'] !== 'sealed') {
                     throw new ApiException(
                         '422_VALIDATION_ERROR',
-                        "Túi hàng {$code} chưa được niêm phong Seal (trạng thái hiện tại: '{$bag['status']}').",
+                        "Túi hàng {$code} phải ở trạng thái đã niêm phong 'sealed' (hiện tại: '{$bag['status']}').",
                     );
                 }
                 if ((int) $bag['origin_warehouse_id'] !== $warehouseId) {
@@ -1593,6 +1742,9 @@ final class WarehouseService
                 $bagId = (int) $bag['id'];
                 if ($this->repository->hasActiveBagInReceipt($receiptId, $bagId)) {
                     throw new ApiException('422_VALIDATION_ERROR', "Túi hàng {$code} đã có trong phiếu {$receiptCode}.");
+                }
+                if ($this->repository->hasActiveBagInOpenLinehaulReceipt($bagId)) {
+                    throw new ApiException('422_VALIDATION_ERROR', "Túi hàng {$code} đang nằm trong một phiếu xuất trung chuyển nháp khác.");
                 }
                 $this->repository->insertReceiptItem($receiptId, null, null, false, $userId, $bagId);
             } else {
@@ -1616,6 +1768,9 @@ final class WarehouseService
                 }
                 if ($this->repository->hasActiveShipmentInReceipt($receiptId, $shipmentId)) {
                     throw new ApiException('422_VALIDATION_ERROR', "Vận đơn {$code} đã có trong phiếu {$receiptCode}.");
+                }
+                if ($this->repository->hasActiveShipmentInOpenDeliveryReceipt($shipmentId)) {
+                    throw new ApiException('422_VALIDATION_ERROR', "Vận đơn {$code} đang nằm trong một phiếu xuất giao hàng nháp.");
                 }
 
                 $routing = $this->evaluateRoute($warehouseId, (int) $shipment['destination_branch_id'], null);
@@ -1754,6 +1909,25 @@ final class WarehouseService
      * @param array<string, mixed> $scopeContext
      * @return array{items: list<array<string, mixed>>, total: int}
      */
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function listNetworkWarehouses(): array
+    {
+        $rows = $this->repository->listActiveWarehouses(null);
+
+        return array_map(static fn (array $w): array => [
+            'id' => (int) $w['id'],
+            'public_id' => $w['public_id'],
+            'branch_id' => (int) $w['branch_id'],
+            'code' => $w['code'],
+            'name' => $w['name'],
+            'warehouse_type' => $w['warehouse_type'],
+            'branch_code' => $w['branch_code'] ?? null,
+            'branch_name' => $w['branch_name'] ?? null,
+        ], $rows);
+    }
+
     public function listBags(array $filters, array $scopeContext): array
     {
         $allowedWarehouseIds = $this->resolveAllowedWarehouseIds($scopeContext);
@@ -2126,9 +2300,7 @@ final class WarehouseService
                 'items' => $items,
             ];
         });
-    }
-
-    /**
+    }    /**
      * @param array<string, mixed> $warehouse
      * @param list<array{tracking_code: string, inbound_source_type: string}> $scanItems
      * @return list<array<string, mixed>>
@@ -2162,10 +2334,24 @@ final class WarehouseService
                 );
             }
 
+            if ($fromStatus === 'bagged') {
+                throw new ApiException(
+                    '422_VALIDATION_ERROR',
+                    "Vận đơn {$trackingCode} đang đóng trong túi Seal, vui lòng thao tác mở niêm phong túi thay vì quét nhập lẻ.",
+                );
+            }
+
             if ($this->repository->hasActiveShipmentInReceipt($receiptId, $shipmentId)) {
                 throw new ApiException(
                     '422_VALIDATION_ERROR',
                     "Vận đơn {$trackingCode} đã tồn tại trong phiếu nhập kho {$receiptCode}.",
+                );
+            }
+
+            if ($this->repository->hasActiveShipmentInOpenDeliveryReceipt($shipmentId)) {
+                throw new ApiException(
+                    '422_VALIDATION_ERROR',
+                    "Vận đơn {$trackingCode} đang nằm trong một phiếu xuất giao hàng nháp.",
                 );
             }
 
@@ -2186,6 +2372,7 @@ final class WarehouseService
                 $warehouseId,
                 'in_warehouse',
                 $userId,
+                true,
             );
 
             $desc = "Nhập kho {$warehouse['name']} ({$receiptCode})";

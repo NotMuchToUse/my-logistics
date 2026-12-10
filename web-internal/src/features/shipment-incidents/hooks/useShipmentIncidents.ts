@@ -14,17 +14,40 @@ export function useShipmentIncidents(service: IncidentService, session: Incident
   const emptyPagination: PaginationMeta = { page: filters.page, per_page: filters.per_page, total: 0, total_pages: 0 };
   const [state, setState] = useState<{ requestKey: string; rows: Incident[]; options: IncidentLookups; pagination: PaginationMeta; error: IncidentError | null }>({ requestKey: '', rows: [], options: emptyOptions, pagination: emptyPagination, error: null });
   const sequence = useRef(0);
-  useEffect(() => { const timer = setTimeout(() => setFilters(old => ({ ...old, search, page: 1 })), 300); return () => clearTimeout(timer); }, [search]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setFilters(old => (old.search === search ? old : { ...old, search, page: 1 }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   useEffect(() => {
     const request = ++sequence.current;
     let active = true;
-    Promise.all([service.list(session, filters), service.options(session)]).then(([list, options]) => {
-      if (active && request === sequence.current) setState({ requestKey, rows: list.data, options: options.data, pagination: list.meta.pagination, error: null });
-    }).catch(error => {
-      if (active && request === sequence.current) setState({ requestKey, rows: [], options: { staff: [], shipments: [], branches: [] }, pagination: { page: filters.page, per_page: filters.per_page, total: 0, total_pages: 0 }, error: incidentError(error) });
+    Promise.allSettled([service.list(session, filters), service.options(session)]).then(([listRes, optionsRes]) => {
+      if (!active || request !== sequence.current) return;
+      if (listRes.status === 'rejected') {
+        setState({
+          requestKey,
+          rows: [],
+          options: optionsRes.status === 'fulfilled' ? optionsRes.value.data : emptyOptions,
+          pagination: emptyPagination,
+          error: incidentError(listRes.reason),
+        });
+        return;
+      }
+      setState({
+        requestKey,
+        rows: listRes.value.data,
+        options: optionsRes.status === 'fulfilled' ? optionsRes.value.data : emptyOptions,
+        pagination: listRes.value.meta.pagination,
+        error: null,
+      });
     });
     return () => { active = false; };
   }, [service, session, filters, requestKey]);
+
   const refetch = useCallback(() => setRevision(old => old + 1), []);
   function filter<K extends keyof Filters>(key: K, value: Filters[K]) { setFilters(old => ({ ...old, [key]: value, page: 1 })); }
   function reset() { setSearch(''); setFilters({ ...DEFAULT_FILTERS }); }

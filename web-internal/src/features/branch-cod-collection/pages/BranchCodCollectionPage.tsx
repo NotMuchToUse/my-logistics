@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CollectionDraft } from "../components/CollectionDraft";
@@ -75,7 +75,7 @@ function BranchCodCollectionSession({ onRestart }: { onRestart: () => void }) {
               <DriverDebtList
                 driverDebts={collection.driverDebts}
                 currentDebt={collection.currentDebt}
-                isMockMode={true}
+                isMockMode={false}
                 hasRead={collection.hasRead}
                 isScopeValid={collection.isScopeValid}
                 error={collection.error}
@@ -95,7 +95,7 @@ function BranchCodCollectionSession({ onRestart }: { onRestart: () => void }) {
                   onScan={collection.scanBarcode}
                 />
                 <CollectionDraft
-                  isMockMode={true}
+                  isMockMode={false}
                   hasRead={collection.hasRead}
                   hasCollect={collection.hasCollect}
                   isScopeValid={collection.isScopeValid}

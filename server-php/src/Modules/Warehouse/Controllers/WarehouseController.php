@@ -389,6 +389,14 @@ final class WarehouseController
         return Response::success($completed, 'Chốt hoàn tất phiên kiểm kê kho thành công.');
     }
 
+    public function indexWarehouses(Request $request): Response
+    {
+        return Response::success(
+            $this->service->listNetworkWarehouses(),
+            'Lấy danh sách kho mạng lưới thành công.',
+        );
+    }
+
     public function indexBags(Request $request): Response
     {
         $filters = $this->validator->validateBagListQuery($request->queryParameters());

@@ -30,19 +30,40 @@ export const useBranchScopeStore = create<BranchScopeState>()(
       activeWarehouseId: null,
       setScopes: (scopes) => {
         const currentScope = get().activeScope;
+        const hasHqAll = scopes.some((scope) => scope.scope_type === "hq_all");
+        const matchedCurrent = currentScope
+          ? (scopes.find(
+              (scope) => getScopeKey(scope) === getScopeKey(currentScope),
+            ) ??
+            scopes.find(
+              (scope) =>
+                scope.branch_id === currentScope.branch_id &&
+                scope.warehouse_id === currentScope.warehouse_id,
+            ) ??
+            (currentScope.branch_id !== null
+              ? scopes.find(
+                  (scope) => scope.branch_id === currentScope.branch_id,
+                )
+              : undefined))
+          : undefined;
+
+        const shouldKeepPersistedScope = Boolean(
+          hasHqAll && currentScope !== null && !matchedCurrent,
+        );
+        const mergedScopes =
+          shouldKeepPersistedScope && currentScope
+            ? [...scopes, currentScope]
+            : scopes;
         const activeScope =
-          scopes.find((scope) => scope.is_primary === true) ??
-          (currentScope
-            ? scopes.find(
-                (scope) => getScopeKey(scope) === getScopeKey(currentScope),
-              )
-            : undefined) ??
-          scopes.find((scope) => scope.branch_id !== null) ??
-          scopes[0] ??
+          matchedCurrent ??
+          (shouldKeepPersistedScope ? currentScope : null) ??
+          mergedScopes.find((scope) => scope.is_primary === true) ??
+          mergedScopes.find((scope) => scope.branch_id !== null) ??
+          mergedScopes[0] ??
           null;
 
         set({
-          scopes,
+          scopes: mergedScopes,
           activeScope,
           activeBranchId: activeScope?.branch_id ?? null,
           activeWarehouseId: activeScope?.warehouse_id ?? null,

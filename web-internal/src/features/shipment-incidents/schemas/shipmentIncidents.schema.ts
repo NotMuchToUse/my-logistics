@@ -11,6 +11,9 @@ export const evidenceUrlSchema = z.string().refine(value => {
 }, 'URL chứng từ không hợp lệ');
 export const incidentSchema = z.object({
   id: internalIdSchema, public_id: publicIdSchema, incident_code: z.string().min(1),
+  tracking_code: z.string().nullable().optional(),
+  responsible_user_name: z.string().nullable().optional(),
+  branch_name: z.string().nullable().optional(),
   shipment_id: internalIdSchema, branch_id: internalIdSchema,
   incident_type: z.enum(INCIDENT_TYPES), severity: z.enum(SEVERITIES), description: z.string(),
   evidence_urls: z.array(evidenceUrlSchema).nullable(), reported_by: internalIdSchema,
@@ -20,7 +23,7 @@ export const incidentSchema = z.object({
 });
 // These request models are Mock-only until KHA-35 confirms DTOs and FK representation.
 export const createIncidentSchema = z.object({
-  shipment_id: internalIdSchema, incident_type: z.enum(CREATE_TYPES), severity: z.enum(SEVERITIES),
+  shipment_id: z.string().trim().min(1, 'Vui lòng chọn hoặc nhập mã vận đơn.'), incident_type: z.enum(CREATE_TYPES), severity: z.enum(SEVERITIES),
   description: z.string().trim().min(1, 'Vui lòng nhập mô tả sự cố'), evidence_urls: z.array(evidenceUrlSchema),
 }).strict();
 export const assignmentSchema = z.object({ responsible_user_id: internalIdSchema.nullable(), resolution_note: z.string().trim(), version: z.number().int().positive() }).strict();

@@ -1,4 +1,4 @@
-import { Plus, RefreshCw } from "lucide-react";
+﻿import { Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
@@ -84,7 +84,7 @@ export function CompensationsPage() {
           const a = useAuthStore.getState();
           const b = useBranchScopeStore.getState();
           return {
-            isMockMode: true,
+            isMockMode: false,
             isAuthenticated: a.isAuthenticated,
             actorId: a.user?.public_id ?? null,
             token: a.token,

@@ -1310,6 +1310,38 @@ final class WarehouseRepository
             ':unpacked_by' => $unpackedBy,
             ':bag_id' => $bagId,
         ]);
+    }    public function hasActiveBagInOpenLinehaulReceipt(int $bagId): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT 1
+             FROM warehouse_receipt_items wri
+             INNER JOIN warehouse_receipts wr ON wr.id = wri.receipt_id
+             WHERE wri.bag_id = :bag_id
+               AND wri.removed_at IS NULL
+               AND wr.receipt_type = 'outbound_linehaul'
+               AND wr.status IN ('draft', 'unlocked')
+             LIMIT 1"
+        );
+        $stmt->execute([':bag_id' => $bagId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    public function markBagSealed(int $bagId, int $updatedBy): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE manifest_bags
+             SET status = :status,
+                 version = version + 1,
+                 updated_by = :updated_by,
+                 updated_at = NOW()
+             WHERE id = :id'
+        );
+        $stmt->execute([
+            ':status' => 'sealed',
+            ':updated_by' => $updatedBy,
+            ':id' => $bagId,
+        ]);
     }
 
     public function updateShipmentWarehouseLocation(
@@ -1318,16 +1350,19 @@ final class WarehouseRepository
         ?int $warehouseId,
         string $status,
         int $updatedBy,
+        bool $clearAssignedDriver = false,
     ): void {
+        $driverClause = $clearAssignedDriver ? 'assigned_driver_id = NULL,' : '';
         $stmt = $this->pdo->prepare(
-            'UPDATE shipments
-             SET current_branch_id = :branch_id,
+            "UPDATE shipments
+             SET {$driverClause}
+                 current_branch_id = :branch_id,
                  current_warehouse_id = :warehouse_id,
                  status = :status,
                  version = version + 1,
                  updated_by = :updated_by,
                  updated_at = NOW()
-             WHERE id = :id'
+             WHERE id = :id"
         );
         $stmt->execute([
             ':branch_id' => $branchId,
