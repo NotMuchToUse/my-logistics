@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+﻿import { useId, useState } from "react";
 import { Users } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -51,7 +51,7 @@ export function DriverDebtList({
           Theo dõi tiền COD và cước đang giữ của tài xế trong phạm vi được chọn.
         </p>
         <p className="text-sm font-medium">
-          Dữ liệu demo — không ghi nhận thu tiền thực tế.
+          Dữ liệu đối soát COD thực tế tại chi nhánh.
         </p>
       </div>
 
@@ -172,3 +172,4 @@ export function DriverDebtList({
     </Card>
   );
 }
+

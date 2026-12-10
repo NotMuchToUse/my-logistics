@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+﻿import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -256,7 +256,7 @@ function CollectionDraftContent(props: CollectionDraftProps) {
     <Card ref={rootRef} className="min-w-0 space-y-4 p-4 sm:p-6">
       <div className="space-y-1">
         <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold">Bảng kê thu tiền demo</h2>
-        <p className="text-sm font-medium">DEMO — Không thu tiền thật.</p>
+        <p className="text-sm font-medium">Thu tiền COD thực tế.</p>
       </div>
 
       {!visible ? (
@@ -422,3 +422,4 @@ export function CollectionDraft(props: CollectionDraftProps) {
   ]);
   return <CollectionDraftContent key={context} {...props} />;
 }
+

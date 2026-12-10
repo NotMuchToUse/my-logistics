@@ -56,9 +56,8 @@ interface BagListFilters {
 }
 
 export async function listBagWarehouses(): Promise<BagWarehouseOption[]> {
-  const response = await axiosClient.get<ApiPaginationResponse<BagWarehouseOption>>(
-    "/api/v1/warehouses",
-    { params: { page: 1, per_page: 100 } },
+  const response = await axiosClient.get<ApiSuccessResponse<BagWarehouseOption[]>>(
+    "/api/v1/warehouse/warehouses",
   );
   return response.data.data;
 }

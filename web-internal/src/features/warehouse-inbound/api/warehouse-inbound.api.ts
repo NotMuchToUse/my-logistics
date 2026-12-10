@@ -12,7 +12,8 @@ export interface WarehouseInboundReceiptItem {
   inbound_source_type: WarehouseInboundType;
   scanned_at: string;
   status: string;
-  is_wrong_route?: boolean;
+  shipment_status?: string;
+  is_wrong_route?: boolean | number;
 }
 
 export interface WarehouseInboundReceipt {
@@ -36,7 +37,18 @@ interface ScanPayload {
   inbound_source_type: WarehouseInboundType;
 }
 
-const endpoint = "/warehouse/receipts";
+const endpoint = "/api/v1/warehouse/receipts";
+
+function normalizeReceipt(raw: WarehouseInboundReceipt): WarehouseInboundReceipt {
+  const rawItems = Array.isArray(raw?.items) ? raw.items : [];
+  return {
+    ...raw,
+    items: rawItems.map((item) => ({
+      ...item,
+      status: item.shipment_status ?? item.status ?? "in_warehouse",
+    })),
+  };
+}
 
 export async function findOpenInboundReceipt(
   warehouse_id: number,
@@ -53,7 +65,14 @@ export async function findOpenInboundReceipt(
       },
     },
   );
-  return response.data.data[0] ?? null;
+  const rows = Array.isArray(response.data?.data) ? response.data.data : [];
+  const draft = rows[0] ?? null;
+  if (!draft) return null;
+
+  const detail = await axiosClient.get<ApiSuccessResponse<WarehouseInboundReceipt>>(
+    `${endpoint}/${encodeURIComponent(draft.public_id)}`,
+  );
+  return normalizeReceipt(detail.data.data);
 }
 
 export async function createInboundReceipt(
@@ -68,7 +87,7 @@ export async function createInboundReceipt(
       items: [item],
     },
   );
-  return response.data.data;
+  return normalizeReceipt(response.data.data);
 }
 
 export async function scanInboundReceipt(
@@ -76,13 +95,13 @@ export async function scanInboundReceipt(
   item: ScanPayload,
 ): Promise<WarehouseInboundReceipt> {
   const response = await axiosClient.post<ApiSuccessResponse<WarehouseInboundReceipt>>(
-    `${endpoint}/${public_id}/scan`,
+    `${endpoint}/${encodeURIComponent(public_id)}/scan`,
     {
       inbound_source_type: item.inbound_source_type,
       tracking_code: item.tracking_code,
     },
   );
-  return response.data.data;
+  return normalizeReceipt(response.data.data);
 }
 
 export async function confirmInboundReceipt(
@@ -90,8 +109,8 @@ export async function confirmInboundReceipt(
   version: number,
 ): Promise<WarehouseInboundReceipt> {
   const response = await axiosClient.post<ApiSuccessResponse<WarehouseInboundReceipt>>(
-    `${endpoint}/${public_id}/confirm`,
+    `${endpoint}/${encodeURIComponent(public_id)}/confirm`,
     { version },
   );
-  return response.data.data;
+  return normalizeReceipt(response.data.data);
 }

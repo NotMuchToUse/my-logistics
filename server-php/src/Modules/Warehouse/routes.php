@@ -73,6 +73,11 @@ return static function (Router $router): void {
     ]);
 
     // 3. Đóng / Mở túi hàng Seal (manifest_bags & manifest_bag_items)
+    $router->get('/api/v1/warehouse/warehouses', [$controller, 'indexWarehouses'], [
+        $auth,
+        new PermissionMiddleware($pdo, 'warehouse.read'),
+        $branchScope,
+    ]);
     $router->get('/api/v1/warehouse/bags', [$controller, 'indexBags'], [
         $auth,
         new PermissionMiddleware($pdo, 'warehouse.read'),

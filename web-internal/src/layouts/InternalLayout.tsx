@@ -3,6 +3,7 @@ import { Outlet } from "react-router-dom";
 import { DynamicSidebar } from "@/layouts/components/DynamicSidebar";
 import { Topbar } from "@/layouts/components/Topbar";
 import { useAuthStore } from "@/core/stores/useAuthStore";
+import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import { ChangePasswordForm } from "@/features/auth/components/ChangePasswordForm";
 import {
   Dialog,
@@ -20,6 +21,11 @@ import {
 
 export function InternalLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const activeBranchId = useBranchScopeStore((state) => state.activeBranchId);
+  const activeWarehouseId = useBranchScopeStore(
+    (state) => state.activeWarehouseId,
+  );
+  const scopeKey = `${activeBranchId ?? "all"}:${activeWarehouseId ?? "none"}`;
   const mustChangePassword = useAuthStore(
     (state) =>
       state.user?.must_change_password === 1 ||
@@ -39,7 +45,7 @@ export function InternalLayout() {
         <div className="lg:pl-64">
           <Topbar onOpenSidebar={() => setIsSidebarOpen(true)} />
           <main className="min-w-0 p-4 sm:p-6">
-            <Outlet />
+            <Outlet key={scopeKey} />
           </main>
         </div>
 

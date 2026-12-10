@@ -782,7 +782,9 @@ final class IncidentCompensationService
             }
 
             $branchId = (int) $approval['branch_id'];
-            $branchId = $this->resolveIncidentBranchId($scopeContext, $shipment);
+            if (empty($scopeContext['is_hq_all']) && (($scopeContext['scope_type'] ?? '') !== 'hq_all')) {
+                ScopeGuard::assertBranchAccess($scopeContext, $branchId);
+            }
 
             if ((int) ($approval['requested_by'] ?? 0) === $actorId) {
                 throw new ApiException('403_FORBIDDEN', 'Không thể tự phê duyệt yêu cầu do chính mình tạo.');
