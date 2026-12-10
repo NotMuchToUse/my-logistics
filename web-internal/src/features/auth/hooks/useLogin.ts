@@ -1,3 +1,4 @@
+﻿import { resolveDefaultRouteFromStore } from "@/core/auth/resolveDefaultRoute";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
@@ -28,8 +29,9 @@ export function useLogin() {
       permissions: Array.isArray(data.permissions) ? data.permissions : [],
     });
     setScopes(Array.isArray(data.branch_scopes) ? data.branch_scopes : []);
-    navigate("/shipment-list", { replace: true });
+    navigate(resolveDefaultRouteFromStore(), { replace: true });
   }
 
   return { login };
 }
+

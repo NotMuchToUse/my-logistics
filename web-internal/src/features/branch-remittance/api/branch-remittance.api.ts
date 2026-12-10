@@ -25,7 +25,7 @@ export class RemittanceAccessError extends Error {
 
 function hasMockReadAccess(): boolean {
   const auth = useAuthStore.getState();
-  return auth.isAuthenticated && (auth.roles.includes("branch_accountant") || auth.roles.includes("system_admin")) && auth.hasPermission(BRANCH_REMITTANCE_READ_PERMISSION);
+  return auth.isAuthenticated && (auth.roles.includes("branch_accountant") || auth.roles.includes("hq_accountant") || auth.roles.includes("system_admin")) && auth.hasPermission(BRANCH_REMITTANCE_READ_PERMISSION);
 }
 
 function canReadRequestedScope(scope: { branch_id: number | null; include_all_branches: boolean }): boolean {
@@ -33,7 +33,7 @@ function canReadRequestedScope(scope: { branch_id: number | null; include_all_br
   const auth = useAuthStore.getState();
   const branchScope = useBranchScopeStore.getState();
   const scopeMatchesBranch = branchScope.activeBranchId === scope.branch_id && branchScope.activeScope?.branch_id === scope.branch_id && ["branch", "post_office"].includes(branchScope.activeScope.scope_type);
-  if (scope.include_all_branches) return auth.roles.includes("system_admin") && scope.branch_id === null && branchScope.activeBranchId === null && branchScope.activeScope?.scope_type === "hq_all";
+  if (scope.include_all_branches) return (auth.roles.includes("system_admin") || auth.roles.includes("hq_accountant")) && scope.branch_id === null && branchScope.activeBranchId === null && branchScope.activeScope?.scope_type === "hq_all";
   return scopeMatchesBranch;
 }
 
@@ -57,7 +57,7 @@ function assertMockSubmitAccess(branchId?: number): void {
   const adminHqScope = auth.roles.includes("system_admin") && branchScope.activeBranchId === null && branchScope.activeScope?.scope_type === "hq_all";
   const scopeAllowed = branchId === undefined ? branchScoped || adminHqScope : canSubmitForBranch(branchId);
   const canSubmit = auth.isAuthenticated && auth.hasPermission(BRANCH_REMITTANCE_READ_PERMISSION) && auth.hasPermission(BRANCH_REMITTANCE_SUBMIT_PERMISSION) &&
-    (auth.roles.includes("branch_accountant") || auth.roles.includes("system_admin")) && scopeAllowed;
+    (auth.roles.includes("branch_accountant") || auth.roles.includes("hq_accountant") || auth.roles.includes("system_admin")) && scopeAllowed;
   if (!canSubmit) throw new RemittanceAccessError("Bạn thiếu quyền finance.read/finance.remit hoặc không có phạm vi hợp lệ.");
 }
 
@@ -80,9 +80,10 @@ export async function listEligibleCollections(scope: { branch_id: number | null;
     }
     const [collectionsRes, branchesRes] = await Promise.all([
       axiosClient.get<{ data: Array<Record<string, unknown>> }>("/api/v1/finance/cash-collections", { params }),
-      axiosClient.get<{ data: Array<{ id: number; name: string }> }>("/api/v1/branches", { params: { page: 1, per_page: 100 } }).catch(() => ({ data: { data: [] } })),
+      (useAuthStore.getState().hasPermission("network.read") ? axiosClient.get<{ data: Array<{ id: number; name: string }> }>("/api/v1/branches", { params: { page: 1, per_page: 100 } }).catch(() => ({ data: { data: [] } })) : Promise.resolve({ data: { data: [] } })),
     ]);
     const branchNames: Record<number, string> = {};
+    for (const s of useBranchScopeStore.getState().scopes) { if (s.branch_id && s.branch_name) branchNames[s.branch_id] = s.branch_name; }
     for (const b of branchesRes.data.data ?? []) {
       branchNames[Number(b.id)] = String(b.name);
     }

@@ -24,27 +24,24 @@ import type {
   DemoCompensationProposal,
   DemoIncident,
 } from "../types/compensations.types";
-
 type ProposalInput = Pick<
   DemoCompensationProposal,
   "incident_id" | "claimed_amount" | "evidence_urls"
 >;
-
 export interface CompensationProposalDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   incidents: readonly DemoIncident[];
   scope: DemoBranchScope | null;
-  // The page must change this key whenever the authenticated session changes.
   sessionKey: string;
   shipmentCodes?: Readonly<Record<string, string>>;
+  branchNames?: Record<number, string>;
   disabled?: boolean;
   onCloseAutoFocus?: DialogContentProps["onCloseAutoFocus"];
   onCreate: (
     input: ProposalInput,
   ) => DemoCompensationResult<DemoCompensation> | Promise<DemoCompensationResult<DemoCompensation>>;
 }
-
 const formSchema = z.object({
   incident_id: demoCompensationProposalSchema.shape.incident_id,
   claimed_amount: z
@@ -55,12 +52,10 @@ const formSchema = z.object({
     }),
   evidence_urls: demoCompensationProposalSchema.shape.evidence_urls,
 });
-
 type ProposalForm = z.infer<typeof formSchema>;
 const emptyForm: ProposalForm = { incident_id: "", claimed_amount: "", evidence_urls: [] };
 const selectClass =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
 export function CompensationProposalDialog(props: CompensationProposalDialogProps) {
   const scope = props.scope;
   const key = JSON.stringify([
@@ -72,13 +67,13 @@ export function CompensationProposalDialog(props: CompensationProposalDialogProp
   ]);
   return <ProposalDialogSession key={key} {...props} />;
 }
-
 function ProposalDialogSession({
   open,
   onOpenChange,
   incidents,
   scope,
   shipmentCodes,
+  branchNames,
   disabled = false,
   onCloseAutoFocus,
   onCreate,
@@ -98,7 +93,6 @@ function ProposalDialogSession({
   const submittingRef = useRef(false);
   const mounted = useRef(false);
   const generation = useRef(0);
-
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
@@ -106,25 +100,23 @@ function ProposalDialogSession({
       generation.current += 1;
     };
   }, []);
-
   useLayoutEffect(() => {
     if (disabled) generation.current += 1;
   }, [disabled]);
-
-  const allowedIncidents =
-    scope &&
-    (scope.scope_type === "branch" || scope.scope_type === "post_office") &&
-    scope.branch_id !== null &&
-    scope.warehouse_id === null
-      ? incidents.filter((incident) => incident.branch_id === String(scope.branch_id))
-      : [];
+  const isGlobalScope = !!scope && (scope.scope_type === "hq_all" || scope.scope_type === "region_center");
+  const allowedIncidents = !scope
+    ? []
+    : isGlobalScope
+      ? incidents
+      : (scope.scope_type === "branch" || scope.scope_type === "post_office") && scope.branch_id !== null
+        ? incidents.filter((incident) => !incident.branch_id || incident.branch_id === String(scope.branch_id))
+        : [];
   const selected = allowedIncidents.find((incident) => incident.id === incidentId);
   const locked = disabled || submitting;
   const numericAmount = /^[0-9]+$/.test(amount) ? Number(amount) : NaN;
   const formattedAmount = Number.isSafeInteger(numericAmount) && numericAmount > 0
     ? formatVndCurrency(numericAmount)
     : null;
-
   function addEvidence() {
     const parsed = demoCompensationProposalSchema.shape.evidence_urls.safeParse([
       ...getValues("evidence_urls"),
@@ -138,7 +130,6 @@ function ProposalDialogSession({
     setEvidenceInput("");
     setEvidenceError("");
   }
-
   async function submit(data: ProposalForm) {
     if (submittingRef.current || disabled || !open) return;
     if (evidenceInput.length > 0) {
@@ -200,27 +191,27 @@ function ProposalDialogSession({
       setEvidenceError("");
       onOpenChange(false);
     } catch {
-      if (stillCurrent()) setServiceError("Không thể gửi đề xuất Demo. Vui lòng thử lại.");
+      if (stillCurrent()) setServiceError("Không thể gửi đề xuất đền bù. Vui lòng thử lại.");
     } finally {
       submittingRef.current = false;
       if (mounted.current) setSubmitting(false);
     }
   }
-
+  const selectedBranchNum = selected && /^\d+$/.test(selected.branch_id) ? Number(selected.branch_id) : null;
+  const selectedBranchLabel = selectedBranchNum !== null
+    ? (branchNames?.[selectedBranchNum] ?? `Chi nhánh #${selectedBranchNum}`)
+    : "—";
   return (
     <Dialog open={open} onOpenChange={(next) => {
       if (!submittingRef.current) onOpenChange(next);
     }}>
-      <DialogContent className="max-w-2xl" showCloseButton={!submitting} onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" showCloseButton={!submitting} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Lập đề xuất đền bù</DialogTitle>
           <DialogDescription>Chọn sự cố và nhập thông tin đề xuất đền bù.</DialogDescription>
         </DialogHeader>
-        <p role="note" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          
-        </p>
         {allowedIncidents.length === 0 && (
-          <EmptyState title="Không có sự cố đủ điều kiện" description="Chưa có sự cố Demo khả dụng trong phạm vi hiện tại." />
+          <EmptyState title="Không có sự cố đủ điều kiện" description="Chưa có sự cố khả dụng trong phạm vi hiện tại." />
         )}
         <form className="space-y-4" onSubmit={(event) => void form.handleSubmit(submit)(event)} noValidate>
           <fieldset disabled={locked} className="space-y-4">
@@ -230,7 +221,9 @@ function ProposalDialogSession({
                 aria-invalid={!!form.formState.errors.incident_id} {...form.register("incident_id")}>
                 <option value="">Chọn sự cố</option>
                 {allowedIncidents.map((incident) => (
-                  <option key={incident.id} value={incident.id}>{incident.incident_code}</option>
+                  <option key={incident.id} value={incident.id}>
+                    {incident.incident_code}{incident.tracking_code ? ` · ${incident.tracking_code}` : ""}
+                  </option>
                 ))}
               </select>
               {form.formState.errors.incident_id && <p role="alert" className="text-sm text-destructive">{form.formState.errors.incident_id.message}</p>}
@@ -238,9 +231,8 @@ function ProposalDialogSession({
             {selected && (
               <dl className="grid gap-3 rounded-md border p-3 text-sm sm:grid-cols-2">
                 <div><dt className="text-muted-foreground">Sự cố</dt><dd>{selected.incident_code}</dd></div>
-                <div><dt className="text-muted-foreground">Mã vận đơn</dt><dd>{shipmentCodes?.[selected.shipment_id] ?? "Chưa có mã vận đơn Demo"}</dd></div>
-                <div><dt className="text-muted-foreground">ID vận đơn Demo</dt><dd>{selected.shipment_id}</dd></div>
-                <div><dt className="text-muted-foreground">Chi nhánh / bưu cục</dt><dd>ID {selected.branch_id}</dd></div>
+                <div><dt className="text-muted-foreground">Mã vận đơn</dt><dd>{selected.tracking_code || shipmentCodes?.[selected.shipment_id] || selected.shipment_id}</dd></div>
+                <div><dt className="text-muted-foreground">Chi nhánh / bưu cục</dt><dd>{selectedBranchLabel}</dd></div>
               </dl>
             )}
             <div className="space-y-2">
@@ -277,7 +269,7 @@ function ProposalDialogSession({
             </section>
           </fieldset>
           {serviceError && <p role="alert" className="text-sm text-destructive">{serviceError}</p>}
-          {disabled && <p className="text-sm text-muted-foreground">Bạn chưa được phép gửi đề xuất Demo.</p>}
+          {disabled && <p className="text-sm text-muted-foreground">Bạn chưa được phép gửi đề xuất đền bù.</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>Hủy bỏ</Button>
             <Button type="submit" disabled={locked || !selected || allowedIncidents.length === 0}>

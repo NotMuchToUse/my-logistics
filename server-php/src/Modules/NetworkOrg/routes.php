@@ -22,7 +22,10 @@ return static function (Router $router): void {
 
     $router->get('/api/v1/warehouses', [$controller, 'indexWarehouses'], [$auth, new PermissionMiddleware($pdo, 'network.read'), $branchScope]);
     $router->post('/api/v1/warehouses', [$controller, 'createWarehouse'], [$auth, new PermissionMiddleware($pdo, 'network.manage'), $branchScope]);
-    $router->patch('/api/v1/warehouses/{public_id}', [$controller, 'updateWarehouse'], [$auth, new PermissionMiddleware($pdo, 'network.manage'), $branchScope]);
+    $router->patch('/api/v1/warehouses/{public_id}', [$controller, 'updateWarehouse'], [$auth, new PermissionMiddleware($pdo, 'network.manage'), $branchScope]);    $router->get('/api/v1/routing-rules', [$controller, 'indexRoutingRules'], [$auth, new PermissionMiddleware($pdo, 'network.read'), $branchScope]);
+    $router->post('/api/v1/routing-rules', [$controller, 'createRoutingRule'], [$auth, new PermissionMiddleware($pdo, 'network.manage'), $branchScope]);
+    $router->patch('/api/v1/routing-rules/{id}', [$controller, 'updateRoutingRule'], [$auth, new PermissionMiddleware($pdo, 'network.manage'), $branchScope]);
+    $router->delete('/api/v1/routing-rules/{id}', [$controller, 'deleteRoutingRule'], [$auth, new PermissionMiddleware($pdo, 'network.manage'), $branchScope]);
 
     $router->get('/api/v1/roles', [$controller, 'indexRoles'], [$auth, new PermissionMiddleware($pdo, 'users.read'), $branchScope]);
     $router->get('/api/v1/users', [$controller, 'indexUsers'], [$auth, new PermissionMiddleware($pdo, 'users.read'), $branchScope]);

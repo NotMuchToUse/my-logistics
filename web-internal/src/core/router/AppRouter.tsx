@@ -1,3 +1,4 @@
+﻿import { DefaultLandingRedirect } from "@/core/auth/resolveDefaultRoute";
 import {
   BrowserRouter,
   Navigate,
@@ -62,7 +63,7 @@ export function AppRouter() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<Navigate to="/shipment-list" replace />} />
+          <Route index element={<DefaultLandingRedirect />} />
           <Route path="auth" element={<AuthPage />} />
           <Route path="network-org" element={<NetworkOrgPage />} />
           <Route
@@ -177,3 +178,4 @@ export function AppRouter() {
     </BrowserRouter>
   );
 }
+

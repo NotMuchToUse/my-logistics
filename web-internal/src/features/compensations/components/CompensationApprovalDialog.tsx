@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ShieldCheck } from "lucide-react";
+import { Ban, ShieldCheck } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -23,31 +23,32 @@ import type {
   DemoCompensationApproval,
   DemoResponsibleStaff,
 } from "../types/compensations.types";
-
 export interface CompensationApprovalDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   record: DemoCompensation | null;
   staff: readonly DemoResponsibleStaff[];
   scope: DemoBranchScope | null;
-  // The page must change this key whenever the authenticated session changes.
   sessionKey: string;
   incidentCode?: string;
   shipmentCode?: string;
+  branchNames?: Record<number, string>;
   disabled?: boolean;
   onCloseAutoFocus?: DialogContentProps["onCloseAutoFocus"];
   onApprove: (
     id: string,
     input: DemoCompensationApproval,
   ) => DemoCompensationResult<DemoCompensation> | Promise<DemoCompensationResult<DemoCompensation>>;
+  onReject?: (
+    id: string,
+    rejectReason: string,
+  ) => DemoCompensationResult<DemoCompensation> | Promise<DemoCompensationResult<DemoCompensation>>;
 }
-
 function parseInteger(value: string): number | null {
   if (!/^[0-9]+$/.test(value)) return null;
   const amount = Number(value);
   return Number.isSafeInteger(amount) ? amount : null;
 }
-
 const formSchema = z.object({
   approved_amount: z.string().refine((value) => {
     const amount = parseInteger(value);
@@ -66,7 +67,6 @@ const formSchema = z.object({
   shared_company_amount: z.string(),
   responsible_user_id: z.string(),
 });
-
 type ApprovalForm = z.input<typeof formSchema>;
 type ValidatedApprovalForm = z.output<typeof formSchema>;
 const emptyForm: ApprovalForm = {
@@ -79,11 +79,11 @@ const emptyForm: ApprovalForm = {
 const selectClass =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const statusLabels = {
-  proposed: "Đề xuất Demo",
-  approved: "Đã duyệt Demo",
-  paid: "Đã chi trả Demo",
+  proposed: "Chờ phê duyệt",
+  approved: "Đã phê duyệt",
+  paid: "Đã chi trả",
+  rejected: "Đã từ chối",
 };
-
 function allocationAmounts(method: string, totalText: string, companyText: string) {
   const total = parseInteger(totalText);
   if (total === null || total <= 0) return { company: null, staff: null };
@@ -96,7 +96,6 @@ function allocationAmounts(method: string, totalText: string, companyText: strin
   }
   return { company: null, staff: null };
 }
-
 export function CompensationApprovalDialog(props: CompensationApprovalDialogProps) {
   const scope = props.scope;
   const key = JSON.stringify([
@@ -109,7 +108,6 @@ export function CompensationApprovalDialog(props: CompensationApprovalDialogProp
   ]);
   return <ApprovalDialogSession key={key} {...props} />;
 }
-
 function ApprovalDialogSession({
   open,
   onOpenChange,
@@ -118,9 +116,11 @@ function ApprovalDialogSession({
   scope,
   incidentCode,
   shipmentCode,
+  branchNames,
   disabled = false,
   onCloseAutoFocus,
   onApprove,
+  onReject,
 }: CompensationApprovalDialogProps) {
   const form = useForm<ApprovalForm, unknown, ValidatedApprovalForm>({
     resolver: zodResolver(formSchema),
@@ -132,11 +132,12 @@ function ApprovalDialogSession({
   const companyText = useWatch({ control: form.control, name: "shared_company_amount" });
   const staffId = useWatch({ control: form.control, name: "responsible_user_id" });
   const [serviceError, setServiceError] = useState("");
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectOpen, setRejectOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const mounted = useRef(false);
   const generation = useRef(0);
-
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
@@ -144,21 +145,23 @@ function ApprovalDialogSession({
       generation.current += 1;
     };
   }, []);
-
   useLayoutEffect(() => {
     if (disabled) generation.current += 1;
   }, [disabled]);
-
-  const sameScope = !!record && !!scope &&
-    (scope.scope_type === "branch" || scope.scope_type === "post_office") &&
-    scope.branch_id !== null && scope.warehouse_id === null &&
-    record.scope.scope_type === scope.scope_type &&
-    record.scope.branch_id === scope.branch_id &&
-    record.scope.warehouse_id === scope.warehouse_id;
+  const isGlobalScope = !!scope && (scope.scope_type === "hq_all" || scope.scope_type === "region_center");
+  const sameScope = !!record && !!scope && (
+    isGlobalScope ||
+    ((scope.scope_type === "branch" || scope.scope_type === "post_office") &&
+      scope.branch_id !== null &&
+      record.scope.branch_id === scope.branch_id)
+  );
   const visibleRecord = sameScope ? record : null;
-  const canReview = visibleRecord?.status === "proposed";
-  const eligibleStaff = sameScope && scope?.branch_id !== null
-    ? staff.filter((person) => person.branch_id === String(scope?.branch_id))
+  const hasInvalidZeroClaim = !!visibleRecord && visibleRecord.claimed_amount <= 0;
+  const canReview = visibleRecord?.status === "proposed" && !hasInvalidZeroClaim;
+  const eligibleStaff = sameScope
+    ? isGlobalScope
+      ? staff
+      : staff.filter((person) => !person.branch_id || person.branch_id === String(scope?.branch_id))
     : [];
   const amounts = allocationAmounts(method, amountText, companyText);
   const approvedAmount = parseInteger(amountText);
@@ -172,13 +175,11 @@ function ApprovalDialogSession({
   const total = amounts.company !== null && amounts.staff !== null
     ? amounts.company + amounts.staff
     : null;
-
   function clearStaffWhenZero(nextMethod: string, nextAmount: string, nextCompany: string) {
     if (nextMethod === "company_100" || allocationAmounts(nextMethod, nextAmount, nextCompany).staff === 0) {
       setValue("responsible_user_id", "", { shouldValidate: true });
     }
   }
-
   function setApprovalIssue(field: string, message: string) {
     if (field === "approved_amount" || field === "compensation_method" ||
         field === "allocation_method" || field === "responsible_user_id") {
@@ -189,11 +190,10 @@ function ApprovalDialogSession({
       setServiceError(message);
     }
   }
-
   async function submit(data: ValidatedApprovalForm, startGeneration: number) {
     if (!mounted.current || startGeneration !== generation.current ||
         submittingRef.current || disabled || !open || !visibleRecord ||
-        visibleRecord.status !== "proposed") return;
+        visibleRecord.status !== "proposed" || hasInvalidZeroClaim) return;
     const calculated = allocationAmounts(data.allocation_method, data.approved_amount, data.shared_company_amount);
     if (calculated.company === null || calculated.staff === null) {
       setError("shared_company_amount", {
@@ -236,44 +236,75 @@ function ApprovalDialogSession({
       reset(emptyForm);
       onOpenChange(false);
     } catch {
-      if (stillCurrent()) setServiceError("Không thể phê duyệt Demo. Vui lòng thử lại.");
+      if (stillCurrent()) setServiceError("Không thể phê duyệt đề xuất đền bù. Vui lòng thử lại.");
     } finally {
       submittingRef.current = false;
       if (mounted.current) setSubmitting(false);
     }
   }
-
+  async function handleRejectSubmit() {
+    if (!visibleRecord || !onReject || submittingRef.current || disabled) return;
+    if (rejectReason.trim().length < 3) {
+      setServiceError("Vui lòng nhập lý do từ chối tối thiểu 3 ký tự.");
+      return;
+    }
+    submittingRef.current = true;
+    setSubmitting(true);
+    setServiceError("");
+    try {
+      const result = await onReject(visibleRecord.id, rejectReason.trim());
+      if (!mounted.current) return;
+      if (!result.ok) {
+        setServiceError(result.message);
+        return;
+      }
+      setRejectReason("");
+      setRejectOpen(false);
+      onOpenChange(false);
+    } finally {
+      submittingRef.current = false;
+      if (mounted.current) setSubmitting(false);
+    }
+  }
+  const recordBranchId = visibleRecord?.scope.branch_id ?? null;
+  const recordBranchLabel = recordBranchId !== null
+    ? (branchNames?.[recordBranchId] ?? `Chi nhánh #${recordBranchId}`)
+    : "Toàn hệ thống";
   return (
     <Dialog open={open} onOpenChange={(next) => {
       if (!submittingRef.current) onOpenChange(next);
     }}>
-      <DialogContent className="max-w-2xl" showCloseButton={!submitting} onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" showCloseButton={!submitting} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Phê duyệt đề xuất đền bù</DialogTitle>
-          <DialogDescription>Kiểm tra đề xuất và phân bổ chi phí mô phỏng.</DialogDescription>
+          <DialogDescription>Kiểm tra đề xuất và phân bổ chi phí đền bù theo chuẩn đối soát.</DialogDescription>
         </DialogHeader>
-        <p role="note" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          
-        </p>
         {!visibleRecord ? (
           <p role="alert" className="text-sm text-destructive">Hồ sơ không khả dụng trong phạm vi hiện tại.</p>
         ) : (
           <>
             <dl className="grid gap-3 rounded-md border p-3 text-sm sm:grid-cols-2">
-              <div><dt className="text-muted-foreground">Mã hồ sơ đền bù</dt><dd>{visibleRecord.id}</dd></div>
-              <div><dt className="text-muted-foreground">Hồ sơ sự cố</dt><dd>{incidentCode ?? `ID Demo ${visibleRecord.incident_id}`}</dd></div>
-              <div><dt className="text-muted-foreground">Vận đơn</dt><dd>{shipmentCode ?? `ID Demo ${visibleRecord.shipment_id}`}</dd></div>
-              <div><dt className="text-muted-foreground">Chi nhánh / bưu cục</dt><dd>ID {visibleRecord.scope.branch_id}</dd></div>
-              <div><dt className="text-muted-foreground">Số tiền yêu cầu</dt><dd>{formatVndCurrency(visibleRecord.claimed_amount)}</dd></div>
+              <div><dt className="text-muted-foreground">Mã hồ sơ đền bù</dt><dd className="font-mono">{visibleRecord.id}</dd></div>
+              <div><dt className="text-muted-foreground">Hồ sơ sự cố</dt><dd>{incidentCode || visibleRecord.incident_id || "—"}</dd></div>
+              <div><dt className="text-muted-foreground">Vận đơn</dt><dd>{shipmentCode || visibleRecord.shipment_id || "—"}</dd></div>
+              <div><dt className="text-muted-foreground">Chi nhánh / bưu cục</dt><dd>{recordBranchLabel}</dd></div>
+              <div><dt className="text-muted-foreground">Số tiền yêu cầu</dt><dd className="font-semibold">{formatVndCurrency(visibleRecord.claimed_amount)}</dd></div>
               <div><dt className="text-muted-foreground">Trạng thái</dt><dd>{statusLabels[visibleRecord.status]}</dd></div>
             </dl>
+            {hasInvalidZeroClaim && (
+              <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+                Hồ sơ này có số tiền đề xuất bằng <strong>0 ₫</strong> (không hợp lệ về đối soát kế toán). Hệ thống khóa phê duyệt — vui lòng từ chối hồ sơ này và lập đề xuất mới có số tiền hợp lệ.
+              </div>
+            )}
             <div className="space-y-1 text-sm">
-              <h3 className="font-medium">URL chứng từ Demo</h3>
+              <h3 className="font-medium">URL chứng từ</h3>
               {visibleRecord.evidence_urls.length === 0 ? <p>Không có chứng từ.</p> : (
                 <ul className="space-y-1">{visibleRecord.evidence_urls.map((url, index) => <li className="break-all" key={`${index}:${url}`}>{url}</li>)}</ul>
               )}
             </div>
-            {!canReview && <p role="status" className="text-sm">Chỉ đề xuất Demo chưa được duyệt mới có thể phê duyệt.</p>}
+            {visibleRecord.status !== "proposed" && (
+              <p role="status" className="text-sm">Chỉ đề xuất ở trạng thái chờ duyệt mới có thể phê duyệt.</p>
+            )}
           </>
         )}
         <form className="space-y-4" onSubmit={(event) => {
@@ -344,13 +375,43 @@ function ApprovalDialogSession({
               </div>
             )}
           </fieldset>
+          {visibleRecord?.status === "proposed" && onReject && !disabled && (
+            <div className="space-y-2 rounded-md border p-3">
+              {!rejectOpen ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-muted-foreground">Hồ sơ sai số tiền hoặc không đủ điều kiện đền bù?</span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setRejectOpen(true); setServiceError(""); }}>
+                    <Ban className="mr-1.5 h-3.5 w-3.5 text-destructive" aria-hidden="true" />
+                    Từ chối hồ sơ
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <label htmlFor="reject-compensation-reason" className="text-sm font-medium">Lý do từ chối hồ sơ *</label>
+                  <Input
+                    id="reject-compensation-reason"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="VD: Hồ sơ đề xuất 0đ không hợp lệ, đề nghị lập lại..."
+                    disabled={submitting}
+                  />
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="ghost" size="sm" disabled={submitting} onClick={() => setRejectOpen(false)}>Đóng</Button>
+                    <Button type="button" variant="destructive" size="sm" disabled={submitting} onClick={() => void handleRejectSubmit()}>
+                      Xác nhận từ chối
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {serviceError && <p role="alert" className="text-sm text-destructive">{serviceError}</p>}
-          {disabled && <p className="text-sm text-muted-foreground">Bạn chưa được phép phê duyệt Demo.</p>}
+          {disabled && <p className="text-sm text-muted-foreground">Bạn chưa được phép phê duyệt đề xuất đền bù.</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>Hủy bỏ</Button>
             <Button type="submit" disabled={locked || invalidStaff}>
               <ShieldCheck className="mr-2 h-4 w-4" aria-hidden="true" />
-              {submitting ? "Đang gửi..." : "Phê duyệt Demo"}
+              {submitting ? "Đang gửi..." : "Phê duyệt"}
             </Button>
           </DialogFooter>
         </form>

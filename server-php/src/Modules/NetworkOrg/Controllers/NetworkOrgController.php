@@ -107,6 +107,54 @@ final class NetworkOrgController extends BaseController
         );
 
         return Response::success($updated, 'Cập nhật kho hàng thành công.');
+    }    public function indexRoutingRules(Request $request): Response
+    {
+        $paging = $this->paginationParameters($request);
+        $result = $this->repository->paginateRoutingRules(
+            $request->queryParameters(),
+            $this->scopeContext($request),
+            $paging['page'],
+            $paging['per_page'],
+        );
+        return $this->paginatedResponse($result['items'], $paging['page'], $paging['per_page'], $result['total'], 'Lấy danh sách quy tắc định tuyến thành công.');
+    }
+    public function createRoutingRule(Request $request): Response
+    {
+        $body = $request->jsonBody();
+        $this->requireFields($body, ['origin_warehouse_id', 'destination_branch_id', 'next_hop_warehouse_id']);
+        $created = $this->repository->createRoutingRule(
+            $body,
+            $this->scopeContext($request),
+            $this->actorId($request),
+            $request->ipAddress() ?? '127.0.0.1',
+            $request->userAgent(),
+        );
+        return Response::success($created, 'Tạo quy tắc định tuyến thành công.', 201);
+    }
+    public function updateRoutingRule(Request $request): Response
+    {
+        $id = $this->parsePositiveIntParam($this->routeParam($request, 'id'), 'id');
+        $updated = $this->repository->updateRoutingRule(
+            $id,
+            $request->jsonBody(),
+            $this->scopeContext($request),
+            $this->actorId($request),
+            $request->ipAddress() ?? '127.0.0.1',
+            $request->userAgent(),
+        );
+        return Response::success($updated, 'Cập nhật quy tắc định tuyến thành công.');
+    }
+    public function deleteRoutingRule(Request $request): Response
+    {
+        $id = $this->parsePositiveIntParam($this->routeParam($request, 'id'), 'id');
+        $this->repository->deleteRoutingRule(
+            $id,
+            $this->scopeContext($request),
+            $this->actorId($request),
+            $request->ipAddress() ?? '127.0.0.1',
+            $request->userAgent(),
+        );
+        return Response::success(['id' => $id], 'Xóa quy tắc định tuyến thành công.');
     }
 
     public function indexRoles(Request $request): Response
@@ -231,6 +279,12 @@ final class NetworkOrgController extends BaseController
             throw new ApiException('400_BAD_REQUEST', "Thiếu tham số đường dẫn {$name}.");
         }
         return $value;
+    }    private function parsePositiveIntParam(string $raw, string $name): int
+    {
+        if (!ctype_digit($raw) || (int) $raw <= 0) {
+            throw new ApiException('422_VALIDATION_ERROR', "Tham số {$name} phải là số nguyên dương.", [$name => ["{$name} không hợp lệ"]], 422);
+        }
+        return (int) $raw;
     }
 
     private function actorId(Request $request): int

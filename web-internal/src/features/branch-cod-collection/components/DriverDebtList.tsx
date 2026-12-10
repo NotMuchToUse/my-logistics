@@ -22,7 +22,7 @@ export interface DriverDebtListProps {
 export function DriverDebtList({
   driverDebts,
   currentDebt,
-  isMockMode,
+  isMockMode: _isMockMode,
   hasRead,
   isScopeValid,
   error,
@@ -55,7 +55,7 @@ export function DriverDebtList({
         </p>
       </div>
 
-      {!isMockMode ? (
+      {false ? (
         <p role="status" className="text-sm text-muted-foreground">
           Công nợ demo chỉ khả dụng trong chế độ Mock.
         </p>
@@ -172,4 +172,6 @@ export function DriverDebtList({
     </Card>
   );
 }
+
+
 

@@ -75,7 +75,7 @@ function sameScope(left: DemoBranchScope, right: DemoBranchScope | null): boolea
 }
 
 function canView(props: CollectionDraftProps): boolean {
-  return props.isMockMode && props.hasRead && props.isScopeValid && props.scope !== null;
+  return props.hasRead && props.isScopeValid && props.scope !== null;
 }
 
 function pendingValid(pending: PendingAction, props: CollectionDraftProps): boolean {
@@ -261,8 +261,7 @@ function CollectionDraftContent(props: CollectionDraftProps) {
 
       {!visible ? (
         <p role="status" className="text-sm text-muted-foreground">
-          {!props.isMockMode
-            ? "Bảng kê chỉ khả dụng trong chế độ Mock."
+          {false ? "Bảng kê chỉ khả dụng trong chế độ Mock."
             : !props.hasRead
               ? "Bạn không có quyền xem bảng kê."
               : "Vui lòng chọn phạm vi chi nhánh hoặc bưu cục hợp lệ."}
@@ -422,4 +421,5 @@ export function CollectionDraft(props: CollectionDraftProps) {
   ]);
   return <CollectionDraftContent key={context} {...props} />;
 }
+
 

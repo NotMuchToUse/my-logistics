@@ -408,6 +408,394 @@ final class NetworkOrgRepository
     /**
      * @return list<array<string, mixed>>
      */
+    /**
+     * @param array<string, mixed> $filters
+     * @param array<string, mixed> $scopeContext
+     * @return array{items: list<array<string, mixed>>, total: int}
+     */
+    public function paginateRoutingRules(array $filters, array $scopeContext, int $page, int $perPage): array
+    {
+        $params = [];
+        $where = [
+            ScopeGuard::applyWarehouseFilter($scopeContext, 'r.origin_warehouse_id', $params),
+        ];
+        if (!empty($filters['origin_warehouse_id'])) {
+            $where[] = 'r.origin_warehouse_id = :origin_warehouse_id';
+            $params[':origin_warehouse_id'] = (int) $filters['origin_warehouse_id'];
+        }
+        if (!empty($filters['destination_branch_id'])) {
+            $where[] = 'r.destination_branch_id = :destination_branch_id';
+            $params[':destination_branch_id'] = (int) $filters['destination_branch_id'];
+        }
+        if (!empty($filters['next_hop_warehouse_id'])) {
+            $where[] = 'r.next_hop_warehouse_id = :next_hop_warehouse_id';
+            $params[':next_hop_warehouse_id'] = (int) $filters['next_hop_warehouse_id'];
+        }
+        if (!empty($filters['transport_mode'])) {
+            $where[] = 'r.transport_mode = :transport_mode';
+            $params[':transport_mode'] = (string) $filters['transport_mode'];
+        }
+        if (isset($filters['is_active']) && $filters['is_active'] !== '') {
+            $where[] = 'r.is_active = :is_active';
+            $params[':is_active'] = (int) $filters['is_active'];
+        }
+        if (!empty($filters['search'])) {
+            $search = '%' . trim((string) $filters['search']) . '%';
+            $where[] = '(ow.code LIKE :s_ow_code OR ow.name LIKE :s_ow_name OR db.code LIKE :s_db_code OR db.name LIKE :s_db_name OR nw.code LIKE :s_nw_code OR nw.name LIKE :s_nw_name)';
+            $params[':s_ow_code'] = $search;
+            $params[':s_ow_name'] = $search;
+            $params[':s_db_code'] = $search;
+            $params[':s_db_name'] = $search;
+            $params[':s_nw_code'] = $search;
+            $params[':s_nw_name'] = $search;
+        }
+        $whereSql = implode(' AND ', $where);
+        $baseJoins = 'FROM branch_routing_rules r
+                      INNER JOIN warehouses ow ON ow.id = r.origin_warehouse_id
+                      INNER JOIN branches ob ON ob.id = ow.branch_id
+                      INNER JOIN branches db ON db.id = r.destination_branch_id
+                      INNER JOIN warehouses nw ON nw.id = r.next_hop_warehouse_id
+                      INNER JOIN branches nb ON nb.id = nw.branch_id';
+        $countStmt = $this->pdo->prepare("SELECT COUNT(*) {$baseJoins} WHERE {$whereSql}");
+        $countStmt->execute($params);
+        $total = (int) $countStmt->fetchColumn();
+        $offset = ($page - 1) * $perPage;
+        $stmt = $this->pdo->prepare(
+            "SELECT r.id, r.origin_warehouse_id, r.destination_branch_id, r.next_hop_warehouse_id,
+                    r.transport_mode, r.estimated_transit_hours, r.is_active, r.created_at, r.updated_at,
+                    ow.code AS origin_warehouse_code, ow.name AS origin_warehouse_name,
+                    ow.branch_id AS origin_branch_id, ob.code AS origin_branch_code, ob.name AS origin_branch_name,
+                    db.code AS destination_branch_code, db.name AS destination_branch_name,
+                    nw.code AS next_hop_warehouse_code, nw.name AS next_hop_warehouse_name,
+                    nw.branch_id AS next_hop_branch_id, nb.code AS next_hop_branch_code, nb.name AS next_hop_branch_name
+             {$baseJoins}
+             WHERE {$whereSql}
+             ORDER BY r.id DESC
+             LIMIT :limit OFFSET :offset"
+        );
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':limit', $perPage, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+        $items = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $items[] = $this->formatRoutingRule($row);
+        }
+        return ['items' => $items, 'total' => $total];
+    }
+    /**
+     * @return array<string, mixed>
+     */
+    public function findRoutingRuleById(int $id): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT r.id, r.origin_warehouse_id, r.destination_branch_id, r.next_hop_warehouse_id,
+                    r.transport_mode, r.estimated_transit_hours, r.is_active, r.created_at, r.updated_at,
+                    ow.code AS origin_warehouse_code, ow.name AS origin_warehouse_name,
+                    ow.branch_id AS origin_branch_id, ob.code AS origin_branch_code, ob.name AS origin_branch_name,
+                    db.code AS destination_branch_code, db.name AS destination_branch_name,
+                    nw.code AS next_hop_warehouse_code, nw.name AS next_hop_warehouse_name,
+                    nw.branch_id AS next_hop_branch_id, nb.code AS next_hop_branch_code, nb.name AS next_hop_branch_name
+             FROM branch_routing_rules r
+             INNER JOIN warehouses ow ON ow.id = r.origin_warehouse_id
+             INNER JOIN branches ob ON ob.id = ow.branch_id
+             INNER JOIN branches db ON db.id = r.destination_branch_id
+             INNER JOIN warehouses nw ON nw.id = r.next_hop_warehouse_id
+             INNER JOIN branches nb ON nb.id = nw.branch_id
+             WHERE r.id = :id
+             LIMIT 1'
+        );
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            throw new ApiException('404_NOT_FOUND', 'Không tìm thấy quy tắc định tuyến.', [], 404);
+        }
+        return $row;
+    }
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $scopeContext
+     * @return array<string, mixed>
+     */
+    public function createRoutingRule(array $data, array $scopeContext, int $actorId, string $ip, ?string $userAgent): array
+    {
+        return Database::transaction(function () use ($data, $scopeContext, $actorId, $ip, $userAgent): array {
+            $originWarehouseId = (int) $data['origin_warehouse_id'];
+            $destinationBranchId = (int) $data['destination_branch_id'];
+            $nextHopWarehouseId = (int) $data['next_hop_warehouse_id'];
+            $isActive = isset($data['is_active']) ? (int) (bool) $data['is_active'] : 1;
+            $transportMode = isset($data['transport_mode']) && trim((string) $data['transport_mode']) !== ''
+                ? strtolower(trim((string) $data['transport_mode']))
+                : 'truck';
+            $estimatedTransitHours = isset($data['estimated_transit_hours']) && $data['estimated_transit_hours'] !== ''
+                ? (int) $data['estimated_transit_hours']
+                : 12;
+            ScopeGuard::assertWarehouseAccess($scopeContext, $originWarehouseId);
+            $originBranchId = $this->validateRoutingRulePayload(
+                $originWarehouseId,
+                $destinationBranchId,
+                $nextHopWarehouseId,
+                $transportMode,
+                $estimatedTransitHours,
+                $isActive === 1,
+                null,
+            );
+            $stmt = $this->pdo->prepare(
+                'INSERT INTO branch_routing_rules (
+                    origin_warehouse_id, destination_branch_id, next_hop_warehouse_id,
+                    transport_mode, estimated_transit_hours, is_active
+                ) VALUES (
+                    :origin_warehouse_id, :destination_branch_id, :next_hop_warehouse_id,
+                    :transport_mode, :estimated_transit_hours, :is_active
+                )'
+            );
+            $stmt->execute([
+                ':origin_warehouse_id' => $originWarehouseId,
+                ':destination_branch_id' => $destinationBranchId,
+                ':next_hop_warehouse_id' => $nextHopWarehouseId,
+                ':transport_mode' => $transportMode,
+                ':estimated_transit_hours' => $estimatedTransitHours,
+                ':is_active' => $isActive,
+            ]);
+            $ruleId = (int) $this->pdo->lastInsertId();
+            $created = $this->formatRoutingRule($this->findRoutingRuleById($ruleId));
+            $this->writeAuditLog(
+                $actorId,
+                $scopeContext['active_branch_id'] ?? $originBranchId,
+                'CREATE_ROUTING_RULE',
+                'branch_routing_rules',
+                $ruleId,
+                null,
+                $created,
+                $ip,
+                $userAgent,
+            );
+            return $created;
+        });
+    }
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $scopeContext
+     * @return array<string, mixed>
+     */
+    public function updateRoutingRule(int $id, array $data, array $scopeContext, int $actorId, string $ip, ?string $userAgent): array
+    {
+        return Database::transaction(function () use ($id, $data, $scopeContext, $actorId, $ip, $userAgent): array {
+            $existing = $this->findRoutingRuleById($id);
+            ScopeGuard::assertWarehouseAccess($scopeContext, (int) $existing['origin_warehouse_id']);
+            $originWarehouseId = array_key_exists('origin_warehouse_id', $data)
+                ? (int) $data['origin_warehouse_id']
+                : (int) $existing['origin_warehouse_id'];
+            $destinationBranchId = array_key_exists('destination_branch_id', $data)
+                ? (int) $data['destination_branch_id']
+                : (int) $existing['destination_branch_id'];
+            $nextHopWarehouseId = array_key_exists('next_hop_warehouse_id', $data)
+                ? (int) $data['next_hop_warehouse_id']
+                : (int) $existing['next_hop_warehouse_id'];
+            $isActive = array_key_exists('is_active', $data)
+                ? (int) (bool) $data['is_active']
+                : (int) $existing['is_active'];
+            $transportMode = array_key_exists('transport_mode', $data) && trim((string) $data['transport_mode']) !== ''
+                ? strtolower(trim((string) $data['transport_mode']))
+                : (string) $existing['transport_mode'];
+            $estimatedTransitHours = array_key_exists('estimated_transit_hours', $data) && $data['estimated_transit_hours'] !== ''
+                ? (int) $data['estimated_transit_hours']
+                : (int) $existing['estimated_transit_hours'];
+            if ($originWarehouseId !== (int) $existing['origin_warehouse_id']) {
+                ScopeGuard::assertWarehouseAccess($scopeContext, $originWarehouseId);
+            }
+            $originBranchId = $this->validateRoutingRulePayload(
+                $originWarehouseId,
+                $destinationBranchId,
+                $nextHopWarehouseId,
+                $transportMode,
+                $estimatedTransitHours,
+                $isActive === 1,
+                $id,
+            );
+            $stmt = $this->pdo->prepare(
+                'UPDATE branch_routing_rules
+                 SET origin_warehouse_id = :origin_warehouse_id,
+                     destination_branch_id = :destination_branch_id,
+                     next_hop_warehouse_id = :next_hop_warehouse_id,
+                     transport_mode = :transport_mode,
+                     estimated_transit_hours = :estimated_transit_hours,
+                     is_active = :is_active
+                 WHERE id = :id'
+            );
+            $stmt->execute([
+                ':id' => $id,
+                ':origin_warehouse_id' => $originWarehouseId,
+                ':destination_branch_id' => $destinationBranchId,
+                ':next_hop_warehouse_id' => $nextHopWarehouseId,
+                ':transport_mode' => $transportMode,
+                ':estimated_transit_hours' => $estimatedTransitHours,
+                ':is_active' => $isActive,
+            ]);
+            $updated = $this->formatRoutingRule($this->findRoutingRuleById($id));
+            $this->writeAuditLog(
+                $actorId,
+                $scopeContext['active_branch_id'] ?? $originBranchId,
+                'UPDATE_ROUTING_RULE',
+                'branch_routing_rules',
+                $id,
+                $this->formatRoutingRule($existing),
+                $updated,
+                $ip,
+                $userAgent,
+            );
+            return $updated;
+        });
+    }
+    /**
+     * @param array<string, mixed> $scopeContext
+     */
+    public function deleteRoutingRule(int $id, array $scopeContext, int $actorId, string $ip, ?string $userAgent): void
+    {
+        Database::transaction(function () use ($id, $scopeContext, $actorId, $ip, $userAgent): void {
+            $existing = $this->findRoutingRuleById($id);
+            ScopeGuard::assertWarehouseAccess($scopeContext, (int) $existing['origin_warehouse_id']);
+            $stmt = $this->pdo->prepare('DELETE FROM branch_routing_rules WHERE id = :id');
+            $stmt->execute([':id' => $id]);
+            $this->writeAuditLog(
+                $actorId,
+                $scopeContext['active_branch_id'] ?? (int) $existing['origin_branch_id'],
+                'DELETE_ROUTING_RULE',
+                'branch_routing_rules',
+                $id,
+                $this->formatRoutingRule($existing),
+                null,
+                $ip,
+                $userAgent,
+            );
+        });
+    }
+    private function validateRoutingRulePayload(
+        int $originWarehouseId,
+        int $destinationBranchId,
+        int $nextHopWarehouseId,
+        string $transportMode,
+        int $estimatedTransitHours,
+        bool $requireActiveTargets,
+        ?int $excludeRuleId,
+    ): int {
+        if ($originWarehouseId <= 0 || $destinationBranchId <= 0 || $nextHopWarehouseId <= 0) {
+            throw new ApiException('422_VALIDATION_ERROR', 'ID kho và chi nhánh đích phải là số nguyên dương.', [], 422);
+        }
+        if ($originWarehouseId === $nextHopWarehouseId) {
+            throw new ApiException(
+                '422_VALIDATION_ERROR',
+                'Kho xuất phát và kho chặng tiếp theo (next_hop_warehouse_id) không được trùng nhau.',
+                ['next_hop_warehouse_id' => ['Kho chặng tiếp theo phải khác kho xuất phát']],
+                422,
+            );
+        }
+        if (!in_array($transportMode, ['motorbike', 'truck', 'air_cargo'], true)) {
+            throw new ApiException(
+                '422_VALIDATION_ERROR',
+                'Phương thức vận chuyển (transport_mode) không hợp lệ.',
+                ['transport_mode' => ['Giá trị hợp lệ: motorbike, truck, air_cargo']],
+                422,
+            );
+        }
+        if ($estimatedTransitHours < 1 || $estimatedTransitHours > 720) {
+            throw new ApiException(
+                '422_VALIDATION_ERROR',
+                'Thời gian vận chuyển dự kiến phải từ 1 đến 720 giờ.',
+                ['estimated_transit_hours' => ['Giá trị phải nằm trong khoảng 1..720 giờ']],
+                422,
+            );
+        }
+        $whStmt = $this->pdo->prepare('SELECT id, branch_id, code, name, is_active FROM warehouses WHERE id = :id AND deleted_at IS NULL LIMIT 1');
+        $whStmt->execute([':id' => $originWarehouseId]);
+        $originWh = $whStmt->fetch(PDO::FETCH_ASSOC);
+        if ($originWh === false) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Kho xuất phát không tồn tại.', ['origin_warehouse_id' => ['Kho không tồn tại']], 422);
+        }
+        if ($requireActiveTargets && (int) $originWh['is_active'] !== 1) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Kho xuất phát đang ngừng hoạt động.', ['origin_warehouse_id' => ['Kho đang ngừng hoạt động']], 422);
+        }
+        $brStmt = $this->pdo->prepare('SELECT id, code, name, is_active FROM branches WHERE id = :id AND deleted_at IS NULL LIMIT 1');
+        $brStmt->execute([':id' => $destinationBranchId]);
+        $destBranch = $brStmt->fetch(PDO::FETCH_ASSOC);
+        if ($destBranch === false) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Chi nhánh đích không tồn tại.', ['destination_branch_id' => ['Chi nhánh không tồn tại']], 422);
+        }
+        if ($requireActiveTargets && (int) $destBranch['is_active'] !== 1) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Chi nhánh đích đang ngừng hoạt động.', ['destination_branch_id' => ['Chi nhánh đang ngừng hoạt động']], 422);
+        }
+        if ((int) $originWh['branch_id'] === $destinationBranchId) {
+            throw new ApiException(
+                '422_VALIDATION_ERROR',
+                "Kho xuất phát {$originWh['code']} đã thuộc chi nhánh đích {$destBranch['code']}, không cần cấu hình tuyến trung chuyển.",
+                ['destination_branch_id' => ['Chi nhánh đích trùng với chi nhánh của kho xuất phát']],
+                422,
+            );
+        }
+        $whStmt->execute([':id' => $nextHopWarehouseId]);
+        $nextHopWh = $whStmt->fetch(PDO::FETCH_ASSOC);
+        if ($nextHopWh === false) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Kho chặng tiếp theo không tồn tại.', ['next_hop_warehouse_id' => ['Kho không tồn tại']], 422);
+        }
+        if ($requireActiveTargets && (int) $nextHopWh['is_active'] !== 1) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Kho chặng tiếp theo đang ngừng hoạt động.', ['next_hop_warehouse_id' => ['Kho đang ngừng hoạt động']], 422);
+        }
+        $dupWhere = [
+            'origin_warehouse_id = :origin_warehouse_id',
+            'destination_branch_id = :destination_branch_id',
+        ];
+        $dupParams = [
+            ':origin_warehouse_id' => $originWarehouseId,
+            ':destination_branch_id' => $destinationBranchId,
+        ];
+        if ($excludeRuleId !== null) {
+            $dupWhere[] = 'id <> :exclude_id';
+            $dupParams[':exclude_id'] = $excludeRuleId;
+        }
+        $dupStmt = $this->pdo->prepare('SELECT id FROM branch_routing_rules WHERE ' . implode(' AND ', $dupWhere) . ' LIMIT 1');
+        $dupStmt->execute($dupParams);
+        if ($dupStmt->fetchColumn() !== false) {
+            throw new ApiException(
+                '422_VALIDATION_ERROR',
+                "Đã tồn tại quy tắc định tuyến từ kho {$originWh['code']} tới chi nhánh {$destBranch['code']}.",
+                ['destination_branch_id' => ['Cặp kho xuất phát - chi nhánh đích đã có quy tắc định tuyến']],
+                422,
+            );
+        }
+        return (int) $originWh['branch_id'];
+    }
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function formatRoutingRule(array $row): array
+    {
+        return [
+            'id' => (int) $row['id'],
+            'origin_warehouse_id' => (int) $row['origin_warehouse_id'],
+            'origin_warehouse_code' => $row['origin_warehouse_code'] ?? null,
+            'origin_warehouse_name' => $row['origin_warehouse_name'] ?? null,
+            'origin_branch_id' => isset($row['origin_branch_id']) ? (int) $row['origin_branch_id'] : null,
+            'origin_branch_code' => $row['origin_branch_code'] ?? null,
+            'origin_branch_name' => $row['origin_branch_name'] ?? null,
+            'destination_branch_id' => (int) $row['destination_branch_id'],
+            'destination_branch_code' => $row['destination_branch_code'] ?? null,
+            'destination_branch_name' => $row['destination_branch_name'] ?? null,
+            'next_hop_warehouse_id' => (int) $row['next_hop_warehouse_id'],
+            'next_hop_warehouse_code' => $row['next_hop_warehouse_code'] ?? null,
+            'next_hop_warehouse_name' => $row['next_hop_warehouse_name'] ?? null,
+            'next_hop_branch_id' => isset($row['next_hop_branch_id']) ? (int) $row['next_hop_branch_id'] : null,
+            'next_hop_branch_code' => $row['next_hop_branch_code'] ?? null,
+            'next_hop_branch_name' => $row['next_hop_branch_name'] ?? null,
+            'transport_mode' => (string) $row['transport_mode'],
+            'estimated_transit_hours' => (int) $row['estimated_transit_hours'],
+            'is_active' => (bool) $row['is_active'],
+            'created_at' => $row['created_at'],
+            'updated_at' => $row['updated_at'],
+        ];
+    }
     public function listRoles(): array
     {
         return $this->pdo->query('SELECT * FROM roles ORDER BY id ASC')->fetchAll(PDO::FETCH_ASSOC);

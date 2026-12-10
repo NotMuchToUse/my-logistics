@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { USE_MOCK } from "@/core/api/axiosClient";
@@ -20,7 +20,7 @@ export function canReadBranchRemittance(
   scopeAllowed: boolean,
   _useMock = USE_MOCK,
 ): boolean {
-  const allowedRole = roles.includes("branch_accountant") || roles.includes("system_admin");
+  const allowedRole = roles.includes("branch_accountant") || roles.includes("hq_accountant") || roles.includes("system_admin");
   return isAuthenticated && allowedRole && hasPermission(BRANCH_REMITTANCE_READ_PERMISSION) && scopeAllowed;
 }
 
@@ -257,3 +257,4 @@ export function useBranchRemittance() {
 
   return { branchId, branchName, isMockAdminAll, recipientName: dataset.selected_recipient_name, unitOptions, unitFilter, setUnitFilter, selectedSourceBranchId, selectedSourceBranchName, selectionError, selectableVisibleCollections, allVisibleSelected, selectAllBlocked, loading: isLoading, loadError, load, search, setSearch, collections, visibleCollections, selectedIds, selectedCollections, totalAmount, toggleCollection, toggleAllVisible, form, submit, retrySubmit, retryPending, submitError, canRead, needsMockBranchScope, permitted, uploading, uploadError, receipt, previewUrl, uploadFile, retryUpload, clearReceipt, submitting, submission, canMock: USE_MOCK };
 }
+

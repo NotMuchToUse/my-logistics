@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Check,
+  Eye,
   FileImage,
   Plus,
   RefreshCw,
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
+import axiosClient from "@/core/api/axiosClient";
 import { getApiErrorMessage } from "@/core/api/apiError";
 import { canAccessScopeAction } from "@/core/auth/rbacAccess";
 import { useAuthStore } from "@/core/stores/useAuthStore";
@@ -41,13 +43,11 @@ import type {
   Remittance,
   RemittanceVerificationInput,
 } from "../types/hq-finance.types";
-
 const CURRENCY_FORMATTER = new Intl.NumberFormat("vi-VN", {
   style: "currency",
   currency: "VND",
   maximumFractionDigits: 0,
 });
-
 export function HqFinancePage() {
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const roles = useAuthStore((state) => state.roles);
@@ -64,16 +64,33 @@ export function HqFinancePage() {
   const [loadError, setLoadError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [reviewing, setReviewing] = useState<Remittance | null>(null);
+  const [detailInvoice, setDetailInvoice] = useState<CustomerInvoice | null>(null);
+  const [branchNames, setBranchNames] = useState<Record<number, string>>({});
   const [createOpen, setCreateOpen] = useState(false);
   const [busyInvoiceId, setBusyInvoiceId] = useState<string | null>(null);
   const [savingInvoice, setSavingInvoice] = useState(false);
-
   const loadData = useCallback(async () => {
     try {
-      const [remittanceRows, invoiceRows] = await Promise.all([
+      const canReadBranches = useAuthStore.getState().hasPermission("network.read");
+      const [remittanceRows, invoiceRows, branchesRes] = await Promise.all([
         getRemittances(),
         getCustomerInvoices(),
+        canReadBranches
+          ? axiosClient
+              .get<{ data: Array<{ id: number; name: string }> }>("/api/v1/branches", {
+                params: { page: 1, per_page: 100 },
+              })
+              .catch(() => ({ data: { data: [] } }))
+          : Promise.resolve({ data: { data: [] } }),
       ]);
+      const nextBranchNames: Record<number, string> = {};
+      for (const s of useBranchScopeStore.getState().scopes) {
+        if (s.branch_id && s.branch_name) nextBranchNames[s.branch_id] = s.branch_name;
+      }
+      for (const b of branchesRes.data.data ?? []) {
+        if (b.id && b.name) nextBranchNames[b.id] = b.name;
+      }
+      setBranchNames(nextBranchNames);
       setRemittances(remittanceRows);
       setInvoices(invoiceRows);
     } catch (error) {
@@ -85,11 +102,9 @@ export function HqFinancePage() {
       setRefreshing(false);
     }
   }, []);
-
   useEffect(() => {
     void loadData();
   }, [loadData]);
-
   async function handleVerify(input: RemittanceVerificationInput) {
     if (!canApprove) return;
     if (!reviewing) return;
@@ -110,7 +125,6 @@ export function HqFinancePage() {
       toast.error(getErrorMessage(error, "Không thể cập nhật phiếu nộp tiền."));
     }
   }
-
   async function handleCreateInvoice(input: CustomerInvoiceInput) {
     if (!canOperate) return;
     setSavingInvoice(true);
@@ -125,7 +139,6 @@ export function HqFinancePage() {
       setSavingInvoice(false);
     }
   }
-
   async function handleSettleInvoice(invoice: CustomerInvoice) {
     if (!canOperate) return;
     setBusyInvoiceId(invoice.public_id);
@@ -143,7 +156,6 @@ export function HqFinancePage() {
       setBusyInvoiceId(null);
     }
   }
-
   return (
     <section className="space-y-6">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
@@ -176,7 +188,6 @@ export function HqFinancePage() {
           Làm mới
         </Button>
       </header>
-
       {loadError ? (
         <div
           role="alert"
@@ -197,13 +208,11 @@ export function HqFinancePage() {
           </Button>
         </div>
       ) : null}
-
       <Tabs defaultValue="remittances" className="space-y-4">
         <TabsList className="h-auto flex-wrap justify-start">
           <TabsTrigger value="remittances">Duyệt nộp tiền</TabsTrigger>
           <TabsTrigger value="invoices">Công nợ khách hàng NGTTS</TabsTrigger>
         </TabsList>
-
         <TabsContent value="remittances">
           <section className="overflow-hidden rounded-lg border bg-card">
             <div className="flex items-center justify-between border-b px-4 py-3">
@@ -234,7 +243,7 @@ export function HqFinancePage() {
                     <tr key={row.public_id}>
                       <td className="px-4 py-3 font-medium">{row.public_id}</td>
                       <td className="px-4 py-3">
-                        <p>{row.branch_name ?? `Chi nhánh #${row.branch_id}`}</p>
+                        <p>{row.branch_name || branchNames[row.branch_id] || `Chi nhánh #${row.branch_id}`}</p>
                         {row.branch_code ? (
                           <p className="text-xs text-muted-foreground">
                             {row.branch_code}
@@ -274,7 +283,6 @@ export function HqFinancePage() {
             </div>
           </section>
         </TabsContent>
-
         <TabsContent value="invoices">
           <section className="overflow-hidden rounded-lg border bg-card">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
@@ -333,7 +341,16 @@ export function HqFinancePage() {
                         <StatusBadge status={invoice.status} />
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setDetailInvoice(invoice)}
+                          >
+                            <Eye className="mr-1 h-4 w-4" aria-hidden="true" />
+                            Chi tiết
+                          </Button>
                           {canOperate &&
                           ["issued", "partially_settled", "overdue"].includes(
                             invoice.status,
@@ -364,10 +381,16 @@ export function HqFinancePage() {
           </section>
         </TabsContent>
       </Tabs>
-
+      <CustomerInvoiceDetailDialog
+        invoice={detailInvoice}
+        onOpenChange={(open) => {
+          if (!open) setDetailInvoice(null);
+        }}
+      />
       <RemittanceReviewDialog
         key={reviewing?.public_id ?? "closed"}
         remittance={reviewing}
+        branchNames={branchNames}
         canApprove={canApprove}
         onOpenChange={(open) => {
           if (!open) setReviewing(null);
@@ -385,14 +408,77 @@ export function HqFinancePage() {
     </section>
   );
 }
-
+function CustomerInvoiceDetailDialog({
+  invoice,
+  onOpenChange,
+}: {
+  invoice: CustomerInvoice | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={invoice !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-xl">
+        {invoice ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Chi tiết báo cáo đối soát công nợ</DialogTitle>
+              <DialogDescription>
+                Mã đối soát {invoice.public_id} · Kỳ {invoice.billing_period}
+              </DialogDescription>
+            </DialogHeader>
+            <dl className="grid gap-3 rounded-md border p-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-muted-foreground">Khách hàng</dt>
+                <dd className="font-medium">{invoice.customer_name}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Mã khách hàng</dt>
+                <dd>{invoice.customer_id || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Kỳ đối soát</dt>
+                <dd>{invoice.billing_period}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Trạng thái</dt>
+                <dd className="mt-0.5"><StatusBadge status={invoice.status} /></dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Cước NGTTS phát sinh</dt>
+                <dd className="font-medium tabular-nums">{formatMoney(invoice.ngtts_freight_amount)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">COD đã thu hộ</dt>
+                <dd className="font-medium tabular-nums">{formatMoney(invoice.cod_collected_amount)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Cấn trừ đền bù sự cố</dt>
+                <dd className="font-medium tabular-nums text-amber-700">
+                  {formatMoney(invoice.compensation_offset_amount)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Số dư cần tất toán</dt>
+                <dd className="text-base font-semibold tabular-nums text-primary">
+                  {formatMoney(invoice.settlement_balance)}
+                </dd>
+              </div>
+            </dl>
+          </>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
 function RemittanceReviewDialog({
   remittance,
+  branchNames = {},
   canApprove,
   onOpenChange,
   onSubmit,
 }: {
   remittance: Remittance | null;
+  branchNames?: Record<number, string>;
   canApprove: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (input: RemittanceVerificationInput) => Promise<void>;
@@ -400,7 +486,6 @@ function RemittanceReviewDialog({
   const [note, setNote] = useState(remittance?.note ?? "");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-
   async function submit(status: "verified" | "rejected") {
     if (!remittance) return;
     if (status === "rejected" && note.trim().length < 3) {
@@ -419,12 +504,10 @@ function RemittanceReviewDialog({
       setSubmitting(false);
     }
   }
-
   const receiptUrl = remittance?.receipt_image_url
     ? getSafeHttpUrl(remittance.receipt_image_url)
     : null;
   const canVerify = remittance?.status === "submitted" && canApprove;
-
   return (
     <Dialog open={remittance !== null} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
@@ -433,7 +516,7 @@ function RemittanceReviewDialog({
             <DialogHeader>
               <DialogTitle>Phiếu nộp tiền {remittance.public_id}</DialogTitle>
               <DialogDescription>
-                {remittance.branch_name ?? `Chi nhánh #${remittance.branch_id}`} ·{" "}
+                {remittance.branch_name || branchNames[remittance.branch_id] || `Chi nhánh #${remittance.branch_id}`} ·{" "}
                 {formatMoney(remittance.amount)}
               </DialogDescription>
             </DialogHeader>
@@ -517,7 +600,6 @@ function RemittanceReviewDialog({
     </Dialog>
   );
 }
-
 function CustomerInvoiceDialog({
   open,
   submitting,
@@ -535,7 +617,6 @@ function CustomerInvoiceDialog({
   const [dueDate, setDueDate] = useState("");
   const [compensationAmount, setCompensationAmount] = useState("0");
   const [error, setError] = useState("");
-
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const compensation = Number(compensationAmount);
@@ -562,7 +643,6 @@ function CustomerInvoiceDialog({
       note: null,
     });
   }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
@@ -655,7 +735,6 @@ function CustomerInvoiceDialog({
     </Dialog>
   );
 }
-
 function AmountField({
   id,
   label,
@@ -685,7 +764,6 @@ function AmountField({
     </div>
   );
 }
-
 function StatusBadge({ status }: { status: string }) {
   const labels: Record<string, string> = {
     draft: "Nháp",
@@ -710,7 +788,6 @@ function StatusBadge({ status }: { status: string }) {
     </Badge>
   );
 }
-
 function EmptyRow({ colSpan, message }: { colSpan: number; message: string }) {
   return (
     <tr>
@@ -720,11 +797,9 @@ function EmptyRow({ colSpan, message }: { colSpan: number; message: string }) {
     </tr>
   );
 }
-
 function formatMoney(value: number): string {
   return CURRENCY_FORMATTER.format(value);
 }
-
 function formatDate(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -737,7 +812,6 @@ function formatDate(value: string): string {
         minute: "2-digit",
       });
 }
-
 function getSafeHttpUrl(value: string): string | null {
   try {
     const url = new URL(value);
@@ -748,7 +822,6 @@ function getSafeHttpUrl(value: string): string | null {
     return null;
   }
 }
-
 function getErrorMessage(error: unknown, fallback: string): string {
   return getApiErrorMessage(error, fallback);
 }

@@ -1,3 +1,4 @@
+﻿import { resolveDefaultRouteFromStore } from "@/core/auth/resolveDefaultRoute";
 import { LoaderCircle, LogOut, Menu, PackageCheck } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -48,7 +49,7 @@ export function Topbar({ onOpenSidebar }: TopbarProps) {
         </Button>
 
         <Link
-          to="/shipment-list"
+          to={resolveDefaultRouteFromStore()}
           className="flex shrink-0 items-center gap-2 font-semibold tracking-tight lg:hidden"
         >
           <PackageCheck className="h-5 w-5" aria-hidden="true" />
@@ -93,3 +94,4 @@ export function Topbar({ onOpenSidebar }: TopbarProps) {
     </header>
   );
 }
+
