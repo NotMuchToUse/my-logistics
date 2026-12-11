@@ -124,23 +124,50 @@ async function fetchPaginatedResource<T extends Record<string, unknown>>(
 }
 export async function fetchOptions(resource: CatalogResource, parentId: number | null, signal: AbortSignal): Promise<CatalogOption[]> {
   if (resource === "provinces") {
-    const provinces = await fetchVnProvincesV2(signal);
-    return provinces.map((p) => ({
-      id: p.id,
-      name: p.name,
-      region: p.region,
-      is_active: 1,
+    if (USE_MOCK) {
+      const provinces = await fetchVnProvincesV2(signal);
+      return provinces.map((p) => ({
+        id: p.id,
+        name: p.name,
+        region: p.region,
+        is_active: 1,
+      }));
+    }
+    const rows = await fetchPaginatedResource<Record<string, unknown>>(
+      "/api/v1/public/provinces",
+      signal,
+    );
+    return rows.map((p) => ({
+      id: Number(p.id),
+      name: String(p.name ?? ""),
+      region: p.region ? String(p.region) : undefined,
+      is_active: Number(p.is_active ?? 1),
     }));
   }
   if (resource === "districts") {
     return [];
   }
   if (resource === "wards") {
-    const wards = await fetchVnWardsByProvinceV2(parentId, signal);
-    return wards.map((w) => ({
-      id: w.id,
-      name: w.name,
-      is_active: 1,
+    if (!parentId || parentId <= 0) {
+      return [];
+    }
+    if (USE_MOCK) {
+      const wards = await fetchVnWardsByProvinceV2(parentId, signal);
+      return wards.map((w) => ({
+        id: w.id,
+        name: w.name,
+        is_active: 1,
+      }));
+    }
+    const rows = await fetchPaginatedResource<Record<string, unknown>>(
+      "/api/v1/public/wards",
+      signal,
+      { province_id: parentId },
+    );
+    return rows.map((w) => ({
+      id: Number(w.id),
+      name: String(w.name ?? ""),
+      is_active: Number(w.is_active ?? 1),
     }));
   }
   if (USE_MOCK || resource === "cargo-categories") {
@@ -167,14 +194,14 @@ export async function fetchOptions(resource: CatalogResource, parentId: number |
   return rows;
 }
 export async function fetchLivePricingCatalog(signal?: AbortSignal): Promise<LivePricingCatalog> {
-  const vnProvinces = await fetchVnProvincesV2(signal);
-  const provinces: LiveProvince[] = vnProvinces.map((p) => ({
-    id: p.id,
-    code: String(p.code),
-    name: p.name,
-    region: p.region,
-  }));
   if (USE_MOCK) {
+    const vnProvinces = await fetchVnProvincesV2(signal);
+    const provinces: LiveProvince[] = vnProvinces.map((p) => ({
+      id: p.id,
+      code: String(p.code),
+      name: p.name,
+      region: p.region,
+    }));
     const mockData = catalogMock.success_response.data;
     return {
       provinces,
@@ -208,12 +235,19 @@ export async function fetchLivePricingCatalog(signal?: AbortSignal): Promise<Liv
       })),
     };
   }
-  const [rulesRaw, tariffsRaw, surchargesRaw, vasRaw] = await Promise.all([
+  const [provincesRaw, rulesRaw, tariffsRaw, surchargesRaw, vasRaw] = await Promise.all([
+    fetchPaginatedResource<Record<string, unknown>>("/api/v1/public/provinces", signal),
     fetchPaginatedResource<Record<string, unknown>>("/api/v1/master-data/weight-conversion-rules", signal),
     fetchPaginatedResource<Record<string, unknown>>("/api/v1/master-data/pricing-tariffs", signal),
     fetchPaginatedResource<Record<string, unknown>>("/api/v1/master-data/surcharges", signal),
     fetchPaginatedResource<Record<string, unknown>>("/api/v1/master-data/value-added-services", signal),
   ]);
+  const provinces: LiveProvince[] = provincesRaw.map((p) => ({
+    id: Number(p.id),
+    code: String(p.code ?? ""),
+    name: String(p.name ?? ""),
+    region: String(p.region ?? "south") as VnRegion,
+  }));
   return {
     provinces,
     weightRules: rulesRaw.map((r) => ({
