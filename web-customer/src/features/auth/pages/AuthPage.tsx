@@ -1,5 +1,5 @@
-import { KeyRound } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 import {
   Card,
   CardContent,
@@ -48,7 +48,7 @@ export function AuthPage() {
     <section className="mx-auto w-full max-w-lg py-4 sm:py-8">
       <Card>
         <CardHeader className="items-center text-center">
-          <KeyRound className="h-9 w-9 text-primary" aria-hidden="true" />
+          <BrandLogo variant="full" className="mb-2 h-20" />
           <CardTitle className="text-2xl">
             {mode === "register" ? "Tạo tài khoản khách hàng" : "Đăng nhập"}
           </CardTitle>

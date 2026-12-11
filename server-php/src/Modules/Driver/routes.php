@@ -10,6 +10,7 @@ use App\Middleware\IdempotencyMiddleware;
 use App\Middleware\PermissionMiddleware;
 use App\Middleware\RoleMiddleware;
 use App\Modules\Driver\Controllers\DriverController;
+use App\Modules\Driver\Repositories\DriverOpsRepository;
 use App\Modules\Driver\Repositories\DriverPickupRepository;
 use App\Modules\Shipment\Repositories\PricingLookupRepository;
 use App\Modules\Shipment\Repositories\ShipmentRepository;
@@ -25,6 +26,7 @@ return static function (Router $router): void {
             new TrackingRangeRepository($pdo),
             new ShipmentPricingService(new PricingLookupRepository($pdo)),
         ),
+        new DriverOpsRepository($pdo),
     );
 
     $auth = new AuthMiddleware($pdo);
@@ -86,5 +88,74 @@ return static function (Router $router): void {
         $pickupUpdate,
         $branchScope,
         $idempotency,
+    ]);
+
+    // KHA-61: Tài xế Giao hàng (Last-mile)
+    $router->get('/api/v1/driver/deliveries', [$controller, 'listDeliveries'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+    ]);
+    $router->post('/api/v1/driver/deliveries/handoffs/{public_id}/ack', [$controller, 'acknowledgeDeliveryHandoff'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->post('/api/v1/driver/deliveries/pink-receipt', [$controller, 'uploadPinkReceipt'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->post('/api/v1/driver/deliveries/{public_id}/complete', [$controller, 'completeDelivery'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->post('/api/v1/driver/deliveries/{public_id}/fail', [$controller, 'failDelivery'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+        $idempotency,
+    ]);
+
+    // KHA-62: Tài xế Trung chuyển (Line-haul)
+    $router->get('/api/v1/driver/linehaul', [$controller, 'listLinehaulTrips'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+    ]);
+    $router->post('/api/v1/driver/linehaul/{public_id}/depart', [$controller, 'departLinehaul'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->post('/api/v1/driver/linehaul/{public_id}/arrive', [$controller, 'arriveLinehaul'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->post('/api/v1/driver/linehaul/incident-evidence', [$controller, 'uploadIncidentEvidence'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+        $idempotency,
+    ]);
+    $router->post('/api/v1/driver/linehaul/incidents', [$controller, 'reportLinehaulIncident'], [
+        $auth,
+        $driverRole,
+        $branchScope,
+        $idempotency,
+    ]);
+
+    // KHA-63: Ghi nhận tọa độ GPS theo lô
+    $router->post('/api/v1/driver/gps/batch', [$controller, 'recordGpsBatch'], [
+        $auth,
+        $driverRole,
+        $branchScope,
     ]);
 };
