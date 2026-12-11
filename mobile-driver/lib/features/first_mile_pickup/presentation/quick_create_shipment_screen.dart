@@ -37,7 +37,6 @@ class _QuickCreateShipmentScreenState
   String? _bootstrapError;
 
   int? _selectedProvinceId;
-  int? _selectedDistrictId;
   int? _selectedWardId;
   int? _selectedDestBranchId;
   int? _selectedServiceTypeId;
@@ -45,7 +44,6 @@ class _QuickCreateShipmentScreenState
   String _paymentMethod = 'ngttn';
   bool _completePickupAfter = true;
 
-  List<LookupOption> _districts = const [];
   List<LookupOption> _wards = const [];
   bool _loadingGeo = false;
 
@@ -112,9 +110,7 @@ class _QuickCreateShipmentScreenState
     if (provinceId == null) return;
     setState(() {
       _selectedProvinceId = provinceId;
-      _selectedDistrictId = null;
       _selectedWardId = null;
-      _districts = const [];
       _wards = const [];
       _loadingGeo = true;
 
@@ -128,31 +124,7 @@ class _QuickCreateShipmentScreenState
     try {
       final list = await ref
           .read(driverPickupRepositoryProvider)
-          .fetchDistricts(provinceId);
-      if (!mounted) return;
-      setState(() {
-        _districts = list;
-        _loadingGeo = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _loadingGeo = false);
-    }
-  }
-
-  Future<void> _onDistrictChanged(int? districtId) async {
-    if (districtId == null) return;
-    setState(() {
-      _selectedDistrictId = districtId;
-      _selectedWardId = null;
-      _wards = const [];
-      _loadingGeo = true;
-    });
-
-    try {
-      final list = await ref
-          .read(driverPickupRepositoryProvider)
-          .fetchWards(districtId);
+          .fetchWardsByProvince(provinceId);
       if (!mounted) return;
       setState(() {
         _wards = list;
@@ -180,14 +152,13 @@ class _QuickCreateShipmentScreenState
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedProvinceId == null ||
-        _selectedDistrictId == null ||
         _selectedWardId == null ||
         _selectedDestBranchId == null ||
         _selectedServiceTypeId == null ||
         _selectedCargoCategoryId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Vui lòng chọn đầy đủ địa giới hành chính, bưu cục đích và dịch vụ.'),
+          content: Text('Vui lòng chọn đầy đủ Tỉnh/Thành, Phường/Xã, bưu cục đích và dịch vụ.'),
         ),
       );
       return;
@@ -199,7 +170,6 @@ class _QuickCreateShipmentScreenState
       recipientPhone: _recipientPhoneCtrl.text,
       recipientAddress: _recipientAddressCtrl.text,
       recipientProvinceId: _selectedProvinceId!,
-      recipientDistrictId: _selectedDistrictId!,
       recipientWardId: _selectedWardId!,
       destinationBranchId: _selectedDestBranchId!,
       serviceTypeId: _selectedServiceTypeId!,
@@ -367,27 +337,12 @@ class _QuickCreateShipmentScreenState
                               ),
                               const SizedBox(height: 10),
                               DropdownButtonFormField<int>(
-                                initialValue: _selectedDistrictId,
-                                isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'Quận / Huyện nhận *',
-                                ),
-                                items: _districts
-                                    .map(
-                                      (d) => DropdownMenuItem(
-                                        value: d.id,
-                                        child: Text(d.name),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: _loadingGeo ? null : _onDistrictChanged,
-                              ),
-                              const SizedBox(height: 10),
-                              DropdownButtonFormField<int>(
                                 initialValue: _selectedWardId,
                                 isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'Phường / Xã nhận *',
+                                decoration: InputDecoration(
+                                  labelText: _loadingGeo
+                                      ? 'Đang tải Phường / Xã...'
+                                      : 'Phường / Xã nhận *',
                                 ),
                                 items: _wards
                                     .map(

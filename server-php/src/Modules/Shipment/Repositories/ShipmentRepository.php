@@ -13,6 +13,64 @@ use PDO;
 
 final class ShipmentRepository extends BaseRepository
 {
+    public function createLinkedPickupRequest(array $pickup): array
+    {
+        $customerStmt = $this->pdo->prepare(
+            'SELECT id FROM customers WHERE phone_hash = :hash AND deleted_at IS NULL LIMIT 1',
+        );
+        $customerStmt->execute([':hash' => $pickup['sender_phone_hash']]);
+        $customerRaw = $customerStmt->fetchColumn();
+        $customerId = $customerRaw !== false ? (int) $customerRaw : null;
+
+        $slaStmt = $this->pdo->query(
+            'SELECT pickup_sla_minutes FROM sla_deadlines WHERE is_active = 1 ORDER BY id ASC LIMIT 1',
+        );
+        $slaRaw = $slaStmt !== false ? $slaStmt->fetchColumn() : false;
+        $slaMinutes = $slaRaw !== false ? max(30, (int) $slaRaw) : 120;
+
+        $publicId = \App\Core\UlidGenerator::generate();
+        $requestCode = 'PU' . date('ymd') . substr($publicId, -6);
+
+        $statement = $this->pdo->prepare(
+            "INSERT INTO pickup_requests (
+                public_id, request_code, customer_id, branch_id, pickup_mode,
+                sender_name, sender_phone_encrypted, sender_phone_hash, sender_phone_masked,
+                province_id, district_id, ward_id, pickup_address, latitude, longitude,
+                estimated_parcel_count, estimated_weight_gram, note,
+                sla_deadline_at, status, version, created_by
+            ) VALUES (
+                :public_id, :request_code, :customer_id, :branch_id, 'driver_pickup',
+                :sender_name, :sender_phone_encrypted, :sender_phone_hash, :sender_phone_masked,
+                :province_id, :district_id, :ward_id, :pickup_address, NULL, NULL,
+                :estimated_parcel_count, :estimated_weight_gram, :note,
+                DATE_ADD(NOW(), INTERVAL {$slaMinutes} MINUTE), 'pending', 1, :created_by
+            )",
+        );
+        $statement->execute([
+            ':public_id' => $publicId,
+            ':request_code' => $requestCode,
+            ':customer_id' => $customerId,
+            ':branch_id' => $pickup['branch_id'],
+            ':sender_name' => $pickup['sender_name'],
+            ':sender_phone_encrypted' => $pickup['sender_phone_encrypted'],
+            ':sender_phone_hash' => $pickup['sender_phone_hash'],
+            ':sender_phone_masked' => $pickup['sender_phone_masked'],
+            ':province_id' => $pickup['province_id'],
+            ':district_id' => $pickup['district_id'],
+            ':ward_id' => $pickup['ward_id'],
+            ':pickup_address' => $pickup['pickup_address'],
+            ':estimated_parcel_count' => max(1, $pickup['estimated_parcel_count']),
+            ':estimated_weight_gram' => max(1, $pickup['estimated_weight_gram']),
+            ':note' => $pickup['note'],
+            ':created_by' => $pickup['created_by'],
+        ]);
+
+        return [
+            'id' => (int) $this->pdo->lastInsertId(),
+            'public_id' => $publicId,
+            'request_code' => $requestCode,
+        ];
+    }
     /**
      * @param array<string, mixed> $shipment
      */
@@ -216,6 +274,7 @@ final class ShipmentRepository extends BaseRepository
         array $newValues,
         string $ipAddress,
         ?string $userAgent,
+        string $tableName = 'shipments',
     ): void {
         $statement = $this->pdo->prepare(
             'INSERT INTO audit_logs
@@ -227,7 +286,7 @@ final class ShipmentRepository extends BaseRepository
             ':user_id' => $userId,
             ':branch_id' => $branchId,
             ':action' => $action,
-            ':table_name' => 'shipments',
+            ':table_name' => $tableName,
             ':record_id' => $recordId,
             ':old_values' => $oldValues === [] ? null : json_encode($oldValues, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             ':new_values' => $newValues === [] ? null : json_encode($newValues, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),

@@ -468,18 +468,25 @@ final class DriverPickupRepository
             $codAmount = number_format(max(0.0, (float) ($body['cod_amount'] ?? 0)), 2, '.', '');
             $declaredValue = number_format(max(0.0, (float) ($body['declared_value'] ?? 0)), 2, '.', '');
 
+            $senderDistrictId = isset($pickup['district_id']) && (int) $pickup['district_id'] > 0
+                ? (int) $pickup['district_id']
+                : null;
+            $recipientDistrictId = isset($body['recipient_district_id']) && (int) $body['recipient_district_id'] > 0
+                ? (int) $body['recipient_district_id']
+                : null;
+
             $dto = new CreateShipmentDto(
                 senderName: (string) $pickup['sender_name'],
                 senderPhone: $senderPhonePlain,
                 senderAddress: (string) $pickup['pickup_address'],
                 senderProvinceId: (int) $pickup['province_id'],
-                senderDistrictId: (int) $pickup['district_id'],
+                senderDistrictId: $senderDistrictId,
                 senderWardId: (int) $pickup['ward_id'],
                 recipientName: trim((string) $body['recipient_name']),
                 recipientPhone: trim((string) $body['recipient_phone']),
                 recipientAddress: trim((string) $body['recipient_address']),
                 recipientProvinceId: (int) $body['recipient_province_id'],
-                recipientDistrictId: (int) $body['recipient_district_id'],
+                recipientDistrictId: $recipientDistrictId,
                 recipientWardId: (int) $body['recipient_ward_id'],
                 destinationBranchId: (int) $body['destination_branch_id'],
                 serviceTypeId: (int) $body['service_type_id'],
@@ -1000,8 +1007,8 @@ final class DriverPickupRepository
         ?string $userAgent,
     ): void {
         $stmt = $this->pdo->prepare(
-            "INSERT INTO audit_logs (user_id, branch_id, action, table_name, record_id, old_values, new_values, ip_address, user_agent)
-             VALUES (:user_id, :branch_id, :action, :table_name, :record_id, :old_values, :new_values, :ip_address, :user_agent)"
+            "INSERT INTO audit_logs (user_id, branch_id, action, table_name, record_id, old_values, new_values, ip_address, user_agent, created_at)
+             VALUES (:user_id, :branch_id, :action, :table_name, :record_id, :old_values, :new_values, :ip_address, :user_agent, NOW())"
         );
         $stmt->execute([
             ':user_id' => $userId,

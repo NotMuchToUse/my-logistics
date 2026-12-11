@@ -57,7 +57,7 @@ class DriverPickupRequest {
   final String? senderPhone;
   final String senderPhoneMasked;
   final int provinceId;
-  final int districtId;
+  final int? districtId;
   final int wardId;
   final String pickupAddress;
   final String fullPickupAddress;
@@ -85,7 +85,7 @@ class DriverPickupRequest {
     this.senderPhone,
     required this.senderPhoneMasked,
     required this.provinceId,
-    required this.districtId,
+    this.districtId,
     required this.wardId,
     required this.pickupAddress,
     required this.fullPickupAddress,
@@ -127,7 +127,9 @@ class DriverPickupRequest {
       senderPhone: json['sender_phone']?.toString(),
       senderPhoneMasked: (json['sender_phone_masked'] ?? '').toString(),
       provinceId: int.tryParse((json['province_id'] ?? 0).toString()) ?? 0,
-      districtId: int.tryParse((json['district_id'] ?? 0).toString()) ?? 0,
+      districtId: json['district_id'] != null
+          ? int.tryParse(json['district_id'].toString())
+          : null,
       wardId: int.tryParse((json['ward_id'] ?? 0).toString()) ?? 0,
       pickupAddress: (json['pickup_address'] ?? '').toString(),
       fullPickupAddress:
@@ -215,7 +217,7 @@ class QuickShipmentPayload {
   final String recipientPhone;
   final String recipientAddress;
   final int recipientProvinceId;
-  final int recipientDistrictId;
+  final int? recipientDistrictId;
   final int recipientWardId;
   final int destinationBranchId;
   final int serviceTypeId;
@@ -238,7 +240,7 @@ class QuickShipmentPayload {
     required this.recipientPhone,
     required this.recipientAddress,
     required this.recipientProvinceId,
-    required this.recipientDistrictId,
+    this.recipientDistrictId,
     required this.recipientWardId,
     required this.destinationBranchId,
     required this.serviceTypeId,

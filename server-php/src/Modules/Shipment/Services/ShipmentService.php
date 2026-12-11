@@ -608,12 +608,52 @@ final class ShipmentService
         $status = $shipment->creationMode === 'counter_dropoff' ? 'in_warehouse' : 'pending_pickup';
         $isCounterFreightPaid = $shipment->creationMode === 'counter_dropoff'
             && $shipment->paymentMethod === 'ngttn';
+
+        $senderPhoneEncrypted = Crypto::encrypt($shipment->senderPhone);
+        $senderPhoneHash = Crypto::hashPhone($shipment->senderPhone);
+        $senderPhoneMasked = Crypto::maskPhone($shipment->senderPhone);
+
+        $pickupRequest = null;
+        if ($status === 'pending_pickup') {
+            $pickupRequest = $this->shipmentRepository->createLinkedPickupRequest([
+                'branch_id' => $originBranchId,
+                'sender_name' => $shipment->senderName,
+                'sender_phone_encrypted' => $senderPhoneEncrypted,
+                'sender_phone_hash' => $senderPhoneHash,
+                'sender_phone_masked' => $senderPhoneMasked,
+                'province_id' => $shipment->senderProvinceId,
+                'district_id' => $shipment->senderDistrictId,
+                'ward_id' => $shipment->senderWardId,
+                'pickup_address' => $shipment->senderAddress,
+                'estimated_parcel_count' => $pricing['parcel_count'],
+                'estimated_weight_gram' => $pricing['total_actual_weight_gram'],
+                'note' => "T\u{1EA1}o t\u{1EF1} \u{0111}\u{1ED9}ng t\u{1EEB} v\u{1EAD}n \u{0111}\u{01A1}n " . $trackingCode,
+                'created_by' => $actorId,
+            ]);
+            $this->shipmentRepository->createAuditLog(
+                $actorId,
+                $originBranchId,
+                'CREATE_PICKUP_REQUEST',
+                $pickupRequest['id'],
+                [],
+                [
+                    'request_code' => $pickupRequest['request_code'],
+                    'branch_id' => $originBranchId,
+                    'status' => 'pending',
+                    'tracking_code' => $trackingCode,
+                ],
+                $ipAddress,
+                $userAgent,
+                'pickup_requests',
+            );
+        }
+
         $shipmentId = $this->shipmentRepository->createShipment([
             ':public_id' => $publicId,
             ':tracking_code' => $trackingCode,
             ':shipment_type' => $parentShipmentId === null ? 'normal' : 'forward_shipment',
             ':parent_shipment_id' => $parentShipmentId,
-            ':pickup_request_id' => null,
+            ':pickup_request_id' => $pickupRequest['id'] ?? null,
             ':customer_id' => null,
             ':origin_branch_id' => $originBranchId,
             ':destination_branch_id' => $shipment->destinationBranchId,
@@ -623,9 +663,9 @@ final class ShipmentService
             ':service_type_id' => $shipment->serviceTypeId,
             ':cargo_category_id' => $shipment->cargoCategoryId,
             ':sender_name' => $shipment->senderName,
-            ':sender_phone_encrypted' => Crypto::encrypt($shipment->senderPhone),
-            ':sender_phone_hash' => Crypto::hashPhone($shipment->senderPhone),
-            ':sender_phone_masked' => Crypto::maskPhone($shipment->senderPhone),
+            ':sender_phone_encrypted' => $senderPhoneEncrypted,
+            ':sender_phone_hash' => $senderPhoneHash,
+            ':sender_phone_masked' => $senderPhoneMasked,
             ':sender_province_id' => $shipment->senderProvinceId,
             ':sender_district_id' => $shipment->senderDistrictId,
             ':sender_ward_id' => $shipment->senderWardId,

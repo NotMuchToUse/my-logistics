@@ -27,7 +27,7 @@ class DriverApp extends ConsumerWidget {
     final router = ref.watch(appRouterProvider);
 
     return MaterialApp.router(
-      title: 'My Logistics Driver',
+      title: 'Vietcargo Driver',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       routerConfig: router,
