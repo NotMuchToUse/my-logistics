@@ -40,6 +40,30 @@ function formatCurrency(value: number) {
 function formatWeight(value: number) {
   return `${value.toLocaleString("vi-VN", { maximumFractionDigits: 2 })} g`;
 }
+import { isAxiosError } from "axios";
+interface BackendApiErrorBody {
+  error?: {
+    code?: string;
+    message?: string;
+    details?: Record<string, string[]>;
+  };
+}
+function extractSubmissionErrorMessage(error: unknown): string {
+  if (isAxiosError<BackendApiErrorBody>(error)) {
+    const apiError = error.response?.data?.error;
+    if (apiError) {
+      const fieldDetails = apiError.details
+        ? Object.entries(apiError.details)
+            .flatMap(([field, messages]) =>
+              Array.isArray(messages) ? messages.map((msg) => `${field}: ${msg}`) : [],
+            )
+            .join(" | ")
+        : "";
+      return [apiError.message, fieldDetails].filter(Boolean).join(" — ") || "Không thể tạo vận đơn.";
+    }
+  }
+  return error instanceof Error ? error.message : "Không thể tạo vận đơn. Vui lòng thử lại.";
+}
 export function ShipmentCreatePage() {
   const branchId = useBranchScopeStore((state) => state.activeBranchId);
   const roles = useAuthStore((state) => state.roles);
@@ -148,7 +172,7 @@ export function ShipmentCreatePage() {
     } catch (error) {
       setSubmissionIssue({
         snapshot,
-        message: error instanceof Error ? error.message : "Không thể tạo vận đơn. Vui lòng thử lại.",
+        message: extractSubmissionErrorMessage(error),
       });
     }
   });
