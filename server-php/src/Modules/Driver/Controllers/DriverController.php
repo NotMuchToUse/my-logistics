@@ -8,12 +8,15 @@ use App\Core\ApiException;
 use App\Core\BaseController;
 use App\Core\Request;
 use App\Core\Response;
+use App\Modules\Driver\Repositories\DriverOpsRepository;
 use App\Modules\Driver\Repositories\DriverPickupRepository;
 
 final class DriverController extends BaseController
 {
-    public function __construct(private readonly DriverPickupRepository $repository)
-    {
+    public function __construct(
+        private readonly DriverPickupRepository $repository,
+        private readonly DriverOpsRepository $opsRepository,
+    ) {
     }
 
     public function updateShiftStatus(Request $request): Response
@@ -106,48 +109,7 @@ final class DriverController extends BaseController
 
     public function uploadWhiteReceipt(Request $request): Response
     {
-        $files = $request->uploadedFiles();
-        $file = $files['receipt_photo'] ?? $files['evidence'] ?? null;
-        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            throw new ApiException('422_VALIDATION_ERROR', 'Vui lòng chụp hoặc chọn ảnh biên lai trắng hợp lệ.', ['receipt_photo' => ['Thiếu ảnh biên lai trắng']], 422);
-        }
-
-        $size = (int) ($file['size'] ?? 0);
-        $mime = (string) ($file['type'] ?? '');
-        $name = (string) ($file['name'] ?? '');
-
-        if ($size < 1 || $size > 8 * 1024 * 1024) {
-            throw new ApiException('422_VALIDATION_ERROR', 'Ảnh biên lai phải dưới 8MB.');
-        }
-        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
-            throw new ApiException('422_VALIDATION_ERROR', 'Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.');
-        }
-        if (!preg_match('/\.(jpe?g|png|webp)$/i', $name)) {
-            throw new ApiException('422_VALIDATION_ERROR', 'Định dạng file ảnh không hợp lệ.');
-        }
-
-        $tmp = (string) ($file['tmp_name'] ?? '');
-        $extension = match ($mime) {
-            'image/jpeg' => 'jpg',
-            'image/png' => 'png',
-            default => 'webp',
-        };
-        $yearMonth = date('Ym');
-        $relativeDir = 'uploads/white-receipts/' . $yearMonth;
-        $absoluteDir = dirname(__DIR__, 4) . '/public/' . $relativeDir;
-        if (!is_dir($absoluteDir) && !mkdir($absoluteDir, 0755, true) && !is_dir($absoluteDir)) {
-            throw new ApiException('500_INTERNAL_ERROR', 'Không thể tạo thư mục lưu ảnh biên lai trắng.');
-        }
-
-        $filename = bin2hex(random_bytes(16)) . '.' . $extension;
-        $absolutePath = $absoluteDir . '/' . $filename;
-        if (!is_uploaded_file($tmp) || !move_uploaded_file($tmp, $absolutePath)) {
-            throw new ApiException('500_INTERNAL_ERROR', 'Không thể lưu ảnh biên lai lên máy chủ.');
-        }
-
-        return Response::success([
-            'url' => '/public/' . $relativeDir . '/' . $filename,
-        ], 'Tải ảnh biên lai trắng thành công.', 201);
+        return $this->handlePhotoUpload($request, 'receipt_photo', 'uploads/white-receipts', 'Tải ảnh biên lai trắng thành công.');
     }
 
     public function quickCreateBootstrap(Request $request): Response
@@ -219,6 +181,209 @@ final class DriverController extends BaseController
         );
 
         return Response::success($updated, 'Hoàn tất lấy hàng thành công.');
+    }
+
+    // =========================================================================
+    // KHA-61: TÀI XẾ GIAO HÀNG (LAST-MILE DELIVERY)
+    // =========================================================================
+
+    public function listDeliveries(Request $request): Response
+    {
+        $query = $request->queryParameters();
+        $data = $this->opsRepository->listDeliveryTasks(
+            $this->actorId($request),
+            $this->scopeContext($request),
+            isset($query['status']) ? (string) $query['status'] : null,
+            isset($query['search']) ? (string) $query['search'] : null,
+        );
+
+        return Response::success($data, 'Lấy danh sách vận đơn giao hàng thành công.');
+    }
+
+    public function acknowledgeDeliveryHandoff(Request $request): Response
+    {
+        $result = $this->opsRepository->acknowledgeHandoffReceipt(
+            $this->routeParam($request, 'public_id'),
+            $this->actorId($request),
+            $this->scopeContext($request),
+            $request->ipAddress() ?? '127.0.0.1',
+            $request->userAgent(),
+        );
+
+        return Response::success($result, 'Đã xác nhận nhận bàn giao hàng từ kho.');
+    }
+
+    public function uploadPinkReceipt(Request $request): Response
+    {
+        return $this->handlePhotoUpload($request, 'receipt_photo', 'uploads/pink-receipts', 'Tải ảnh biên lai hồng thành công.');
+    }
+
+    public function completeDelivery(Request $request): Response
+    {
+        $updated = $this->opsRepository->completeDelivery(
+            $this->routeParam($request, 'public_id'),
+            $request->jsonBody(),
+            $this->actorId($request),
+            $this->scopeContext($request),
+            $request->ipAddress() ?? '127.0.0.1',
+            $request->userAgent(),
+        );
+
+        return Response::success($updated, 'Xác nhận giao hàng thành công.');
+    }
+
+    public function failDelivery(Request $request): Response
+    {
+        $body = $request->jsonBody();
+        $reason = trim((string) ($body['reason'] ?? ''));
+        if ($reason === '' || mb_strlen($reason) < 3) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Vui lòng chọn hoặc nhập lý do giao thất bại.', ['reason' => ['Lý do tối thiểu 3 ký tự.']], 422);
+        }
+
+        $updated = $this->opsRepository->failDelivery(
+            $this->routeParam($request, 'public_id'),
+            $body,
+            $this->actorId($request),
+            $this->scopeContext($request),
+            $request->ipAddress() ?? '127.0.0.1',
+            $request->userAgent(),
+        );
+
+        return Response::success($updated, 'Đã ghi nhận giao hàng thất bại.');
+    }
+
+    // =========================================================================
+    // KHA-62: TÀI XẾ TRUNG CHUYỂN (LINE-HAUL TRANSIT)
+    // =========================================================================
+
+    public function listLinehaulTrips(Request $request): Response
+    {
+        $query = $request->queryParameters();
+        $trips = $this->opsRepository->listLinehaulTrips(
+            $this->actorId($request),
+            $this->scopeContext($request),
+            isset($query['vehicle_plate']) ? (string) $query['vehicle_plate'] : null,
+        );
+
+        return Response::success($trips, 'Lấy danh sách chuyến trung chuyển thành công.');
+    }
+
+    public function departLinehaul(Request $request): Response
+    {
+        $result = $this->opsRepository->departLinehaul(
+            $this->routeParam($request, 'public_id'),
+            $request->jsonBody(),
+            $this->actorId($request),
+            $this->scopeContext($request),
+            $request->ipAddress() ?? '127.0.0.1',
+            $request->userAgent(),
+        );
+
+        return Response::success($result, 'Xác nhận xuất bến trung chuyển thành công.');
+    }
+
+    public function arriveLinehaul(Request $request): Response
+    {
+        $result = $this->opsRepository->arriveLinehaul(
+            $this->routeParam($request, 'public_id'),
+            $request->jsonBody(),
+            $this->actorId($request),
+            $this->scopeContext($request),
+            $request->ipAddress() ?? '127.0.0.1',
+            $request->userAgent(),
+        );
+
+        return Response::success($result, 'Xác nhận cập bến bàn giao kho đích thành công.');
+    }
+
+    public function uploadIncidentEvidence(Request $request): Response
+    {
+        return $this->handlePhotoUpload($request, 'evidence', 'uploads/incidents', 'Tải ảnh chứng từ sự cố thành công.');
+    }
+
+    public function reportLinehaulIncident(Request $request): Response
+    {
+        $body = $request->jsonBody();
+        $desc = trim((string) ($body['description'] ?? ''));
+        if ($desc === '' || mb_strlen($desc) < 5) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Vui lòng mô tả sự cố tối thiểu 5 ký tự.', ['description' => ['Mô tả tối thiểu 5 ký tự.']], 422);
+        }
+
+        $result = $this->opsRepository->reportLinehaulIncident(
+            $body,
+            $this->actorId($request),
+            $this->scopeContext($request),
+            $request->ipAddress() ?? '127.0.0.1',
+            $request->userAgent(),
+        );
+
+        return Response::success($result, 'Đã gửi báo cáo sự cố trung chuyển.', 201);
+    }
+
+    // =========================================================================
+    // KHA-63: ĐỒNG BỘ TỌA ĐỘ GPS THEO LÔ
+    // =========================================================================
+
+    public function recordGpsBatch(Request $request): Response
+    {
+        $body = $request->jsonBody();
+        $points = is_array($body['points'] ?? null) ? $body['points'] : [];
+        $deviceId = isset($body['device_id']) ? (string) $body['device_id'] : null;
+
+        $count = $this->opsRepository->recordGpsBatch(
+            $this->actorId($request),
+            $this->scopeContext($request),
+            $points,
+            $deviceId,
+        );
+
+        return Response::success(['inserted' => $count], 'Đồng bộ tọa độ GPS thành công.');
+    }
+
+    private function handlePhotoUpload(Request $request, string $field, string $folderPrefix, string $successMsg): Response
+    {
+        $files = $request->uploadedFiles();
+        $file = $files[$field] ?? $files['receipt_photo'] ?? $files['evidence'] ?? null;
+        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Vui lòng chụp hoặc chọn ảnh chứng từ hợp lệ.', [$field => ['Thiếu file ảnh']], 422);
+        }
+
+        $size = (int) ($file['size'] ?? 0);
+        $mime = (string) ($file['type'] ?? '');
+        $name = (string) ($file['name'] ?? '');
+
+        if ($size < 1 || $size > 8 * 1024 * 1024) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Ảnh tải lên phải dưới 8MB.');
+        }
+        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.');
+        }
+        if (!preg_match('/\.(jpe?g|png|webp)$/i', $name)) {
+            throw new ApiException('422_VALIDATION_ERROR', 'Định dạng file ảnh không hợp lệ.');
+        }
+
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        $extension = match ($mime) {
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            default => 'webp',
+        };
+        $yearMonth = date('Ym');
+        $relativeDir = $folderPrefix . '/' . $yearMonth;
+        $absoluteDir = dirname(__DIR__, 4) . '/public/' . $relativeDir;
+        if (!is_dir($absoluteDir) && !mkdir($absoluteDir, 0755, true) && !is_dir($absoluteDir)) {
+            throw new ApiException('500_INTERNAL_ERROR', 'Không thể tạo thư mục lưu ảnh trên máy chủ.');
+        }
+
+        $filename = bin2hex(random_bytes(16)) . '.' . $extension;
+        $absolutePath = $absoluteDir . '/' . $filename;
+        if (!is_uploaded_file($tmp) || !move_uploaded_file($tmp, $absolutePath)) {
+            throw new ApiException('500_INTERNAL_ERROR', 'Không thể lưu ảnh lên máy chủ.');
+        }
+
+        return Response::success([
+            'url' => '/public/' . $relativeDir . '/' . $filename,
+        ], $successMsg, 201);
     }
 
     private function routeParam(Request $request, string $name): string

@@ -1,5 +1,6 @@
 import { ContactRound, Menu, Package, PackagePlus } from "lucide-react";
 import { Link, NavLink, Outlet } from "react-router-dom";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 import { HeaderAuthStatus } from "@/features/auth/components/HeaderAuthStatus";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,19 +34,19 @@ export function CustomerLayout() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b bg-background">
-        <div className="container flex h-16 items-center justify-between gap-4">
-          <Link to="/" className="font-semibold tracking-tight">
-            Vietstar Logistics
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur">
+        <div className="mx-auto flex h-20 w-full max-w-[1680px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10 xl:px-14">
+          <Link to="/" aria-label="Trang chủ VietCargo" className="flex shrink-0 items-center">
+            <BrandLogo variant="navbar" />
           </Link>
           <HeaderAuthStatus className="flex min-w-0 items-center gap-2" />
         </div>
       </header>
 
-      <div className="container grid min-h-[calc(100vh-4rem)] grid-cols-1 gap-6 py-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8">
+      <div className="mx-auto grid min-h-[calc(100vh-5rem)] w-full max-w-[1680px] grid-cols-1 gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10 lg:px-10 xl:px-14">
         <div className="flex items-center justify-between lg:hidden">
-          <p className="text-sm font-medium">Khu vực khách hàng</p>
+          <p className="text-base font-semibold">Khu vực khách hàng</p>
           <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
             <SheetTrigger asChild>
               <Button
@@ -76,7 +77,7 @@ export function CustomerLayout() {
           <CustomerNavigation />
         </aside>
 
-        <main className="min-w-0 py-2">
+        <main className="min-w-0 py-1">
           <Outlet />
         </main>
       </div>
@@ -93,15 +94,15 @@ function CustomerNavigation({ onNavigate }: { onNavigate?: () => void }) {
           to={to}
           onClick={onNavigate}
           className={({ isActive }) =>
-            `flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+            `flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-[15px] font-medium transition-colors ${
               isActive
                 ? "bg-secondary text-secondary-foreground"
                 : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
             }`
           }
         >
-          <Icon className="h-4 w-4" aria-hidden="true" />
-          {label}
+          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{label}</span>
         </NavLink>
       ))}
     </nav>

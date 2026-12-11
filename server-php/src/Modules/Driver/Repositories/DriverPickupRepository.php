@@ -14,15 +14,37 @@ use App\Modules\Shipment\Repositories\ShipmentRepository;
 use App\Modules\Shipment\Repositories\TrackingRangeRepository;
 use App\Modules\Shipment\Services\ShipmentPricingService;
 use PDO;
+use Throwable;
 
 final class DriverPickupRepository
 {
+    /** @var array<string, list<string>> */
+    private array $columnCache = [];
+
     public function __construct(
         private readonly PDO $pdo,
         private readonly ShipmentRepository $shipmentRepository,
         private readonly TrackingRangeRepository $trackingRangeRepository,
         private readonly ShipmentPricingService $pricingService,
     ) {
+    }
+
+    private function hasColumn(string $table, string $column): bool
+    {
+        if (!isset($this->columnCache[$table])) {
+            $stmt = $this->pdo->prepare(
+                'SELECT COLUMN_NAME
+                 FROM INFORMATION_SCHEMA.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table'
+            );
+            $stmt->execute([':table' => $table]);
+            $this->columnCache[$table] = array_map(
+                static fn (mixed $v): string => (string) $v,
+                $stmt->fetchAll(PDO::FETCH_COLUMN),
+            );
+        }
+
+        return in_array($column, $this->columnCache[$table], true);
     }
 
     /**
@@ -38,9 +60,12 @@ final class DriverPickupRepository
         $params = [':driver_id' => $driverId];
         $where = [
             'pr.assigned_driver_id = :driver_id',
-            'pr.deleted_at IS NULL',
             ScopeGuard::applyBranchFilter($scopeContext, 'pr.branch_id', $params),
         ];
+
+        if ($this->hasColumn('pickup_requests', 'deleted_at')) {
+            $where[] = 'pr.deleted_at IS NULL';
+        }
 
         if ($status !== null && $status !== '' && $status !== 'all') {
             $where[] = 'pr.status = :status';
@@ -56,6 +81,7 @@ final class DriverPickupRepository
             $params[':s4'] = $kw;
         }
 
+        $shipDeletedSql = $this->hasColumn('shipments', 'deleted_at') ? ' AND s.deleted_at IS NULL' : '';
         $whereSql = implode(' AND ', $where);
         $sql = "SELECT pr.*,
                        b.code AS branch_code,
@@ -66,8 +92,7 @@ final class DriverPickupRepository
                        (
                            SELECT COUNT(*)
                            FROM shipments s
-                           WHERE s.pickup_request_id = pr.id
-                             AND s.deleted_at IS NULL
+                           WHERE s.pickup_request_id = pr.id{$shipDeletedSql}
                        ) AS shipment_count,
                        TIMESTAMPDIFF(MINUTE, NOW(), pr.sla_deadline_at) AS minutes_remaining,
                        CASE
@@ -299,13 +324,20 @@ final class DriverPickupRepository
      */
     public function getQuickCreateBootstrap(array $scopeContext): array
     {
+        $branchConds = ['1 = 1'];
+        if ($this->hasColumn('branches', 'is_active')) {
+            $branchConds[] = 'b.is_active = 1';
+        }
+        if ($this->hasColumn('branches', 'deleted_at')) {
+            $branchConds[] = 'b.deleted_at IS NULL';
+        }
         $branchesStmt = $this->pdo->query(
-            "SELECT b.id, b.public_id, b.code, b.name, b.branch_type,
+            'SELECT b.id, b.public_id, b.code, b.name, b.branch_type,
                     b.province_id, b.district_id, b.ward_id, p.name AS province_name
              FROM branches b
              LEFT JOIN provinces p ON p.id = b.province_id
-             WHERE b.is_active = 1 AND b.deleted_at IS NULL
-             ORDER BY b.name ASC"
+             WHERE ' . implode(' AND ', $branchConds) . '
+             ORDER BY b.name ASC'
         );
         $branches = [];
         foreach ($branchesStmt->fetchAll(PDO::FETCH_ASSOC) as $b) {
@@ -314,7 +346,7 @@ final class DriverPickupRepository
                 'public_id' => $b['public_id'],
                 'code' => $b['code'],
                 'name' => $b['name'],
-                'branch_type' => $b['branch_type'],
+                'branch_type' => $b['branch_type'] ?? null,
                 'province_id' => $b['province_id'] !== null ? (int) $b['province_id'] : null,
                 'district_id' => $b['district_id'] !== null ? (int) $b['district_id'] : null,
                 'ward_id' => $b['ward_id'] !== null ? (int) $b['ward_id'] : null,
@@ -322,11 +354,9 @@ final class DriverPickupRepository
             ];
         }
 
+        $svcWhere = $this->hasColumn('service_types', 'is_active') ? 'WHERE is_active = 1' : '';
         $serviceStmt = $this->pdo->query(
-            "SELECT id, code, name
-             FROM service_types
-             WHERE is_active = 1
-             ORDER BY id ASC"
+            "SELECT id, code, name FROM service_types {$svcWhere} ORDER BY id ASC"
         );
         $serviceTypes = array_map(static fn (array $r): array => [
             'id' => (int) $r['id'],
@@ -334,11 +364,9 @@ final class DriverPickupRepository
             'name' => $r['name'],
         ], $serviceStmt->fetchAll(PDO::FETCH_ASSOC));
 
+        $cargoWhere = $this->hasColumn('cargo_categories', 'is_active') ? 'WHERE is_active = 1' : '';
         $cargoStmt = $this->pdo->query(
-            "SELECT id, code, name
-             FROM cargo_categories
-             WHERE is_active = 1
-             ORDER BY id ASC"
+            "SELECT id, code, name FROM cargo_categories {$cargoWhere} ORDER BY id ASC"
         );
         $cargoCategories = array_map(static fn (array $r): array => [
             'id' => (int) $r['id'],
@@ -346,11 +374,9 @@ final class DriverPickupRepository
             'name' => $r['name'],
         ], $cargoStmt->fetchAll(PDO::FETCH_ASSOC));
 
+        $provWhere = $this->hasColumn('provinces', 'is_active') ? 'WHERE is_active = 1' : '';
         $provStmt = $this->pdo->query(
-            "SELECT id, code, name
-             FROM provinces
-             WHERE is_active = 1
-             ORDER BY name ASC"
+            "SELECT id, code, name FROM provinces {$provWhere} ORDER BY name ASC"
         );
         $provinces = array_map(static fn (array $r): array => [
             'id' => (int) $r['id'],
@@ -403,9 +429,13 @@ final class DriverPickupRepository
                 );
             }
 
-            $senderPhonePlain = !empty($pickup['sender_phone_encrypted'])
-                ? Crypto::decrypt((string) $pickup['sender_phone_encrypted'])
-                : trim((string) ($body['sender_phone'] ?? '0900000000'));
+            $senderPhonePlain = trim((string) ($body['sender_phone'] ?? '0900000000'));
+            if (!empty($pickup['sender_phone_encrypted'])) {
+                try {
+                    $senderPhonePlain = Crypto::decrypt((string) $pickup['sender_phone_encrypted']);
+                } catch (Throwable) {
+                }
+            }
 
             $parcelCount = max(1, (int) ($body['parcel_count'] ?? 1));
             $actualWeightGram = max(1, (int) ($body['actual_weight_gram'] ?? 500));
@@ -673,10 +703,10 @@ final class DriverPickupRepository
                 );
             }
 
-            // Chuyển các vận đơn còn ở trạng thái pending_pickup sang picked_up
+            $shipDeletedSql = $this->hasColumn('shipments', 'deleted_at') ? ' AND deleted_at IS NULL' : '';
             $sStmt = $this->pdo->prepare(
                 "SELECT id FROM shipments
-                 WHERE pickup_request_id = :pid AND status = 'pending_pickup' AND deleted_at IS NULL
+                 WHERE pickup_request_id = :pid AND status = 'pending_pickup'{$shipDeletedSql}
                  FOR UPDATE"
             );
             $sStmt->execute([':pid' => $pickupId]);
@@ -800,6 +830,7 @@ final class DriverPickupRepository
             $params = [':id' => strtoupper($identifier)];
         }
 
+        $deletedSql = $this->hasColumn('pickup_requests', 'deleted_at') ? ' AND pr.deleted_at IS NULL' : '';
         $lockSql = $forUpdate ? ' FOR UPDATE' : '';
         $sql = "SELECT pr.*,
                        b.code AS branch_code,
@@ -823,8 +854,7 @@ final class DriverPickupRepository
                 LEFT JOIN provinces p ON p.id = pr.province_id
                 LEFT JOIN districts d ON d.id = pr.district_id
                 LEFT JOIN wards w ON w.id = pr.ward_id
-                WHERE {$where}
-                  AND pr.deleted_at IS NULL
+                WHERE {$where}{$deletedSql}
                 LIMIT 1{$lockSql}";
 
         $stmt = $this->pdo->prepare($sql);
@@ -849,12 +879,13 @@ final class DriverPickupRepository
      */
     private function fetchLinkedShipments(int $pickupId): array
     {
+        $deletedSql = $this->hasColumn('shipments', 'deleted_at') ? ' AND deleted_at IS NULL' : '';
         $stmt = $this->pdo->prepare(
             "SELECT public_id, tracking_code, recipient_name, recipient_phone_masked,
                     recipient_address, parcel_count, chargeable_weight_gram,
                     total_freight_amount, cod_amount, payment_method, status, created_at
              FROM shipments
-             WHERE pickup_request_id = :pid AND deleted_at IS NULL
+             WHERE pickup_request_id = :pid{$deletedSql}
              ORDER BY id DESC"
         );
         $stmt->execute([':pid' => $pickupId]);
@@ -894,6 +925,15 @@ final class DriverPickupRepository
             $row['province_name'] ?? null,
         ]);
 
+        $senderPhone = null;
+        if (!empty($row['sender_phone_encrypted'])) {
+            try {
+                $senderPhone = Crypto::decrypt((string) $row['sender_phone_encrypted']);
+            } catch (Throwable) {
+                $senderPhone = null;
+            }
+        }
+
         return [
             'public_id' => $row['public_id'],
             'request_code' => $row['request_code'],
@@ -902,12 +942,10 @@ final class DriverPickupRepository
             'branch_name' => $row['branch_name'] ?? null,
             'pickup_mode' => $row['pickup_mode'],
             'sender_name' => $row['sender_name'],
-            'sender_phone' => !empty($row['sender_phone_encrypted'])
-                ? Crypto::decrypt((string) $row['sender_phone_encrypted'])
-                : null,
+            'sender_phone' => $senderPhone,
             'sender_phone_masked' => $row['sender_phone_masked'],
             'province_id' => (int) $row['province_id'],
-            'district_id' => (int) $row['district_id'],
+            'district_id' => (int) ($row['district_id'] ?? 0),
             'ward_id' => (int) $row['ward_id'],
             'pickup_address' => $row['pickup_address'],
             'full_pickup_address' => implode(', ', $fullAddressParts),

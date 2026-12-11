@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
 import { useCustomerAuth } from "@/features/auth/hooks/useCustomerAuth";
+import { cn } from "@/lib/utils";
 
 interface HeaderAuthStatusProps {
   className?: string;
@@ -19,6 +20,7 @@ export function HeaderAuthStatus({
     (state) => state.isAuthenticated,
   );
   const user = useCustomerAuthStore((state) => state.user);
+  const customer = useCustomerAuthStore((state) => state.customer);
   const clearSession = useCustomerAuthStore((state) => state.logout);
   const navigate = useNavigate();
   const { logout } = useCustomerAuth();
@@ -31,48 +33,58 @@ export function HeaderAuthStatus({
     }
   }, [clearSession, navigate, user?.user_type]);
 
+  const displayName =
+    user?.full_name ||
+    customer?.full_name ||
+    user?.email ||
+    user?.public_id ||
+    "Tài khoản";
+
   if (isAuthenticated) {
     return (
-      <div className={className}>
+      <div className={cn("shrink-0 whitespace-nowrap", className)}>
         <Link
           to="/customer/shipments"
           onClick={onNavigate}
-          className="flex min-w-0 flex-col gap-1 rounded-md px-2 py-1 text-sm hover:bg-accent"
+          title={displayName}
+          className="flex items-center gap-2.5 rounded-lg border bg-muted/40 px-3 py-1.5 text-sm transition-colors hover:bg-accent"
         >
-          <span className="truncate font-medium">
-            {user?.public_id ?? "Khách hàng"}
+          <UserRound className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <span className="max-w-[150px] truncate font-medium text-foreground">
+            {displayName}
           </span>
-          <Badge variant="secondary" className="w-fit">
-            Phiên đang hoạt động
+          <Badge variant="secondary" className="hidden xl:inline-flex">
+            Đang hoạt động
           </Badge>
         </Link>
         <Button
           type="button"
           variant="ghost"
           size="sm"
+          className="shrink-0 whitespace-nowrap text-sm"
           onClick={() => {
             logout();
             onNavigate?.();
           }}
         >
           <LogOut className="h-4 w-4" aria-hidden="true" />
-          Đăng xuất
+          <span>Đăng xuất</span>
         </Button>
       </div>
     );
   }
 
   return (
-    <div className={className}>
-      <Button asChild variant="ghost" size="sm">
+    <div className={cn("shrink-0 whitespace-nowrap", className)}>
+      <Button asChild variant="ghost" size="default" className="whitespace-nowrap text-[15px]">
         <Link to="/login" onClick={onNavigate}>
           <UserRound className="h-4 w-4" aria-hidden="true" />
-          Đăng nhập
+          <span>Đăng nhập</span>
         </Link>
       </Button>
-      <Button asChild size="sm">
+      <Button asChild size="default" className="whitespace-nowrap text-[15px]">
         <Link to="/register" onClick={onNavigate}>
-          Đăng ký
+          <span>Đăng ký</span>
         </Link>
       </Button>
     </div>
