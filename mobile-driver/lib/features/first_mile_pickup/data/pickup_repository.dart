@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:http_parser/http_parser.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
@@ -112,6 +113,7 @@ class DriverPickupRepository {
         'receipt_photo': await MultipartFile.fromFile(
           fileToUpload.path,
           filename: 'white_receipt_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          contentType: MediaType('image', 'jpeg'),
         ),
       });
 
@@ -151,29 +153,34 @@ class DriverPickupRepository {
     }
   }
 
-  Future<List<LookupOption>> fetchDistricts(int provinceId) async {
+  Future<List<LookupOption>> fetchWardsByProvince(int provinceId) async {
     try {
-      final response = await _apiClient.dio.get(
-        '/public/districts',
-        queryParameters: {'province_id': provinceId, 'per_page': 200},
-      );
-      final body = response.data as JsonMap;
-      final list = body['data'] is List ? body['data'] as List : const [];
-      return list.whereType<JsonMap>().map(LookupOption.fromJson).toList();
-    } on DioException catch (e) {
-      throw AppApiException.fromDio(e);
-    }
-  }
+      final allWards = <LookupOption>[];
+      var page = 1;
+      var totalPages = 1;
 
-  Future<List<LookupOption>> fetchWards(int districtId) async {
-    try {
-      final response = await _apiClient.dio.get(
-        '/public/wards',
-        queryParameters: {'district_id': districtId, 'per_page': 200},
-      );
-      final body = response.data as JsonMap;
-      final list = body['data'] is List ? body['data'] as List : const [];
-      return list.whereType<JsonMap>().map(LookupOption.fromJson).toList();
+      do {
+        final response = await _apiClient.dio.get(
+          '/public/wards',
+          queryParameters: {
+            'province_id': provinceId,
+            'page': page,
+            'per_page': 100,
+          },
+        );
+        final body = response.data as JsonMap;
+        final list = body['data'] is List ? body['data'] as List : const [];
+        allWards.addAll(
+          list.whereType<JsonMap>().map(LookupOption.fromJson),
+        );
+
+        final meta = body['meta'] is JsonMap ? body['meta'] as JsonMap : const <String, dynamic>{};
+        final pagination = meta['pagination'] is JsonMap ? meta['pagination'] as JsonMap : const <String, dynamic>{};
+        totalPages = int.tryParse((pagination['total_pages'] ?? 1).toString()) ?? 1;
+        page++;
+      } while (page <= totalPages);
+
+      return allWards;
     } on DioException catch (e) {
       throw AppApiException.fromDio(e);
     }

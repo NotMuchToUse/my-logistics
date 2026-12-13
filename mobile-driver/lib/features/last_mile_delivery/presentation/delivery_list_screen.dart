@@ -385,15 +385,19 @@ class _DeliveryCard extends StatelessWidget {
                     style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
                   ),
                   Text(
-                    item.amountToCollect > 0
-                        ? 'Thu hộ: ${formatVnd(item.amountToCollect)}'
-                        : 'Không thu tiền (0đ)',
+                    item.status == 'delivered' && item.collectedAmount > 0
+                        ? 'Đã thu: ${formatVnd(item.collectedAmount)}'
+                        : item.amountToCollect > 0
+                            ? 'Thu hộ: ${formatVnd(item.amountToCollect)}'
+                            : 'Không thu tiền (0đ)',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: item.amountToCollect > 0
-                          ? AppTheme.warning
-                          : AppTheme.success,
+                      color: item.status == 'delivered' && item.collectedAmount > 0
+                          ? AppTheme.success
+                          : item.amountToCollect > 0
+                              ? AppTheme.warning
+                              : AppTheme.success,
                     ),
                   ),
                 ],

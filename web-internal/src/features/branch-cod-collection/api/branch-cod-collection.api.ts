@@ -59,7 +59,8 @@ export async function getCashCollections(params: Record<string, string | number>
 export async function createCashCollection(input: {
   branch_id: number;
   driver_id: number;
-  cod_refs: Array<{ cod_id: number; tracking_code?: string }>;
+  cod_ids?: number[];
+  tracking_codes?: string[];
   note?: string;
 }): Promise<CashCollectionApi> {
   const response = await axiosClient.post<ApiSuccessResponse<CashCollectionApi>>(

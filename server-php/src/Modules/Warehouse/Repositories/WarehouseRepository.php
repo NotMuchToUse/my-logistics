@@ -310,7 +310,7 @@ final class WarehouseRepository
                     ) AS active_delivery_count
              FROM users u
              INNER JOIN user_has_roles uhr ON uhr.user_id = u.id
-             INNER JOIN roles r ON r.id = uhr.role_id AND r.code = 'driver'
+             INNER JOIN roles r ON r.id = uhr.role_id AND r.code IN ('driver', 'pickup_delivery_driver')
              INNER JOIN user_branch_scopes ubs ON ubs.user_id = u.id
              WHERE u.deleted_at IS NULL
                AND u.is_active = 1
@@ -335,7 +335,7 @@ final class WarehouseRepository
             "SELECT DISTINCT u.id, u.public_id, u.employee_code, u.full_name, u.phone_masked, u.is_active
              FROM users u
              INNER JOIN user_has_roles uhr ON uhr.user_id = u.id
-             INNER JOIN roles r ON r.id = uhr.role_id AND r.code = 'driver'
+             INNER JOIN roles r ON r.id = uhr.role_id AND r.code IN ('driver', 'pickup_delivery_driver')
              INNER JOIN user_branch_scopes ubs ON ubs.user_id = u.id
              WHERE u.id = :driver_id
                AND u.deleted_at IS NULL

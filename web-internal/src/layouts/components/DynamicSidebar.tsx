@@ -1,4 +1,5 @@
-﻿import {
+import { BrandLogo } from "@/components/BrandLogo";
+import {
   Activity,
   Banknote,
   Boxes,
@@ -296,11 +297,8 @@ export function DynamicSidebar({ onNavigate }: DynamicSidebarProps) {
     isPrivilegedAdmin || codes.some((code) => hasPermission(code));
   return (
     <div className="flex h-full flex-col overflow-y-auto">
-      <div className="flex h-16 shrink-0 items-center border-b px-5">
-        <div className="flex items-center gap-2 font-semibold tracking-tight">
-          <PackageCheck className="h-5 w-5" aria-hidden="true" />
-          <span>Vietcargo Logistics</span>
-        </div>
+      <div className="flex h-16 shrink-0 items-center border-b px-4">
+        <BrandLogo variant="horizontal" subtitle="Logistics" />
       </div>
       <nav
         aria-label="Phân hệ vận hành"

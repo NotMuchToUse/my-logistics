@@ -1,4 +1,4 @@
-﻿import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -137,13 +137,17 @@ function CollectionDraftContent(props: CollectionDraftProps) {
 
   if (pending && !validPending) setPending(null);
 
-  async function showResult(resultOrPromise: Promise<{ ok: boolean }> | { ok: boolean }, success: string) { const result = await resultOrPromise;
+  async function showResult(
+    resultOrPromise: Promise<{ ok: boolean; message?: string }> | { ok: boolean; message?: string },
+    success: string,
+  ) {
+    const result = await resultOrPromise;
     if (result.ok) {
       setError(null);
       setMessage(success);
     } else {
       setMessage(null);
-      setError("Không thể thực hiện thao tác. Vui lòng kiểm tra trạng thái và quyền.");
+      setError(result.message || "Không thể thực hiện thao tác. Vui lòng kiểm tra trạng thái và quyền.");
     }
   }
 
@@ -157,19 +161,19 @@ function CollectionDraftContent(props: CollectionDraftProps) {
         scopeKey: currentScopeKey,
         signature: JSON.stringify(props.scanned),
         collectionId: null,
-        description: `Xóa ${props.scanned.length} vận đơn khỏi danh sách đang quét demo? Không có giao dịch thu tiền thật.`,
+        description: `Xóa ${props.scanned.length} vận đơn khỏi danh sách đang quét?`,
       };
     } else {
       if (!current || current.status !== "draft" || (action === "lock" ? !props.canLock : !props.canCancel)) return;
-      const details = `Bảng kê ${current.id}; tài xế ${currentDriver}; ${current.items.length} vận đơn; tổng ${formatVndCurrency(current.totalAmount)}.`;
+      const details = `Bảng kê ${current.id}; tài xế ${currentDriver}; ${current.shipmentCount ?? current.items.length} vận đơn; tổng ${formatVndCurrency(current.totalAmount)}.`;
       next = {
         action,
         scopeKey: currentScopeKey,
         signature: JSON.stringify(current),
         collectionId: current.id,
         description: action === "lock"
-          ? `${details} Bảng kê đã khóa không thể chỉnh sửa hoặc hủy. Đây không phải thao tác thu tiền thật.`
-          : `${details} Hủy demo không thay đổi công nợ demo; có thể lập bảng kê mới. Không có giao dịch thu tiền thật.`,
+          ? `${details} Bảng kê đã khóa không thể chỉnh sửa hoặc hủy.`
+          : `${details} Hủy bảng kê sẽ giữ nguyên công nợ tài xế; bạn có thể lập bảng kê mới.`,
       };
     }
     stopFocusWatchRef.current?.();
@@ -214,10 +218,10 @@ function CollectionDraftContent(props: CollectionDraftProps) {
     }
     if (focusReturnRef.current) focusReturnRef.current.succeeded = true;
     await showResult(result, pending.action === "lock"
-      ? "Đã khóa bảng kê; không thu tiền thật."
+      ? "Đã khóa bảng kê và ghi nhận thu tiền COD."
       : pending.action === "cancel"
-        ? "Đã hủy bảng kê; công nợ demo không thay đổi."
-        : "Đã xóa danh sách quét demo.");
+        ? "Đã hủy bảng kê; công nợ tài xế không thay đổi."
+        : "Đã xóa danh sách quét.");
     setPending(null);
   }
 
@@ -255,7 +259,7 @@ function CollectionDraftContent(props: CollectionDraftProps) {
   return (
     <Card ref={rootRef} className="min-w-0 space-y-4 p-4 sm:p-6">
       <div className="space-y-1">
-        <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold">Bảng kê thu tiền demo</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold">Bảng kê thu tiền COD</h2>
         <p className="text-sm font-medium">Thu tiền COD thực tế.</p>
       </div>
 
@@ -275,19 +279,26 @@ function CollectionDraftContent(props: CollectionDraftProps) {
             {current && (
               <p className="break-all">Mã bảng kê: <span className="font-mono text-xs font-medium sm:text-sm">{current.id}</span></p>
             )}
-            <p>Số vận đơn: {items.length}</p>
+            <p>Số vận đơn: {current ? (current.shipmentCount ?? items.length) : items.length}</p>
             <p className="text-right tabular-nums">
-              Tổng cần thu demo: <span className="font-semibold">{total === null ? "Chưa khả dụng" : formatVndCurrency(total)}</span>
+              Tổng cần thu: <span className="font-semibold">{total === null ? "Chưa khả dụng" : formatVndCurrency(total)}</span>
             </p>
             <div>
               Trạng thái: {current
-                ? <><StatusBadge status={current.status} /> <span>Demo</span></>
+                ? <StatusBadge status={current.status} />
                 : "Chưa lập bảng kê"}
             </div>
           </div>
 
           {items.length === 0 ? (
-            <EmptyState title="Chưa có vận đơn" description="Danh sách demo hiện không có vận đơn." />
+            current && (current.shipmentCount ?? 0) > 0 ? (
+              <EmptyState
+                title={`Bảng kê gồm ${current.shipmentCount} vận đơn`}
+                description="Chi tiết giao dịch đã lưu trên hệ thống. Kiểm tra tổng tiền rồi bấm Khóa hoặc Hủy bảng kê."
+              />
+            ) : (
+              <EmptyState title="Chưa có vận đơn" description="Danh sách hiện không có vận đơn." />
+            )
           ) : (
             <Table>
               <TableHeader>
@@ -340,7 +351,7 @@ function CollectionDraftContent(props: CollectionDraftProps) {
                 <Button type="button" variant="outline" disabled={!props.hasCollect || items.length === 0} onClick={(event) => openDialog("clear", event)}>
                   Xóa danh sách quét
                 </Button>
-                <Button type="button" disabled={!props.hasCollect || !props.canCreate} onClick={() => showResult(props.onCreate(), "Đã lập bảng kê; chưa thu tiền thật.")}>
+                <Button type="button" disabled={!props.hasCollect || !props.canCreate} onClick={() => showResult(props.onCreate(), "Đã lập bảng kê nháp.")}>
                   Lập bảng kê COD
                 </Button>
               </>
@@ -382,7 +393,7 @@ function CollectionDraftContent(props: CollectionDraftProps) {
                     <TableRow key={entry.id}>
                       <TableCell className="whitespace-nowrap font-mono text-xs font-medium sm:text-sm">{entry.id}</TableCell>
                       <TableCell className="whitespace-nowrap">{driverName(entry.driverId, props.driverDebts)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{entry.items.length}</TableCell>
+                      <TableCell className="text-right tabular-nums">{entry.shipmentCount ?? entry.items.length}</TableCell>
                       <TableCell className="whitespace-nowrap text-right tabular-nums">{formatVndCurrency(entry.totalAmount)}</TableCell>
                       <TableCell className="whitespace-nowrap"><StatusBadge status={entry.status} /></TableCell>
                     </TableRow>
@@ -398,7 +409,7 @@ function CollectionDraftContent(props: CollectionDraftProps) {
         <DialogContent ref={dialogRef} onCloseAutoFocus={handleCloseAutoFocus}>
           <DialogHeader>
             <DialogTitle>
-              {pending?.action === "lock" ? "Khóa bảng kê" : pending?.action === "cancel" ? "Hủy bảng kê" : "Xóa danh sách quét demo"}
+              {pending?.action === "lock" ? "Khóa bảng kê" : pending?.action === "cancel" ? "Hủy bảng kê" : "Xóa danh sách quét"}
             </DialogTitle>
             <DialogDescription>{pending?.description}</DialogDescription>
           </DialogHeader>

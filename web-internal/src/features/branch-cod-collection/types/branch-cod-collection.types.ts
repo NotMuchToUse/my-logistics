@@ -49,6 +49,7 @@ interface DemoCollectionBase {
   scope: DemoBranchScope;
   items: readonly DemoCollectionItem[];
   totalAmount: DemoVnd;
+  shipmentCount?: number;
 }
 
 export type DemoCashCollection =

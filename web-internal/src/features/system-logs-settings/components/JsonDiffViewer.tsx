@@ -72,7 +72,7 @@ export function JsonDiffViewer({ oldValues, newValues }: JsonDiffViewerProps) {
   const redactedCount = entries.filter((entry) => entry.status === "redacted").length;
 
   return (
-    <section aria-label="So sánh dữ liệu Demo" className="space-y-4">
+    <section aria-label="So sánh dữ liệu" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-sm text-muted-foreground">
           {entries.length > 0 && (
@@ -98,7 +98,7 @@ export function JsonDiffViewer({ oldValues, newValues }: JsonDiffViewerProps) {
         </div>
       ) : (
         <Table className="min-w-[48rem] table-fixed">
-          <TableCaption className="sr-only">So sánh giá trị Demo trước và sau thay đổi</TableCaption>
+          <TableCaption className="sr-only">So sánh giá trị trước và sau thay đổi</TableCaption>
           <TableHeader>
             <TableRow>
               <TableHead scope="col" className="w-1/4">Trường</TableHead>

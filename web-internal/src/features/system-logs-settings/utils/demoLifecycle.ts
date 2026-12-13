@@ -141,7 +141,7 @@ export function createDemoSessionLifecycle(
         throw new RangeError("Phạm vi Demo không hợp lệ.");
       }
       if (getContext()?.status !== "ready") {
-        throw new Error("Phiên Demo không khả dụng.");
+        throw new Error("Phiên làm việc không khả dụng.");
       }
       if (scope !== demoScopeId) {
         demoScopeId = scope;
@@ -149,7 +149,7 @@ export function createDemoSessionLifecycle(
       }
     },
     subscribe(listener) {
-      if (disposed) throw new Error("Phiên Demo đã đóng.");
+      if (disposed) throw new Error("Phiên làm việc đã đóng.");
       listeners.add(listener);
       return () => listeners.delete(listener);
     },

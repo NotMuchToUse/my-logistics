@@ -9,7 +9,6 @@ import {
   ContactRound,
   Globe,
   Headphones,
-  ImageIcon,
   MapPin,
   Package,
   PackageCheck,
@@ -24,21 +23,17 @@ import { Link, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
+import { ARTICLES } from "@/features/articles/data/articlesData";
 
 interface HeroSlide {
   badge: string;
   title: string;
   subtitle: string;
   imageSlotLabel: string;
+  imageSrc: string;
+  imageAlt: string;
   primaryCtaLabel: string;
   primaryCtaTo: string;
   secondaryCtaLabel: string;
@@ -49,17 +44,6 @@ interface StatItem {
   value: string;
   unit: string;
   description: string;
-}
-
-interface NewsArticle {
-  id: string;
-  title: string;
-  date: string;
-  category: string;
-  imageSlotLabel: string;
-  summary: string;
-  content: string[];
-  featured?: boolean;
 }
 
 const STATS: StatItem[] = [
@@ -91,100 +75,16 @@ const STATS: StatItem[] = [
 ];
 
 const PARTNERS = [
-  { name: "Đối tác 01", slotLabel: "Khung logo đối tác 1" },
-  { name: "Đối tác 02", slotLabel: "Khung logo đối tác 2" },
-  { name: "Đối tác 03", slotLabel: "Khung logo đối tác 3" },
-  { name: "Đối tác 04", slotLabel: "Khung logo đối tác 4" },
-  { name: "Đối tác 05", slotLabel: "Khung logo đối tác 5" },
-  { name: "Đối tác 06", slotLabel: "Khung logo đối tác 6" },
+  { name: "COSCO Shipping", logoSrc: "/images/cosco.webp" },
+  { name: "DHL", logoSrc: "/images/dhl.webp" },
+  { name: "Singapore Airlines", logoSrc: "/images/sing-airline.webp" },
+  { name: "Yang Ming", logoSrc: "/images/yangming.webp" },
+  { name: "Vietnam Airlines", logoSrc: "/images/vn-al.webp" },
+  { name: "Wan Hai Lines", logoSrc: "/images/wanhai.webp" },
+  { name: "SITC", logoSrc: "/images/sitc.webp" },
 ];
 
-const NEWS_ARTICLES: NewsArticle[] = [
-  {
-    id: "news-1",
-    featured: true,
-    category: "Hợp tác & Hạ tầng",
-    imageSlotLabel: "Khung ảnh bài viết nổi bật (16:9)",
-    title: "VietCargo mở rộng trục vận tải liên vùng và trung tâm khai thác tự động",
-    date: "08 - 12 - 2026",
-    summary:
-      "Nâng cấp năng lực trung chuyển tại Hà Nội, Đà Nẵng, TP. Hồ Chí Minh và Cần Thơ giúp rút ngắn thời gian toàn trình đơn hàng liên tỉnh.",
-    content: [
-      "Hệ thống trung tâm khai thác mới của VietCargo được tích hợp quy trình quét mã vạch tự động theo từng kiện hàng, giảm thời gian phân tuyến tại kho xuống dưới 30 phút.",
-      "Khách hàng cá nhân và doanh nghiệp có thể theo dõi từng mốc nhập kho, xuất tuyến và giao hàng trực tiếp trên cổng tra cứu vận đơn theo thời gian thực.",
-    ],
-  },
-  {
-    id: "news-2",
-    category: "Doanh nghiệp",
-    imageSlotLabel: "Khung ảnh tin tức 1 (16:10)",
-    title: "VietCargo tối ưu biểu cước chuyển phát thương mại điện tử toàn quốc",
-    date: "02 - 12 - 2026",
-    summary:
-      "Áp dụng công thức tính trọng lượng quy đổi minh bạch và hỗ trợ ước tính cước tức thì trước khi tạo yêu cầu gửi hàng.",
-    content: [
-      "Người gửi có thể sử dụng công cụ Ước tính cước ngay trên cổng khách hàng để kiểm tra chi tiết cước chính, phụ phí, dịch vụ cộng thêm và VAT trước khi xác nhận đơn.",
-    ],
-  },
-  {
-    id: "news-3",
-    category: "Công nghệ",
-    imageSlotLabel: "Khung ảnh tin tức 2 (16:10)",
-    title: "Đồng bộ hành trình giao nhận theo thời gian thực giữa tài xế và khách hàng",
-    date: "25 - 11 - 2026",
-    summary:
-      "Mọi thao tác lấy hàng, trung chuyển và giao thành công đều được cập nhật tức thì lên hệ thống tra cứu công khai.",
-    content: [
-      "Ứng dụng VietCargo Driver kết nối trực tiếp với hệ thống quản lý vận đơn trung tâm, giúp người gửi và người nhận nắm bắt chính xác thời điểm bưu tá đến lấy và phát hàng.",
-    ],
-  },
-  {
-    id: "news-4",
-    category: "Vận tải",
-    imageSlotLabel: "Khung ảnh tin tức 3 (16:10)",
-    title: "Vận tải đường bộ: Giải pháp kết nối hàng hóa linh hoạt theo tuyến cố định",
-    date: "18 - 11 - 2026",
-    summary:
-      "Đội xe tải trọng đa dạng từ xe van nội đô đến xe container đường dài đáp ứng nhu cầu gửi hàng lẻ lẫn hàng nguyên chuyến.",
-    content: [
-      "Các tuyến xe xuất bến cố định mỗi ngày giúp ổn định lịch trình giao nhận giữa các khu công nghiệp, đô thị lớn và mạng lưới bưu cục tuyến huyện.",
-    ],
-  },
-  {
-    id: "news-5",
-    category: "Dịch vụ",
-    imageSlotLabel: "Khung ảnh tin tức 4 (16:10)",
-    title: "Mở rộng điểm gửi hàng tại quầy và dịch vụ lấy hàng tận nơi theo khung giờ",
-    date: "10 - 11 - 2026",
-    summary:
-      "Khách hàng dễ dàng tìm bưu cục gần nhất trên bản đồ hoặc đặt lịch tài xế đến lấy hàng trực tiếp từ sổ địa chỉ đã lưu.",
-    content: [
-      "Tính năng Tìm bưu cục cho phép lọc theo tỉnh/thành phố, quận/huyện và trạng thái nhận hàng tại quầy để chủ động sắp xếp thời gian gửi hàng.",
-    ],
-  },
-];
-
-function ImagePlaceholder({
-  label,
-  hint,
-  className = "",
-}: {
-  label: string;
-  hint?: string;
-  className?: string;
-}) {
-  return (
-    <div
-      className={`flex flex-col items-center justify-center gap-2 border-2 border-dashed border-border bg-muted/60 p-4 text-center text-muted-foreground ${className}`}
-    >
-      <div className="flex h-11 w-11 items-center justify-center rounded-full border bg-background">
-        <ImageIcon className="h-5 w-5" aria-hidden="true" />
-      </div>
-      <p className="text-sm font-medium text-foreground/80">{label}</p>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
+const NEWS_ARTICLES = ARTICLES.slice(0, 5);
 
 export function HomePage() {
   const [trackingCode, setTrackingCode] = useState("");
@@ -194,7 +94,6 @@ export function HomePage() {
   const [statOffset, setStatOffset] = useState(0);
   const [partnerOffset, setPartnerOffset] = useState(0);
   const [showcaseTab, setShowcaseTab] = useState<"services" | "network">("services");
-  const [selectedArticle, setSelectedArticle] = useState<NewsArticle | null>(null);
 
   const isAuthenticated = useCustomerAuthStore((state) => state.isAuthenticated);
   const navigate = useNavigate();
@@ -206,6 +105,8 @@ export function HomePage() {
       subtitle:
         "Tra cứu vận đơn, tìm bưu cục, ước tính cước phí và đặt lịch lấy hàng tận nơi trên một nền tảng duy nhất.",
       imageSlotLabel: "Khung ảnh Banner 1 — Đội xe vận tải VietCargo",
+      imageSrc: "/images/hero-fleet.png",
+      imageAlt: "Đội xe vận tải VietCargo chuyên nghiệp",
       primaryCtaLabel: "Tạo yêu cầu gửi hàng",
       primaryCtaTo: isAuthenticated ? "/customer/pickup-create" : "/login",
       secondaryCtaLabel: "Ước tính cước phí",
@@ -217,6 +118,8 @@ export function HomePage() {
       subtitle:
         "Kiểm soát từng mốc nhập kho, trung chuyển và phát hàng theo thời gian thực với biểu cước minh bạch.",
       imageSlotLabel: "Khung ảnh Banner 2 — Trung tâm khai thác & kho bãi",
+      imageSrc: "/images/hero-warehouse.png",
+      imageAlt: "Trung tâm khai thác và kho bãi VietCargo",
       primaryCtaLabel: "Tra cứu vận đơn",
       primaryCtaTo: "/tracking",
       secondaryCtaLabel: "Lịch sử vận đơn",
@@ -228,6 +131,8 @@ export function HomePage() {
       subtitle:
         "Tìm điểm giao dịch gần nhất trên bản đồ và quản lý sổ địa chỉ gửi nhận nhanh chóng.",
       imageSlotLabel: "Khung ảnh Banner 3 — Mạng lưới bưu cục & giao hàng",
+      imageSrc: "/images/hero-network.png",
+      imageAlt: "Mạng lưới bưu cục và giao hàng VietCargo",
       primaryCtaLabel: "Tìm bưu cục",
       primaryCtaTo: "/branches",
       secondaryCtaLabel: "Sổ địa chỉ",
@@ -315,11 +220,16 @@ export function HomePage() {
               </div>
 
               <div className="space-y-4">
-                <ImagePlaceholder
-                  label={currentSlide.imageSlotLabel}
-                  hint="Tỷ lệ khuyến nghị 21:9 hoặc 16:9 — Gắn ảnh banner tại đây"
-                  className="min-h-[200px] rounded-xl sm:min-h-[240px]"
-                />
+                <div className="aspect-[21/9] w-full overflow-hidden rounded-xl border bg-muted/30 shadow-sm">
+                  <img
+                    key={currentSlide.imageSrc}
+                    src={currentSlide.imageSrc}
+                    alt={currentSlide.imageAlt}
+                    className="block h-full w-full object-cover object-left"
+                    loading="eager"
+                    draggable={false}
+                  />
+                </div>
 
                 <div className="flex items-center justify-between gap-4">
                   <p className="text-sm text-muted-foreground">
@@ -587,11 +497,15 @@ export function HomePage() {
 
         {showcaseTab === "services" ? (
           <div className="space-y-4">
-            <ImagePlaceholder
-              label="Khung ảnh bìa nhóm dịch vụ vận tải & kho bãi (1600 × 360px)"
-              hint="Sau này có ảnh kho bãi / container bạn chèn làm ảnh nền cho khối 5 cột bên dưới"
-              className="min-h-[120px] rounded-xl"
-            />
+            <div className="w-full overflow-hidden rounded-2xl border bg-muted/30 shadow-sm">
+              <img
+                src="/images/services-cover.png"
+                alt="Dịch vụ vận tải và kho bãi VietCargo"
+                className="block h-[160px] w-full object-cover object-left sm:h-[200px] md:h-[240px] lg:h-[290px] xl:h-[320px] 2xl:h-[360px]"
+                loading="lazy"
+                draggable={false}
+              />
+            </div>
 
             <div className="grid divide-y overflow-hidden rounded-2xl border bg-card shadow-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-5">
               <div className="flex flex-col justify-between p-7 transition-colors hover:bg-muted/40">
@@ -783,12 +697,15 @@ export function HomePage() {
             {visiblePartners.map((partner) => (
               <div
                 key={partner.name}
-                className="flex h-28 flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border bg-muted/40 px-4 text-center"
+                className="flex h-28 items-center justify-center rounded-xl border border-border bg-white px-5 py-4 shadow-sm transition-all hover:border-primary/40 hover:shadow-md"
               >
-                <ImageIcon className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                <span className="text-sm font-semibold text-foreground/80">
-                  {partner.slotLabel}
-                </span>
+                <img
+                  src={partner.logoSrc}
+                  alt={partner.name}
+                  className="max-h-14 w-auto max-w-full object-contain"
+                  loading="lazy"
+                  draggable={false}
+                />
               </div>
             ))}
           </div>
@@ -821,16 +738,27 @@ export function HomePage() {
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
           <Card className="group flex flex-col overflow-hidden">
-            <ImagePlaceholder
-              label={featuredNews.imageSlotLabel}
-              hint="Gắn ảnh bài viết nổi bật tại đây"
-              className="aspect-video w-full rounded-none border-x-0 border-t-0"
-            />
+            <Link
+              to={`/articles/${featuredNews.slug}`}
+              className="block overflow-hidden bg-muted"
+            >
+              <img
+                src={featuredNews.imageSrc}
+                alt={featuredNews.imageAlt}
+                className="aspect-video w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02]"
+                loading="lazy"
+              />
+            </Link>
             <CardContent className="flex flex-1 flex-col justify-between space-y-5 p-6 sm:p-8">
               <div className="space-y-3">
                 <Badge variant="secondary">{featuredNews.category}</Badge>
                 <h3 className="text-xl font-bold leading-snug sm:text-2xl">
-                  {featuredNews.title}
+                  <Link
+                    to={`/articles/${featuredNews.slug}`}
+                    className="transition-colors hover:text-primary"
+                  >
+                    {featuredNews.title}
+                  </Link>
                 </h3>
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Clock className="h-4 w-4" aria-hidden="true" />
@@ -841,14 +769,13 @@ export function HomePage() {
                 </p>
               </div>
               <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setSelectedArticle(featuredNews)}
+                <Link
+                  to={`/articles/${featuredNews.slug}`}
                   className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
                 >
                   <span>Chi tiết</span>
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </button>
+                </Link>
               </div>
             </CardContent>
           </Card>
@@ -860,13 +787,25 @@ export function HomePage() {
                 className="group flex flex-col justify-between overflow-hidden"
               >
                 <div>
-                  <ImagePlaceholder
-                    label={article.imageSlotLabel}
-                    className="aspect-[16/9] w-full rounded-none border-x-0 border-t-0"
-                  />
+                  <Link
+                    to={`/articles/${article.slug}`}
+                    className="block overflow-hidden bg-muted"
+                  >
+                    <img
+                      src={article.imageSrc}
+                      alt={article.imageAlt}
+                      className="aspect-[16/9] w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+                      loading="lazy"
+                    />
+                  </Link>
                   <div className="space-y-2 p-5 pb-3">
                     <h3 className="line-clamp-2 text-base font-bold leading-snug sm:text-lg">
-                      {article.title}
+                      <Link
+                        to={`/articles/${article.slug}`}
+                        className="transition-colors hover:text-primary"
+                      >
+                        {article.title}
+                      </Link>
                     </h3>
                     <p className="flex items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
                       <Clock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -878,14 +817,13 @@ export function HomePage() {
                   </div>
                 </div>
                 <div className="flex justify-end px-5 pb-4 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedArticle(article)}
+                  <Link
+                    to={`/articles/${article.slug}`}
                     className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
                   >
                     <span>Chi tiết</span>
                     <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  </Link>
                 </div>
               </Card>
             ))}
@@ -893,14 +831,11 @@ export function HomePage() {
         </div>
 
         <div className="flex justify-center pt-2">
-          <Button
-            type="button"
-            size="lg"
-            onClick={() => setSelectedArticle(featuredNews)}
-            className="h-12 rounded-full px-8 text-base"
-          >
-            <span>Tìm hiểu thêm</span>
-            <ArrowRight className="h-5 w-5" aria-hidden="true" />
+          <Button asChild size="lg" className="h-12 rounded-full px-8 text-base">
+            <Link to="/articles">
+              <span>Xem tất cả bài viết</span>
+              <ArrowRight className="h-5 w-5" aria-hidden="true" />
+            </Link>
           </Button>
         </div>
       </section>
@@ -936,30 +871,6 @@ export function HomePage() {
         </div>
       </section>
 
-      <Dialog
-        open={selectedArticle !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedArticle(null);
-          }
-        }}
-      >
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl leading-snug">
-              {selectedArticle?.title}
-            </DialogTitle>
-            <DialogDescription className="text-sm">
-              {selectedArticle?.category} · Cập nhật ngày {selectedArticle?.date}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 text-base leading-relaxed text-muted-foreground">
-            {selectedArticle?.content.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

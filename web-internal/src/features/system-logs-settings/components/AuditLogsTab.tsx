@@ -85,7 +85,7 @@ function failureMessage(failure: Failure): string {
   if (failure.status === "validation") return "Dữ liệu yêu cầu không hợp lệ.";
   return failure.reason === "real-mode"
     ? "Chế độ dữ liệu thật chưa khả dụng."
-    : "Phiên Demo không còn khả dụng. Vui lòng thử lại.";
+    : "Phiên làm việc không còn khả dụng. Vui lòng thử lại.";
 }
 
 function formatTime(value: string): string {
@@ -194,14 +194,13 @@ export function AuditLogsTab({ controller }: AuditLogsTabProps) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight">Nhật ký kiểm toán</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Tra cứu lịch sử thao tác trong dữ liệu mô phỏng.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Tra cứu lịch sử thao tác trên hệ thống.</p>
         </div>
-        <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">DEMO — dữ liệu giả lập</Badge>
       </div>
 
       {!available ? (
         <div role="status" className="rounded-md border bg-muted/30 p-5 text-sm text-muted-foreground">
-          {!isDemoMode ? "Chế độ dữ liệu thật chưa khả dụng." : contextStatus !== "ready" || lifecycleId === null ? "Phiên Demo chưa sẵn sàng." : "Bạn không có quyền xem nhật ký kiểm toán."}
+          {!isDemoMode ? "Dữ liệu nhật ký kiểm toán chưa khả dụng." : contextStatus !== "ready" || lifecycleId === null ? "Phiên làm việc chưa sẵn sàng." : "Bạn không có quyền xem nhật ký kiểm toán."}
         </div>
       ) : (
         <>
@@ -220,7 +219,7 @@ export function AuditLogsTab({ controller }: AuditLogsTabProps) {
               </div>
               <div className="space-y-1.5">
                 <label htmlFor={`${id}-table`} className="text-sm font-medium">Tên bảng</label>
-                <Input id={`${id}-table`} name="table_name" maxLength={100} value={draft.table_name} onChange={(event) => changeDraft("table_name", event.target.value)} placeholder="Tên bảng Demo" />
+                <Input id={`${id}-table`} name="table_name" maxLength={100} value={draft.table_name} onChange={(event) => changeDraft("table_name", event.target.value)} placeholder="Ví dụ: shipments, users..." />
               </div>
               <div className="space-y-1.5">
                 <label htmlFor={`${id}-record`} className="text-sm font-medium">Record ID</label>
@@ -246,7 +245,7 @@ export function AuditLogsTab({ controller }: AuditLogsTabProps) {
               {displayError}
             </div>
           )}
-          {audit.detail.loading && <div role="status" className="text-sm text-muted-foreground">Đang tải chi tiết Demo...</div>}
+          {audit.detail.loading && <div role="status" className="text-sm text-muted-foreground">Đang tải chi tiết nhật ký...</div>}
           {audit.loading ? (
             <div role="status" className="rounded-md border p-6 text-center text-sm text-muted-foreground">Đang tải nhật ký...</div>
           ) : audit.error ? null : audit.empty ? (
@@ -319,8 +318,8 @@ export function AuditLogsTab({ controller }: AuditLogsTabProps) {
           {detail && (
             <>
               <DialogHeader>
-                <DialogTitle>Chi tiết nhật ký Demo #{detail.id}</DialogTitle>
-                <DialogDescription>Thông tin giả lập và so sánh dữ liệu đã được xử lý trước khi hiển thị.</DialogDescription>
+                <DialogTitle>Chi tiết nhật ký #{detail.id}</DialogTitle>
+                <DialogDescription>Thông tin chi tiết và so sánh dữ liệu trước/sau khi thay đổi.</DialogDescription>
               </DialogHeader>
               <dl className="grid gap-3 rounded-md border bg-muted/20 p-4 text-sm sm:grid-cols-2">
                 <div><dt className="text-muted-foreground">Thời gian</dt><dd>{formatTime(detail.created_at)}</dd></div>
@@ -328,7 +327,7 @@ export function AuditLogsTab({ controller }: AuditLogsTabProps) {
                 <div><dt className="text-muted-foreground">Hành động</dt><dd><ActionBadge action={detail.action} /></dd></div>
                 <div><dt className="text-muted-foreground">Tên bảng</dt><dd className="break-all font-mono">{detail.table_name}</dd></div>
                 <div><dt className="text-muted-foreground">Record ID</dt><dd>{detail.record_id ?? "—"}</dd></div>
-                <div><dt className="text-muted-foreground">Phạm vi</dt><dd>{detail.scope.label} ({detail.scope.id})</dd></div>
+                <div><dt className="text-muted-foreground">Phạm vi</dt><dd>{detail.scope.label}</dd></div>
               </dl>
               <JsonDiffViewer oldValues={detail.old_values} newValues={detail.new_values} />
             </>

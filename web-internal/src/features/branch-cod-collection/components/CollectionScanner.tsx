@@ -18,24 +18,24 @@ export interface CollectionScannerProps {
 function feedbackMessage(result: DemoScanResult): string {
   switch (result.type) {
     case "added":
-      return "Đã thêm vận đơn vào danh sách demo; chưa ghi nhận thu tiền.";
+      return "Đã thêm vận đơn vào danh sách quét.";
     case "invalid":
       return "Mã vận đơn không hợp lệ.";
     case "not_found":
     case "wrong_branch":
       return "Mã vận đơn không khả dụng trong phạm vi đang chọn.";
     case "duplicate":
-      return "Vận đơn đã có trong danh sách quét demo.";
+      return "Vận đơn đã có trong danh sách quét.";
     case "wrong_driver":
       return "Vận đơn không thuộc tài xế đang chọn.";
     case "not_driver_holding":
       return "Vận đơn không còn ở trạng thái tài xế giữ tiền.";
     case "already_in_collection":
-      return "Vận đơn đã thuộc bảng kê demo đang sử dụng.";
+      return "Vận đơn đã thuộc bảng kê đang sử dụng.";
     case "collection_not_draft":
-      return "Bảng kê demo không cho phép quét thêm.";
+      return "Bảng kê không cho phép quét thêm.";
     case "mock_unavailable":
-      return "Chức năng quét demo không khả dụng.";
+      return "Chức năng quét không khả dụng.";
   }
 }
 
@@ -86,8 +86,8 @@ function ScannerForm({
     !scopeKey
       ? "Vui lòng chọn phạm vi hợp lệ để quét mã vận đơn."
       : !selectedDriver
-        ? "Vui lòng chọn tài xế trước khi quét demo."
-        : "Chức năng quét demo hiện không khả dụng."
+        ? "Vui lòng chọn tài xế trước khi quét."
+        : "Chức năng quét hiện không khả dụng."
   );
 
   useLayoutEffect(() => {
@@ -113,7 +113,7 @@ function ScannerForm({
           Quét vận đơn thu tiền
         </h2>
         <p className="text-sm font-medium">
-          Dữ liệu demo — quét mã không ghi nhận thu tiền thực tế.
+          Quét hoặc nhập mã vận đơn để đưa vào bảng kê thu tiền COD.
         </p>
         <p id={helpId} className="text-sm text-muted-foreground">
           Quét barcode hoặc nhập mã vận đơn rồi nhấn Enter.
@@ -128,7 +128,7 @@ function ScannerForm({
           </span>
         </p>
       )}
-      <p className="text-sm">Đã quét: {scannedCount} vận đơn demo.</p>
+      <p className="text-sm">Đã quét: {scannedCount} vận đơn.</p>
 
       {!enabled && (
         <p id={reasonId} role="status" className="text-sm text-muted-foreground">
@@ -168,7 +168,7 @@ function ScannerForm({
           </p>
         )}
         {enabled && unavailable && (
-          <p>Không thể xử lý lượt quét demo. Vui lòng kiểm tra trạng thái và thử lại.</p>
+          <p>Không thể xử lý lượt quét. Vui lòng kiểm tra trạng thái và thử lại.</p>
         )}
       </div>
     </Card>

@@ -1,7 +1,7 @@
-class AppConfig {
+﻿class AppConfig {
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8000/api/v1',
+    defaultValue: 'https://ai360.id.vn/api/v1',
   );
 
   static const String clientType = 'mobile_driver';

@@ -188,7 +188,7 @@ class _ShiftDashboardScreenState extends ConsumerState<ShiftDashboardScreen> {
                   const SizedBox(height: 16),
                   if (session.branchScopes.isNotEmpty) ...[
                     const Text(
-                      'Chi nhánh / Kho hoạt động (X-Branch-Id)',
+                      'Chi nhánh / Bưu cục hoạt động',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -201,14 +201,41 @@ class _ShiftDashboardScreenState extends ConsumerState<ShiftDashboardScreen> {
                               .any((b) => b.branchId == shift.branchId)
                           ? shift.branchId
                           : session.branchScopes.first.branchId,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         prefixIcon: Icon(LucideIcons.building2, size: 18),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
                       ),
+                      selectedItemBuilder: (context) => session.branchScopes
+                          .map(
+                            (b) => Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '${b.branchCode} - ${b.branchName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppTheme.primary,
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
                       items: session.branchScopes
                           .map(
                             (b) => DropdownMenuItem<String>(
                               value: b.branchId,
-                              child: Text('${b.branchCode} - ${b.branchName}'),
+                              child: Text(
+                                '${b.branchCode} - ${b.branchName}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13.5),
+                              ),
                             ),
                           )
                           .toList(),
@@ -231,7 +258,7 @@ class _ShiftDashboardScreenState extends ConsumerState<ShiftDashboardScreen> {
                     enabled: !shift.hasActiveShift,
                     textCapitalization: TextCapitalization.characters,
                     decoration: const InputDecoration(
-                      labelText: 'Biển số phương tiện (tùy chọn)',
+                      labelText: 'Biển số xe (tùy chọn)',
                       hintText: 'VD: 65B1-123.45 hoặc 65C-098.12',
                       prefixIcon: Icon(LucideIcons.truck, size: 18),
                     ),

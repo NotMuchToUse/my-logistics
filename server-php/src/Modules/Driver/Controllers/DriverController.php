@@ -132,7 +132,6 @@ final class DriverController extends BaseController
         }
         foreach ([
             'recipient_province_id',
-            'recipient_district_id',
             'recipient_ward_id',
             'destination_branch_id',
             'service_type_id',
@@ -140,6 +139,11 @@ final class DriverController extends BaseController
         ] as $intField) {
             if (filter_var($body[$intField] ?? null, FILTER_VALIDATE_INT) === false || (int) $body[$intField] < 1) {
                 $errors[$intField] = ["Vui lòng chọn {$intField} hợp lệ."];
+            }
+        }
+        if (isset($body['recipient_district_id']) && $body['recipient_district_id'] !== '' && $body['recipient_district_id'] !== null) {
+            if (filter_var($body['recipient_district_id'], FILTER_VALIDATE_INT) === false || (int) $body['recipient_district_id'] < 1) {
+                $errors['recipient_district_id'] = ['Vui lòng chọn recipient_district_id hợp lệ.'];
             }
         }
         if (filter_var($body['actual_weight_gram'] ?? null, FILTER_VALIDATE_INT) === false || (int) $body['actual_weight_gram'] < 1) {
@@ -349,20 +353,27 @@ final class DriverController extends BaseController
         }
 
         $size = (int) ($file['size'] ?? 0);
-        $mime = (string) ($file['type'] ?? '');
         $name = (string) ($file['name'] ?? '');
+        $tmp = (string) ($file['tmp_name'] ?? '');
 
         if ($size < 1 || $size > 8 * 1024 * 1024) {
             throw new ApiException('422_VALIDATION_ERROR', 'Ảnh tải lên phải dưới 8MB.');
         }
+
+        $detectedMime = '';
+        if ($tmp !== '' && is_file($tmp) && class_exists(\finfo::class)) {
+            $finfo = new \finfo(FILEINFO_MIME_TYPE);
+            $detectedMime = (string) ($finfo->file($tmp) ?: '');
+        }
+        $mime = $detectedMime !== '' ? $detectedMime : (string) ($file['type'] ?? '');
+
         if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
             throw new ApiException('422_VALIDATION_ERROR', 'Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.');
         }
-        if (!preg_match('/\.(jpe?g|png|webp)$/i', $name)) {
+        if ($name !== '' && !preg_match('/\.(jpe?g|png|webp)$/i', $name)) {
             throw new ApiException('422_VALIDATION_ERROR', 'Định dạng file ảnh không hợp lệ.');
         }
 
-        $tmp = (string) ($file['tmp_name'] ?? '');
         $extension = match ($mime) {
             'image/jpeg' => 'jpg',
             'image/png' => 'png',
@@ -370,19 +381,29 @@ final class DriverController extends BaseController
         };
         $yearMonth = date('Ym');
         $relativeDir = $folderPrefix . '/' . $yearMonth;
-        $absoluteDir = dirname(__DIR__, 4) . '/public/' . $relativeDir;
-        if (!is_dir($absoluteDir) && !mkdir($absoluteDir, 0755, true) && !is_dir($absoluteDir)) {
-            throw new ApiException('500_INTERNAL_ERROR', 'Không thể tạo thư mục lưu ảnh trên máy chủ.');
+        $rootDir = dirname(__DIR__, 4);
+        $hasPublicDir = is_dir($rootDir . '/public');
+        $absoluteDir = ($hasPublicDir ? $rootDir . '/public' : $rootDir) . '/' . $relativeDir;
+        $urlPrefix = $hasPublicDir ? '/public/' : '/';
+
+        if (!is_dir($absoluteDir) && !@mkdir($absoluteDir, 0775, true) && !is_dir($absoluteDir)) {
+            $absoluteDir = $rootDir . '/storage/uploads/' . $relativeDir;
+            $urlPrefix = '/storage/uploads/';
+            if (!is_dir($absoluteDir) && !@mkdir($absoluteDir, 0775, true) && !is_dir($absoluteDir)) {
+                throw new ApiException('500_INTERNAL_ERROR', 'Không thể tạo thư mục lưu ảnh trên máy chủ.');
+            }
         }
 
         $filename = bin2hex(random_bytes(16)) . '.' . $extension;
         $absolutePath = $absoluteDir . '/' . $filename;
-        if (!is_uploaded_file($tmp) || !move_uploaded_file($tmp, $absolutePath)) {
+        $saved = (is_uploaded_file($tmp) && @move_uploaded_file($tmp, $absolutePath))
+            || (is_file($tmp) && @copy($tmp, $absolutePath));
+        if (!$saved) {
             throw new ApiException('500_INTERNAL_ERROR', 'Không thể lưu ảnh lên máy chủ.');
         }
 
         return Response::success([
-            'url' => '/public/' . $relativeDir . '/' . $filename,
+            'url' => $urlPrefix . $relativeDir . '/' . $filename,
         ], $successMsg, 201);
     }
 
