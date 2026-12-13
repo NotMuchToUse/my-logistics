@@ -142,7 +142,7 @@ export function PackingServicePage() {
         <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-14">
           <div className="relative pb-6 sm:pb-14 sm:pr-10">
             <PackingImageSlot
-              src="/images/packing-main.png"
+              src="/images/services/packing-main.jpg"
               alt="Dây chuyền đóng gói và chia chọn tự động VietCargo"
               title="Ảnh chính — Dây chuyền chia chọn tự động"
               filename="packing-main.png"
@@ -151,7 +151,7 @@ export function PackingServicePage() {
             />
             <div className="mt-4 sm:absolute sm:bottom-0 sm:right-0 sm:mt-0 sm:w-56 md:w-64">
               <PackingImageSlot
-                src="/images/packing-inset.png"
+                src="/images/services/packing-inset.jpg"
                 alt="Đóng gói và gia cố kiện hàng VietCargo"
                 title="Ảnh phụ — Đóng gói & gia cố kiện hàng"
                 filename="packing-inset.png"
@@ -218,7 +218,7 @@ export function PackingServicePage() {
         ) : (
           <div className="relative flex min-h-[250px] items-end justify-center overflow-hidden rounded-2xl border bg-muted shadow-sm sm:min-h-[310px] lg:min-h-[360px]">
             <img
-              src="/images/packing-cta-banner.png"
+              src="/images/services/packing-cta-banner.jpg"
               alt="Chính sách đóng gói và chia chọn hàng hóa VietCargo"
               onError={() => setCtaBannerFailed(true)}
               className="absolute inset-0 h-full w-full object-cover object-center"

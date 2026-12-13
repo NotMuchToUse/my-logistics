@@ -142,7 +142,7 @@ export function LastMileServicePage() {
         <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-14">
           <div className="relative pb-6 sm:pb-14 sm:pr-10">
             <LastMileImageSlot
-              src="/images/last-mile-main.png"
+              src="/images/services/last-mile-main.jpg"
               alt="Xe tải và nhân viên giao hàng điểm cuối VietCargo"
               title="Ảnh chính — Xe giao hàng & nhân viên VietCargo"
               filename="last-mile-main.png"
@@ -151,7 +151,7 @@ export function LastMileServicePage() {
             />
             <div className="mt-4 sm:absolute sm:bottom-0 sm:right-0 sm:mt-0 sm:w-56 md:w-64">
               <LastMileImageSlot
-                src="/images/last-mile-inset.png"
+                src="/images/services/last-mile-inset.jpg"
                 alt="Giao kiện hàng tận tay khách hàng VietCargo"
                 title="Ảnh phụ — Giao kiện hàng tận tay khách"
                 filename="last-mile-inset.png"
@@ -221,7 +221,7 @@ export function LastMileServicePage() {
         ) : (
           <div className="relative flex min-h-[250px] items-end justify-center overflow-hidden rounded-2xl border bg-muted shadow-sm sm:min-h-[310px] lg:min-h-[360px]">
             <img
-              src="/images/last-mile-cta-banner.png"
+              src="/images/services/last-mile-cta-banner.jpg"
               alt="Chính sách giao hàng điểm cuối và chiết khấu VietCargo"
               onError={() => setCtaBannerFailed(true)}
               className="absolute inset-0 h-full w-full object-cover object-center"
