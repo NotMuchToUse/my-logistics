@@ -1,5 +1,6 @@
-﻿import { resolveDefaultRouteFromStore } from "@/core/auth/resolveDefaultRoute";
-import { LoaderCircle, LogOut, Menu, PackageCheck } from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
+import { resolveDefaultRouteFromStore } from "@/core/auth/resolveDefaultRoute";
+import { LoaderCircle, LogOut, Menu } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -50,10 +51,11 @@ export function Topbar({ onOpenSidebar }: TopbarProps) {
 
         <Link
           to={resolveDefaultRouteFromStore()}
-          className="flex shrink-0 items-center gap-2 font-semibold tracking-tight lg:hidden"
+          aria-label="VietCargo Logistics"
+          className="flex shrink-0 items-center lg:hidden"
         >
-          <PackageCheck className="h-5 w-5" aria-hidden="true" />
-          <span className="hidden sm:inline">Vietcargo</span>
+          <BrandLogo variant="mark" className="h-7 sm:hidden" />
+          <BrandLogo variant="compact" className="hidden sm:inline-flex" />
         </Link>
 
         <div className="min-w-0 flex-1">

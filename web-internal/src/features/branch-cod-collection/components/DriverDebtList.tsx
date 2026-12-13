@@ -1,4 +1,4 @@
-﻿import { useId, useState } from "react";
+import { useId, useState } from "react";
 import { Users } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,7 @@ export function DriverDebtList({
   const blockedMessage = selectionBlockedReason === "scanned"
     ? "Hãy xử lý hoặc xóa danh sách đang quét trước khi đổi tài xế."
     : selectionBlockedReason === "draft"
-      ? "Hãy khóa hoặc hủy bảng kê nháp demo trước khi đổi tài xế."
+      ? "Hãy khóa hoặc hủy bảng kê nháp trước khi đổi tài xế."
       : null;
 
   return (
@@ -103,7 +103,7 @@ export function DriverDebtList({
               description="Thử tìm theo tên hoặc mã tài xế khác."
             />
           ) : (
-            <ul aria-label="Danh sách công nợ tài xế demo" className="space-y-2">
+            <ul aria-label="Danh sách công nợ tài xế" className="space-y-2">
               {filteredDebts.map((debt) => {
                 const selected = currentDebt?.driver.id === debt.driver.id;
                 return (

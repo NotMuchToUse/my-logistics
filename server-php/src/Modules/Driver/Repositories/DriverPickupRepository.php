@@ -723,8 +723,8 @@ final class DriverPickupRepository
                 $updShip = $this->pdo->prepare(
                     "UPDATE shipments
                      SET status = 'picked_up',
-                         assigned_driver_id = :driver_id,
-                         updated_by = :driver_id,
+                         assigned_driver_id = :assigned_driver_id,
+                         updated_by = :updated_by,
                          version = version + 1
                      WHERE id = :sid"
                 );
@@ -734,7 +734,7 @@ final class DriverPickupRepository
                 }
                 foreach ($pendingShipments as $sidRaw) {
                     $sid = (int) $sidRaw;
-                    $updShip->execute([':driver_id' => $driverId, ':sid' => $sid]);
+                    $updShip->execute([':assigned_driver_id' => $driverId, ':updated_by' => $driverId, ':sid' => $sid]);
                     $this->shipmentRepository->createStatusHistory(
                         $sid,
                         'pending_pickup',

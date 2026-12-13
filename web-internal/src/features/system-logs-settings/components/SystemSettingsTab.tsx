@@ -175,10 +175,10 @@ export function SystemSettingsTab({ controller }: SystemSettingsTabProps) {
         return;
       }
       setEditing(null);
-      setMessage({ owner, kind: "success", text: "Đã cập nhật dữ liệu Demo trong bộ nhớ." });
+      setMessage({ owner, kind: "success", text: "Đã cập nhật cấu hình hệ thống thành công." });
     } catch {
       if (ownerRef.current === owner && pendingRef.current === submission) {
-        setEditError("Không thể cập nhật cấu hình Demo. Vui lòng thử lại.");
+        setEditError("Không thể cập nhật cấu hình hệ thống. Vui lòng thử lại.");
       }
     } finally {
       if (pendingRef.current === submission) pendingRef.current = null;
@@ -196,7 +196,7 @@ export function SystemSettingsTab({ controller }: SystemSettingsTabProps) {
 
       {!available ? (
         <div role="status" className="rounded-md border bg-muted/30 p-5 text-sm text-muted-foreground">
-          {!isDemoMode ? "Chế độ dữ liệu thật chưa khả dụng." : contextStatus !== "ready" ? "Phiên Demo chưa sẵn sàng." : "Bạn không có quyền xem cấu hình hệ thống."}
+          {!isDemoMode ? "Dữ liệu cấu hình chưa khả dụng." : contextStatus !== "ready" ? "Phiên làm việc chưa sẵn sàng." : "Bạn không có quyền xem cấu hình hệ thống."}
         </div>
       ) : (
         <>
@@ -204,11 +204,11 @@ export function SystemSettingsTab({ controller }: SystemSettingsTabProps) {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor={`${id}-group`} className="text-sm font-medium">Nhóm cấu hình</label>
-                <Input id={`${id}-group`} name="group" maxLength={100} defaultValue={settings.filters.group ?? ""} placeholder="Nhóm Demo" />
+                <Input id={`${id}-group`} name="group" maxLength={100} defaultValue={settings.filters.group ?? ""} placeholder="Ví dụ: general, cod..." />
               </div>
               <div className="space-y-1.5">
                 <label htmlFor={`${id}-key`} className="text-sm font-medium">Key (khớp chính xác)</label>
-                <Input id={`${id}-key`} name="key" maxLength={100} defaultValue={settings.filters.key ?? ""} placeholder="Key cấu hình Demo" />
+                <Input id={`${id}-key`} name="key" maxLength={100} defaultValue={settings.filters.key ?? ""} placeholder="Ví dụ: max_cod_amount..." />
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -217,7 +217,7 @@ export function SystemSettingsTab({ controller }: SystemSettingsTabProps) {
             </div>
           </form>
 
-          {!canUpdateSettings && <p className="text-sm text-muted-foreground">Bạn chỉ có quyền xem cấu hình Demo.</p>}
+          {!canUpdateSettings && <p className="text-sm text-muted-foreground">Bạn chỉ có quyền xem cấu hình hệ thống.</p>}
           {currentMessage && (
             <div role={currentMessage.kind === "error" ? "alert" : "status"} className={currentMessage.kind === "error"
               ? "rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800"
@@ -227,12 +227,12 @@ export function SystemSettingsTab({ controller }: SystemSettingsTabProps) {
           )}
           {settings.error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{failureMessage(settings.error)}</div>}
           {settings.loading ? (
-            <div role="status" className="rounded-md border p-6 text-center text-sm text-muted-foreground">Đang tải cấu hình Demo...</div>
+            <div role="status" className="rounded-md border p-6 text-center text-sm text-muted-foreground">Đang tải cấu hình hệ thống...</div>
           ) : settings.error ? null : settings.empty ? (
             <div role="status" className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">Không tìm thấy cấu hình phù hợp.</div>
           ) : settings.data ? (
             <Table className="min-w-[75rem]">
-              <TableCaption className="sr-only">Danh sách cấu hình tham số Demo</TableCaption>
+              <TableCaption className="sr-only">Danh sách cấu hình tham số hệ thống</TableCaption>
               <TableHeader>
                 <TableRow>
                   <TableHead scope="col">Key</TableHead>
@@ -285,8 +285,8 @@ export function SystemSettingsTab({ controller }: SystemSettingsTabProps) {
           {selected && (
             <>
               <DialogHeader>
-                <DialogTitle>Chỉnh sửa cấu hình Demo</DialogTitle>
-                <DialogDescription>Thay đổi chỉ áp dụng cho dữ liệu Demo trong bộ nhớ, không lưu Backend.</DialogDescription>
+                <DialogTitle>Chỉnh sửa cấu hình hệ thống</DialogTitle>
+                <DialogDescription>Thay đổi sẽ được lưu trực tiếp vào cơ sở dữ liệu hệ thống.</DialogDescription>
               </DialogHeader>
               <dl className="grid gap-3 rounded-md border bg-muted/20 p-4 text-sm sm:grid-cols-2">
                 <div className="sm:col-span-2"><dt className="text-muted-foreground">Key</dt><dd className="break-all font-mono">{selected.key}</dd></div>
@@ -311,7 +311,7 @@ export function SystemSettingsTab({ controller }: SystemSettingsTabProps) {
                   <Button type="button" variant="outline" disabled={settings.submitting} onClick={() => {
                     if (pendingRef.current === null) setEditing(null);
                   }}>Hủy</Button>
-                  <Button type="submit" disabled={settings.submitting}>{settings.submitting ? "Đang lưu Demo..." : "Lưu thay đổi Demo"}</Button>
+                  <Button type="submit" disabled={settings.submitting}>{settings.submitting ? "Đang lưu..." : "Lưu thay đổi"}</Button>
                 </DialogFooter>
               </form>
             </>

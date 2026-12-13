@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuthStore } from "@/core/stores/useAuthStore";
 import { useBranchScopeStore } from "@/core/stores/useBranchScopeStore";
 import {
@@ -23,7 +23,16 @@ import type {
 
 type ActionResult =
   | { ok: true }
-  | { ok: false; reason: "unavailable" | "invalid_state" | "invalid_data" };
+  | { ok: false; reason: "unavailable" | "invalid_state" | "invalid_data"; message?: string };
+
+function extractApiError(cause: unknown, fallback: string): string {
+  if (typeof cause === "object" && cause !== null && "response" in cause) {
+    const data = (cause as { response?: { data?: { error?: { message?: string }; message?: string } } }).response?.data;
+    if (data?.error?.message) return data.error.message;
+    if (data?.message) return data.message;
+  }
+  return cause instanceof Error && cause.message ? cause.message : fallback;
+}
 
 export function useBranchCodCollection() {
   const auth = useAuthStore();
@@ -46,8 +55,8 @@ export function useBranchCodCollection() {
   const hasCollect = auth.isAuthenticated && auth.hasPermission("finance.collect");
   const isScopeValid = scope !== null;
 
-  const load = useCallback(async () => {
-    if (!hasRead || !scope) return;
+  const load = useCallback(async (preferredPublicId?: string | null): Promise<CashCollectionApi[] | null> => {
+    if (!hasRead || !scope) return null;
     setLoading(true);
     setError(null);
     try {
@@ -57,8 +66,25 @@ export function useBranchCodCollection() {
       ]);
       setHoldings(holdingData.items);
       setHistory(collectionData);
+      const activeDraft = collectionData.find((row) => row.status === "draft") ?? null;
+      if (preferredPublicId !== undefined) {
+        const target = preferredPublicId
+          ? collectionData.find((row) => row.public_id === preferredPublicId) ?? null
+          : activeDraft;
+        setCurrentCollection(target);
+      } else {
+        setCurrentCollection((prev) => {
+          if (prev) {
+            const refreshed = collectionData.find((row) => row.public_id === prev.public_id);
+            if (refreshed) return refreshed;
+          }
+          return activeDraft;
+        });
+      }
+      return collectionData;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Không thể tải dữ liệu thu tiền COD.");
+      return null;
     } finally {
       setLoading(false);
     }
@@ -153,18 +179,17 @@ export function useBranchCodCollection() {
       const created = await createCashCollection({
         branch_id: scope.branch_id,
         driver_id: selectedDriverId,
-        cod_refs: scanned.map((item) => ({
-          cod_id: Number(item.codTransactions[0].id),
-          tracking_code: item.barcode,
-        })),
+        cod_ids: scanned
+          .map((item) => Number(item.codTransactions[0]?.id ?? 0))
+          .filter((id) => Number.isInteger(id) && id > 0),
       });
-      setCurrentCollection(created);
       setScanned([]);
-      await load();
+      await load(created.public_id);
       return { ok: true };
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không thể tạo bảng kê.");
-      return { ok: false, reason: "invalid_data" };
+      const msg = extractApiError(cause, "Không thể tạo bảng kê.");
+      setError(msg);
+      return { ok: false, reason: "invalid_data", message: msg };
     } finally {
       setProcessing(false);
     }
@@ -174,14 +199,15 @@ export function useBranchCodCollection() {
     const row = history.find((item) => item.public_id === id) ?? currentCollection;
     if (!row) return { ok: false, reason: "invalid_state" };
     setProcessing(true);
+    setError(null);
     try {
       await lockCashCollection(row.public_id, row.version);
-      await load();
-      setCurrentCollection(null);
+      await load(null);
       return { ok: true };
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không thể khóa bảng kê.");
-      return { ok: false, reason: "invalid_data" };
+      const msg = extractApiError(cause, "Không thể khóa bảng kê.");
+      setError(msg);
+      return { ok: false, reason: "invalid_data", message: msg };
     } finally {
       setProcessing(false);
     }
@@ -191,14 +217,15 @@ export function useBranchCodCollection() {
     const row = history.find((item) => item.public_id === id) ?? currentCollection;
     if (!row) return { ok: false, reason: "invalid_state" };
     setProcessing(true);
+    setError(null);
     try {
       await cancelCashCollection(row.public_id, row.version, "Hủy theo yêu cầu của chi nhánh");
-      await load();
-      setCurrentCollection(null);
+      await load(null);
       return { ok: true };
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không thể hủy bảng kê.");
-      return { ok: false, reason: "invalid_data" };
+      const msg = extractApiError(cause, "Không thể hủy bảng kê.");
+      setError(msg);
+      return { ok: false, reason: "invalid_data", message: msg };
     } finally {
       setProcessing(false);
     }
@@ -211,6 +238,7 @@ export function useBranchCodCollection() {
     scope: scope ?? { scope_type: "branch", branch_id: row.branch_id, warehouse_id: null },
     items: [],
     totalAmount: row.total_amount as DemoVnd,
+    shipmentCount: row.shipment_count,
     status: row.status,
   }));
   const current = currentCollection ? historyCollections.find((item) => item.id === currentCollection.public_id) ?? null : null;

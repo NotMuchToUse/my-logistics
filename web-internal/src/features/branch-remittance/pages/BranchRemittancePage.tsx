@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { AlertCircle, Banknote, Check, FileCheck2, ImagePlus, Loader2, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -134,7 +134,7 @@ function BranchRemittanceContent() {
 
       {confirming ? <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div className="w-full max-w-lg space-y-4 rounded-lg border bg-background p-5 shadow-lg"><h2 id="confirm-title" className="font-semibold">Xác nhận gửi phiếu nộp</h2><p className="text-sm text-muted-foreground">{state.selectedCollections.length} bảng kê · {state.selectedSourceBranchName ?? "Chưa xác định đơn vị nguồn"} · {state.totalAmount ? formatVnd(state.totalAmount) : "Tổng tiền không hợp lệ"} · {state.recipientName || "Chưa xác định đơn vị nhận"}</p><p className="break-all text-sm">{state.form.getValues("bank_name")} · tài khoản {state.form.getValues("bank_account_no")} · mã GD {state.form.getValues("bank_reference_no")}</p><div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setConfirming(false)}>Quay lại</Button><Button type="button" disabled={!state.permitted || state.submitting} onClick={() => void confirmSubmit()}>Xác nhận gửi</Button></div></div></div> : null}
 
-      {state.submission ? <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-medium">Mock đã ghi nhận phiếu ở trạng thái chờ xác nhận.</p><p>Mã phiếu: <span className="font-mono">{state.submission.remittance_code}</span> · {formatVnd(state.submission.total_amount)} · submitted</p></div> : null}
+      {state.submission ? <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-medium">Đã ghi nhận phiếu ở trạng thái chờ xác nhận.</p><p>Mã phiếu: <span className="font-mono">{state.submission.remittance_code}</span> · {formatVnd(state.submission.total_amount)} · submitted</p></div> : null}
     </section>
   );
 }

@@ -94,20 +94,44 @@ export function useSystemLogsSettings() {
     return { status: "success" as const, data: null };
   }, []);
 
-  const openAuditDetail = useCallback(async (id: number) => {
+  const openAuditDetail = useCallback(async (id: number): Promise<DemoServiceResult<DemoAuditLog>> => {
     if (!canReadLogs) return { status: "forbidden" as const };
-    setAuditDetail((current) => ({ ...current, loading: true, error: null }));
-    const result = await api.getAuditLogDetail(id);
-    setAuditDetail(loaded(result));
-    return result;
-  }, [api, canReadLogs]);
-  const openErrorDetail = useCallback(async (id: number) => {
+    const fallback = audit.data?.items.find((item) => item.id === id) ?? null;
+    setAuditDetail({ data: fallback, loading: true, error: null });
+    try {
+      const result = await api.getAuditLogDetail(id);
+      setAuditDetail(loaded(result));
+      return result;
+    } catch {
+      if (fallback) {
+        const recovered = { status: "success" as const, data: fallback };
+        setAuditDetail(loaded(recovered));
+        return recovered;
+      }
+      const failure: Failure = { status: "validation", errors: { id: ["Không thể tải chi tiết nhật ký."] } };
+      setAuditDetail(loaded(failure));
+      return failure;
+    }
+  }, [api, audit.data, canReadLogs]);
+  const openErrorDetail = useCallback(async (id: number): Promise<DemoServiceResult<DemoErrorLog>> => {
     if (!canReadLogs) return { status: "forbidden" as const };
-    setErrorDetail((current) => ({ ...current, loading: true, error: null }));
-    const result = await api.getErrorLogDetail(id);
-    setErrorDetail(loaded(result));
-    return result;
-  }, [api, canReadLogs]);
+    const fallback = errors.data?.items.find((item) => item.id === id) ?? null;
+    setErrorDetail({ data: fallback, loading: true, error: null });
+    try {
+      const result = await api.getErrorLogDetail(id);
+      setErrorDetail(loaded(result));
+      return result;
+    } catch {
+      if (fallback) {
+        const recovered = { status: "success" as const, data: fallback };
+        setErrorDetail(loaded(recovered));
+        return recovered;
+      }
+      const failure: Failure = { status: "validation", errors: { id: ["Không thể tải chi tiết lỗi."] } };
+      setErrorDetail(loaded(failure));
+      return failure;
+    }
+  }, [api, errors.data, canReadLogs]);
 
   const updateSetting = useCallback(async (input: DemoSettingUpdate): Promise<DemoServiceResult<DemoSetting>> => {
     if (!canUpdateSettings) return { status: "forbidden" };

@@ -149,6 +149,7 @@ export async function submitRemittanceMock(attempt: MockRemittanceAttempt): Prom
       "/api/v1/finance/remittances",
       {
         source_branch_id: attempt.branch_id,
+        target_branch_id: 1,
         collection_public_ids: attempt.collection_ids,
         transfer_method: "bank_transfer",
         bank_name: attempt.values.bank_name,
