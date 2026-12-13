@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
+import { useAccountDashboardStore } from "@/features/account-dashboard/stores/useAccountDashboardStore";
 import {
   loginCustomerApi,
   registerCustomerApi,
@@ -72,7 +73,8 @@ export function useCustomerAuth() {
         customer: response.customer ?? null,
         token: response.access_token,
       });
-      navigate("/customer/shipments", { replace: true });
+      useAccountDashboardStore.getState().openDashboard("overview");
+      navigate("/", { replace: true });
       return true;
     } catch (requestError) {
       setError(getAuthError(requestError, fallbackMessage));
@@ -97,6 +99,7 @@ export function useCustomerAuth() {
   }
 
   function logout(): void {
+    useAccountDashboardStore.getState().closeAll();
     clearSession();
     useCustomerAuthStore.persist.clearStorage();
     navigate("/login", { replace: true });

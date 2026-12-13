@@ -10,12 +10,11 @@ export interface Province {
   is_active: ActiveFlag;
 }
 
-export interface District {
+export interface Ward {
   id: number;
   province_id: number;
   code: string;
   name: string;
-  is_remote_area: ActiveFlag;
   is_active: ActiveFlag;
 }
 
@@ -108,9 +107,9 @@ export interface RateCalculationSuccessResponse {
 
 export interface RateCalculatorFormValues {
   originProvinceId: number;
-  originDistrictId: number;
+  originWardId: number;
   destinationProvinceId: number;
-  destinationDistrictId: number;
+  destinationWardId: number;
   actualWeightGram: number;
   lengthCm: number;
   widthCm: number;

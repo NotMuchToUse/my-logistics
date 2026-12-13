@@ -4,7 +4,11 @@ import { AddressFormDialog } from "../components/AddressFormDialog";
 import { AddressList } from "../components/AddressList";
 import { useAddressBook } from "../hooks/useAddressBook";
 
-export function AddressBookPage() {
+export interface AddressBookPageProps {
+  embedded?: boolean;
+}
+
+export function AddressBookPage({ embedded = false }: AddressBookPageProps) {
   const addressBook = useAddressBook();
   const pageRef = useRef<HTMLDivElement>(null);
   const focusReturnTargetRef = useRef<HTMLButtonElement | null>(null);
@@ -66,6 +70,7 @@ export function AddressBookPage() {
       <AddressList
         addressBook={addressBook}
         geographyCatalogs={addressBook.geographyCatalogs}
+        embedded={embedded}
       />
       <AddressFormDialog addressBook={addressBook} />
       <ConfirmDialog

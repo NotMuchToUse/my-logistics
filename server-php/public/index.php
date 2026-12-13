@@ -8,6 +8,9 @@ use App\Core\Router;
 use App\Middleware\CorsMiddleware;
 use Dotenv\Dotenv;
 
+header('X-LiteSpeed-Cache-Control: no-cache');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+
 $projectRoot = dirname(__DIR__);
 require $projectRoot . '/vendor/autoload.php';
 

@@ -1,5 +1,12 @@
+<IfModule LiteSpeed>
+    CacheDisable public /
+    CacheDisable private /
+</IfModule>
+
 Options -Indexes
 RewriteEngine On
+
+RewriteRule .* - [E=Cache-Control:no-cache]
 
 RewriteCond %{HTTP:Authorization} .
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

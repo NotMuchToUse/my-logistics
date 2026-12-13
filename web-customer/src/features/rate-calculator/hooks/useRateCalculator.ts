@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   calculateRate,
-  getRateCalculatorDistricts,
   getRateCalculatorProvinces,
   getRateCalculatorServiceTypes,
   getRateCalculatorValueAddedServices,
+  getRateCalculatorWards,
   getRateCalculatorWeightConversionRules,
   type RateCalculationOutcome,
 } from "../api/rate-calculator.api";
 import { createRateCalculatorSchema } from "../schemas/rate-calculator.schema";
 import type {
-  District,
   Province,
   RateCalculatorFormValues,
   ServiceType,
   ValueAddedService,
+  Ward,
   WeightConversionRule,
 } from "../types/rate-calculator.types";
 
@@ -49,10 +49,8 @@ function fetchRateCalculatorCatalogs() {
 
 export function useRateCalculator() {
   const [provinces, setProvinces] = useState<Province[]>([]);
-  const [originDistricts, setOriginDistricts] = useState<District[]>([]);
-  const [destinationDistricts, setDestinationDistricts] = useState<District[]>(
-    [],
-  );
+  const [originWards, setOriginWards] = useState<Ward[]>([]);
+  const [destinationWards, setDestinationWards] = useState<Ward[]>([]);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [valueAddedServices, setValueAddedServices] = useState<
     ValueAddedService[]
@@ -64,15 +62,14 @@ export function useRateCalculator() {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [calculationError, setCalculationError] = useState<string | null>(null);
   const [isLoadingCatalogs, setIsLoadingCatalogs] = useState(true);
-  const [isLoadingOriginDistricts, setIsLoadingOriginDistricts] =
-    useState(false);
-  const [isLoadingDestinationDistricts, setIsLoadingDestinationDistricts] =
+  const [isLoadingOriginWards, setIsLoadingOriginWards] = useState(false);
+  const [isLoadingDestinationWards, setIsLoadingDestinationWards] =
     useState(false);
   const [isCalculating, setIsCalculating] = useState(false);
 
   const catalogRequestId = useRef(0);
-  const originDistrictRequestId = useRef(0);
-  const destinationDistrictRequestId = useRef(0);
+  const originWardRequestId = useRef(0);
+  const destinationWardRequestId = useRef(0);
   const calculationRequestId = useRef(0);
   const isSubmitting = useRef(false);
 
@@ -159,35 +156,35 @@ export function useRateCalculator() {
   const handleOriginProvinceChange = useCallback(
     async (
       provinceId: number | null,
-      clearDistrictSelection: () => void,
+      clearWardSelection: () => void,
     ): Promise<void> => {
-      clearDistrictSelection();
+      clearWardSelection();
       invalidateResult();
       setCatalogError(null);
-      setOriginDistricts([]);
+      setOriginWards([]);
 
-      const requestId = ++originDistrictRequestId.current;
+      const requestId = ++originWardRequestId.current;
 
       if (provinceId === null || provinceId <= 0) {
-        setIsLoadingOriginDistricts(false);
+        setIsLoadingOriginWards(false);
         return;
       }
 
-      setIsLoadingOriginDistricts(true);
+      setIsLoadingOriginWards(true);
 
       try {
-        const districts = await getRateCalculatorDistricts(provinceId);
+        const wards = await getRateCalculatorWards(provinceId);
 
-        if (requestId === originDistrictRequestId.current) {
-          setOriginDistricts(districts);
+        if (requestId === originWardRequestId.current) {
+          setOriginWards(wards);
         }
       } catch (error: unknown) {
-        if (requestId === originDistrictRequestId.current) {
+        if (requestId === originWardRequestId.current) {
           setCatalogError(getErrorMessage(error));
         }
       } finally {
-        if (requestId === originDistrictRequestId.current) {
-          setIsLoadingOriginDistricts(false);
+        if (requestId === originWardRequestId.current) {
+          setIsLoadingOriginWards(false);
         }
       }
     },
@@ -197,35 +194,35 @@ export function useRateCalculator() {
   const handleDestinationProvinceChange = useCallback(
     async (
       provinceId: number | null,
-      clearDistrictSelection: () => void,
+      clearWardSelection: () => void,
     ): Promise<void> => {
-      clearDistrictSelection();
+      clearWardSelection();
       invalidateResult();
       setCatalogError(null);
-      setDestinationDistricts([]);
+      setDestinationWards([]);
 
-      const requestId = ++destinationDistrictRequestId.current;
+      const requestId = ++destinationWardRequestId.current;
 
       if (provinceId === null || provinceId <= 0) {
-        setIsLoadingDestinationDistricts(false);
+        setIsLoadingDestinationWards(false);
         return;
       }
 
-      setIsLoadingDestinationDistricts(true);
+      setIsLoadingDestinationWards(true);
 
       try {
-        const districts = await getRateCalculatorDistricts(provinceId);
+        const wards = await getRateCalculatorWards(provinceId);
 
-        if (requestId === destinationDistrictRequestId.current) {
-          setDestinationDistricts(districts);
+        if (requestId === destinationWardRequestId.current) {
+          setDestinationWards(wards);
         }
       } catch (error: unknown) {
-        if (requestId === destinationDistrictRequestId.current) {
+        if (requestId === destinationWardRequestId.current) {
           setCatalogError(getErrorMessage(error));
         }
       } finally {
-        if (requestId === destinationDistrictRequestId.current) {
-          setIsLoadingDestinationDistricts(false);
+        if (requestId === destinationWardRequestId.current) {
+          setIsLoadingDestinationWards(false);
         }
       }
     },
@@ -250,8 +247,8 @@ export function useRateCalculator() {
     setResult(null);
 
     const schema = createRateCalculatorSchema(provinces, [
-      ...originDistricts,
-      ...destinationDistricts,
+      ...originWards,
+      ...destinationWards,
     ]);
     const validation = schema.safeParse(formValues);
 
@@ -285,12 +282,12 @@ export function useRateCalculator() {
 
   function resetCalculator(resetForm: () => void): void {
     invalidateResult();
-    originDistrictRequestId.current += 1;
-    destinationDistrictRequestId.current += 1;
-    setOriginDistricts([]);
-    setDestinationDistricts([]);
-    setIsLoadingOriginDistricts(false);
-    setIsLoadingDestinationDistricts(false);
+    originWardRequestId.current += 1;
+    destinationWardRequestId.current += 1;
+    setOriginWards([]);
+    setDestinationWards([]);
+    setIsLoadingOriginWards(false);
+    setIsLoadingDestinationWards(false);
     setCatalogError(null);
     resetForm();
   }
@@ -298,8 +295,8 @@ export function useRateCalculator() {
   const error = catalogError ?? calculationError;
   const isLoading =
     isLoadingCatalogs ||
-    isLoadingOriginDistricts ||
-    isLoadingDestinationDistricts ||
+    isLoadingOriginWards ||
+    isLoadingDestinationWards ||
     isCalculating;
   const isEmpty = !isLoading && result === null;
   const isCatalogEmpty =
@@ -308,8 +305,8 @@ export function useRateCalculator() {
 
   return {
     provinces,
-    originDistricts,
-    destinationDistricts,
+    originWards,
+    destinationWards,
     serviceTypes,
     valueAddedServices,
     weightConversionRules,
@@ -317,8 +314,8 @@ export function useRateCalculator() {
     error,
     isLoading,
     isLoadingCatalogs,
-    isLoadingOriginDistricts,
-    isLoadingDestinationDistricts,
+    isLoadingOriginWards,
+    isLoadingDestinationWards,
     isCalculating,
     isEmpty,
     isCatalogEmpty,

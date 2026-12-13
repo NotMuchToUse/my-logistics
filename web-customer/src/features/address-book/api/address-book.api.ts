@@ -4,13 +4,16 @@ import type { ApiSuccessResponse } from "@/types/api.types";
 import { createAddressBookSchema } from "../schemas/address-book.schema";
 import type {
   AddressBookDataSource,
-  AddressBookDistrict,
   AddressBookFormMode,
   AddressBookFormValues,
   AddressBookProvince,
-  AddressType,
   AddressBookWard,
+  AddressType,
 } from "../types/address-book.types";
+
+/* -------------------------------------------------------------------------- */
+/* Types & Errors                                                             */
+/* -------------------------------------------------------------------------- */
 
 export class AddressBookApiError extends Error {
   readonly reason: "INVALID_FORM" | "NOT_FOUND";
@@ -36,8 +39,6 @@ export interface AddressBookResult<T> {
 
 export interface AddressBookCatalogs {
   provinces: AddressBookProvince[];
-  districts: AddressBookDistrict[];
-  wards: AddressBookWard[];
 }
 
 export interface AddressBookRecord {
@@ -48,7 +49,7 @@ export interface AddressBookRecord {
   phone_masked: string;
   province_id: number;
   province_name: string | null;
-  district_id: number;
+  district_id: number | null;
   district_name: string | null;
   ward_id: number;
   ward_name: string | null;
@@ -60,13 +61,25 @@ export interface AddressBookRecord {
   updated_at: string;
 }
 
+type RawAddressRecord = Omit<AddressBookRecord, "label"> & {
+  label: string | null;
+};
+
+/* -------------------------------------------------------------------------- */
+/* Geography Cache (Deduplicates StrictMode & Repeated Lookups)               */
+/* -------------------------------------------------------------------------- */
+
+let provincesCache: AddressBookProvince[] | null = null;
+let provincesInFlight: Promise<AddressBookProvince[]> | null = null;
+
+const wardsCache = new Map<string, AddressBookWard[]>();
+const wardsInFlight = new Map<string, Promise<AddressBookWard[]>>();
+
 function toResult<T>(data: T): AddressBookResult<T> {
   return { source: "api", notice: null, data };
 }
 
-function toAddressRecord(
-  address: Omit<AddressBookRecord, "label"> & { label: string | null },
-): AddressBookRecord {
+function toAddressRecord(address: RawAddressRecord): AddressBookRecord {
   return { ...address, label: address.label ?? "" };
 }
 
@@ -83,15 +96,12 @@ function getFormFieldErrors(
 function validateForm(
   mode: AddressBookFormMode,
   values: AddressBookFormValues,
-  catalogs: AddressBookCatalogs,
+  provinces: readonly AddressBookProvince[],
+  wards: readonly AddressBookWard[],
 ): AddressBookFormValues {
-  const validation = createAddressBookSchema(
-    mode,
-    catalogs.provinces,
-    catalogs.districts,
-    catalogs.wards,
-  ).safeParse(values);
-
+  const validation = createAddressBookSchema(mode, provinces, wards).safeParse(
+    values,
+  );
   if (!validation.success) {
     throw new AddressBookApiError(
       validation.error.issues[0]?.message ??
@@ -103,43 +113,92 @@ function validateForm(
   return validation.data;
 }
 
-export async function getAddressBookCatalogs(): Promise<
-  AddressBookResult<AddressBookCatalogs>
-> {
-  const [provinces, districts, wards] = await Promise.all([
-    fetchAllPages<AddressBookProvince>("/api/v1/public/provinces"),
-    fetchAllPages<AddressBookDistrict>("/api/v1/public/districts"),
-    fetchAllPages<AddressBookWard>("/api/v1/public/wards"),
-  ]);
-  return toResult({ provinces, districts, wards });
+/* -------------------------------------------------------------------------- */
+/* Public Geography Endpoints                                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Fetches active provinces with in-memory caching and in-flight deduplication.
+ * Input: forceReload bypasses cached entries.
+ * Output: AddressBookResult containing the active province list.
+ */
+export async function getAddressBookProvinces(
+  forceReload = false,
+): Promise<AddressBookResult<AddressBookProvince[]>> {
+  if (!forceReload && provincesCache !== null) {
+    return toResult(provincesCache);
+  }
+
+  if (forceReload) {
+    provincesCache = null;
+  }
+
+  if (!provincesInFlight) {
+    provincesInFlight = fetchAllPages<AddressBookProvince>(
+      "/api/v1/public/provinces",
+    )
+      .then((items) => {
+        provincesCache = items;
+        return items;
+      })
+      .finally(() => {
+        provincesInFlight = null;
+      });
+  }
+
+  return toResult(await provincesInFlight);
 }
 
-export async function getAddressBookDistricts(
-  provinceId: string,
-): Promise<AddressBookResult<AddressBookDistrict[]>> {
-  return toResult(
-    await fetchAllPages<AddressBookDistrict>("/api/v1/public/districts", {
-      province_id: Number(provinceId),
-    }),
-  );
-}
-
+/**
+ * Fetches active wards filtered strictly by province_id with per-province cache.
+ * Input: provinceId string and optional forceReload flag.
+ * Output: AddressBookResult containing wards belonging to that province.
+ */
 export async function getAddressBookWards(
-  districtId: string,
+  provinceId: string,
+  forceReload = false,
 ): Promise<AddressBookResult<AddressBookWard[]>> {
-  return toResult(
-    await fetchAllPages<AddressBookWard>("/api/v1/public/wards", {
-      district_id: Number(districtId),
-    }),
-  );
+  const normalizedId = provinceId.trim();
+  if (!normalizedId || Number(normalizedId) < 1) {
+    return toResult([]);
+  }
+
+  if (!forceReload && wardsCache.has(normalizedId)) {
+    return toResult(wardsCache.get(normalizedId) ?? []);
+  }
+
+  if (forceReload) {
+    wardsCache.delete(normalizedId);
+  }
+
+  let request = wardsInFlight.get(normalizedId);
+  if (!request) {
+    request = fetchAllPages<AddressBookWard>("/api/v1/public/wards", {
+      province_id: Number(normalizedId),
+    })
+      .then((items) => {
+        wardsCache.set(normalizedId, items);
+        return items;
+      })
+      .finally(() => {
+        wardsInFlight.delete(normalizedId);
+      });
+    wardsInFlight.set(normalizedId, request);
+  }
+
+  return toResult(await request);
 }
+
+/* -------------------------------------------------------------------------- */
+/* Customer Address CRUD Client                                               */
+/* -------------------------------------------------------------------------- */
 
 export function createAddressBookApi() {
   async function getAddresses(): Promise<
     AddressBookResult<AddressBookRecord[]>
   > {
     const response = await axiosClient.get<
-      ApiSuccessResponse<Array<Omit<AddressBookRecord, "label"> & { label: string | null }>>
+      ApiSuccessResponse<RawAddressRecord[]>
     >("/api/v1/customer/addresses");
     return toResult(response.data.data.map(toAddressRecord));
   }
@@ -148,31 +207,37 @@ export function createAddressBookApi() {
     mode: AddressBookFormMode,
     values: AddressBookFormValues,
   ): Promise<AddressBookResult<AddressBookRecord>> {
-    const [provinces, districts, wards] = await Promise.all([
-      fetchAllPages<AddressBookProvince>("/api/v1/public/provinces"),
-      fetchAllPages<AddressBookDistrict>("/api/v1/public/districts"),
-      fetchAllPages<AddressBookWard>("/api/v1/public/wards"),
-    ]);
-    const catalogs = { provinces, districts, wards };
-    const validated = validateForm(mode, values, catalogs);
+    const provincesResult = await getAddressBookProvinces();
+    const wardsResult = values.province_id.trim()
+      ? await getAddressBookWards(values.province_id)
+      : toResult<AddressBookWard[]>([]);
+
+    const validated = validateForm(
+      mode,
+      values,
+      provincesResult.data,
+      wardsResult.data,
+    );
+
     const payload = {
       label: validated.label.trim() || null,
       contact_name: validated.contact_name,
       phone: validated.phone || undefined,
       address_type: validated.address_type,
       province_id: Number(validated.province_id),
-      district_id: Number(validated.district_id),
+      district_id: null,
       ward_id: Number(validated.ward_id),
       address_line: validated.address_line,
       is_default: validated.is_default,
     };
+
     const response =
       mode.mode === "create"
-        ? await axiosClient.post<ApiSuccessResponse<Omit<AddressBookRecord, "label"> & { label: string | null }>>(
+        ? await axiosClient.post<ApiSuccessResponse<RawAddressRecord>>(
             "/api/v1/customer/addresses",
             payload,
           )
-        : await axiosClient.patch<ApiSuccessResponse<Omit<AddressBookRecord, "label"> & { label: string | null }>>(
+        : await axiosClient.patch<ApiSuccessResponse<RawAddressRecord>>(
             `/api/v1/customer/addresses/${encodeURIComponent(mode.public_id)}`,
             payload,
           );
@@ -187,9 +252,9 @@ export function createAddressBookApi() {
     async updateAddress(publicId: string, values: AddressBookFormValues) {
       return saveAddress({ mode: "edit", public_id: publicId }, values);
     },
-    async deleteAddress(publicId: string): Promise<
-      AddressBookResult<{ public_id: string }>
-    > {
+    async deleteAddress(
+      publicId: string,
+    ): Promise<AddressBookResult<{ public_id: string }>> {
       await axiosClient.delete<ApiSuccessResponse<null>>(
         `/api/v1/customer/addresses/${encodeURIComponent(publicId)}`,
       );

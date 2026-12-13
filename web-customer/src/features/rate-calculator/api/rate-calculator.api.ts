@@ -2,12 +2,12 @@ import axiosClient from "@/core/api/axiosClient";
 import { fetchAllPages } from "@/core/api/fetchAllPages";
 import type { ApiSuccessResponse } from "@/types/api.types";
 import type {
-  District,
   Province,
   RateCalculatorFormValues,
   RateCalculationResult,
   ServiceType,
   ValueAddedService,
+  Ward,
   WeightConversionRule,
 } from "../types/rate-calculator.types";
 
@@ -24,10 +24,10 @@ export async function getRateCalculatorProvinces(): Promise<Province[]> {
   return fetchAllPages<Province>("/api/v1/public/provinces");
 }
 
-export async function getRateCalculatorDistricts(
+export async function getRateCalculatorWards(
   provinceId: number,
-): Promise<District[]> {
-  return fetchAllPages<District>("/api/v1/public/districts", {
+): Promise<Ward[]> {
+  return fetchAllPages<Ward>("/api/v1/public/wards", {
     province_id: provinceId,
   });
 }
@@ -62,8 +62,9 @@ export async function calculateRate(
     ApiSuccessResponse<RateCalculationResult>
   >("/api/v1/public/calculate-rate", {
     sender_province_id: formValues.originProvinceId,
+    sender_ward_id: formValues.originWardId,
     recipient_province_id: formValues.destinationProvinceId,
-    recipient_district_id: formValues.destinationDistrictId,
+    recipient_ward_id: formValues.destinationWardId,
     service_type_id: formValues.serviceTypeId,
     parcels: [
       {
