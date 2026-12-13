@@ -175,12 +175,18 @@ export function PublicLayout() {
               )}
             </div>
 
-            <a
-              href={isHomePage ? "#ve-chung-toi" : "/#ve-chung-toi"}
-              className="hidden whitespace-nowrap px-3.5 py-6 text-[15px] font-medium text-muted-foreground transition-colors hover:text-foreground 2xl:inline-block 2xl:px-4 2xl:text-base"
+            <NavLink
+              to="/articles"
+              className={({ isActive }) =>
+                `relative whitespace-nowrap px-3.5 py-6 text-[15px] font-medium transition-colors hover:text-foreground xl:px-4 xl:text-base ${
+                  isActive
+                    ? "font-semibold text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:bg-primary"
+                    : "text-muted-foreground"
+                }`
+              }
             >
-              Giới thiệu
-            </a>
+              Bài viết
+            </NavLink>
             <a
               href="#lien-he-footer"
               className="hidden whitespace-nowrap px-3.5 py-6 text-[15px] font-medium text-muted-foreground transition-colors hover:text-foreground 2xl:inline-block 2xl:px-4 2xl:text-base"

@@ -18,6 +18,8 @@ const RateCalculatorPage = lazy(() => import("@/features/rate-calculator/pages/R
 const AddressBookPage = lazy(() => import("@/features/address-book/pages/AddressBookPage").then((module) => ({ default: module.AddressBookPage })));
 const PickupCreatePage = lazy(() => import("@/features/pickup-create/pages/PickupCreatePage").then((module) => ({ default: module.PickupCreatePage })));
 const MyShipmentsPage = lazy(() => import("@/features/my-shipments/pages/MyShipmentsPage").then((module) => ({ default: module.MyShipmentsPage })));
+const ArticlesListPage = lazy(() => import("@/features/articles/pages/ArticlesListPage").then((module) => ({ default: module.ArticlesListPage })));
+const ArticleDetailPage = lazy(() => import("@/features/articles/pages/ArticleDetailPage").then((module) => ({ default: module.ArticleDetailPage })));
 
 function PageLoading() {
   return <p role="status" className="py-8 text-center text-sm text-muted-foreground">Đang tải màn hình…</p>;
@@ -45,6 +47,8 @@ export function AppRouter() {
           <Route path="tracking" element={<TrackingPage />} />
           <Route path="branches" element={<BranchLocatorPage />} />
           <Route path="rate-calculator" element={<RateCalculatorPage />} />
+          <Route path="articles" element={<ArticlesListPage />} />
+          <Route path="articles/:slug" element={<ArticleDetailPage />} />
           <Route path="login" element={<AuthPage />} />
           <Route path="register" element={<AuthPage />} />
           <Route path="not-found" element={<NotFoundPage />} />

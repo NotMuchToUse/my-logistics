@@ -9,6 +9,8 @@ export interface ServiceHighlightCard {
   title: string;
   subtitle: string;
   imageSlotLabel: string;
+  imageSrc?: string;
+  imageAlt?: string;
 }
 
 export interface ServiceCoreValueItem {
@@ -21,6 +23,8 @@ export interface ServiceDetailBlock {
   title: string;
   bullets: string[];
   imageSlotLabel: string;
+  imageSrc?: string;
+  imageAlt?: string;
   imageHint: string;
   imagePosition: "left" | "right";
   showRateButton?: boolean;
@@ -44,10 +48,16 @@ export interface ServicePageContent {
   seoTitle: string;
   seoDescription: string;
   heroImageLabel: string;
+  heroImageSrc?: string;
+  heroImageAlt?: string;
   introSubtitle: string;
   introVariant: "split-packages" | "three-cards" | "two-cards" | "three-icons";
   primaryImageLabel?: string;
+  primaryImageSrc?: string;
+  primaryImageAlt?: string;
   secondaryImageLabel?: string;
+  secondaryImageSrc?: string;
+  secondaryImageAlt?: string;
   packages?: ServicePackageItem[];
   highlightCards?: ServiceHighlightCard[];
   coreValues?: ServiceCoreValueItem[];
@@ -59,6 +69,9 @@ export interface RelatedServiceCard {
   slug: string;
   title: string;
   imageSlotLabel: string;
+  imageSrc?: string;
+  imageAlt?: string;
+  group?: "transport" | "support";
 }
 
 export const SERVICE_MENU_TREE = [
@@ -118,46 +131,62 @@ export const SERVICE_MENU_TREE = [
 
 export const RELATED_SERVICES: RelatedServiceCard[] = [
   {
-    slug: "giao-hang-diem-cuoi",
-    title: "Giao hàng điểm cuối",
-    imageSlotLabel: "Khung ảnh dịch vụ Giao hàng điểm cuối (4:5)",
-  },
-  {
     slug: "van-tai-duong-bo",
     title: "Vận tải đường bộ",
+    group: "transport",
     imageSlotLabel: "Khung ảnh dịch vụ Vận tải đường bộ (4:5)",
   },
   {
     slug: "van-tai-duong-sat",
     title: "Vận tải đường sắt",
+    group: "transport",
     imageSlotLabel: "Khung ảnh dịch vụ Vận tải đường sắt (4:5)",
   },
   {
     slug: "van-tai-duong-bien",
     title: "Vận tải đường biển",
+    group: "transport",
     imageSlotLabel: "Khung ảnh dịch vụ Vận tải đường biển (4:5)",
   },
   {
     slug: "van-tai-duong-hang-khong",
     title: "Vận tải đường hàng không",
+    group: "transport",
     imageSlotLabel: "Khung ảnh dịch vụ Vận tải đường hàng không (4:5)",
   },
   {
     slug: "hai-quan",
     title: "Hải quan",
+    group: "support",
     imageSlotLabel: "Khung ảnh dịch vụ Hải quan (4:5)",
   },
   {
     slug: "kho-bai",
     title: "Kho bãi",
+    group: "support",
     imageSlotLabel: "Khung ảnh dịch vụ Kho bãi (4:5)",
   },
   {
     slug: "dong-goi-chia-chon",
     title: "Đóng gói & Chia chọn",
+    group: "support",
     imageSlotLabel: "Khung ảnh Đóng gói & Chia chọn (4:5)",
   },
+  {
+    slug: "giao-hang-diem-cuoi",
+    title: "Giao hàng điểm cuối",
+    group: "support",
+    imageSlotLabel: "Khung ảnh dịch vụ Giao hàng điểm cuối (4:5)",
+  },
 ];
+
+export const TRANSPORT_SERVICE_CARDS: RelatedServiceCard[] = RELATED_SERVICES.filter(
+  (item) => item.group === "transport",
+);
+
+export const SUPPORT_SERVICE_CARDS: RelatedServiceCard[] = RELATED_SERVICES.filter(
+  (item) => item.group === "support",
+);
 
 const ROAD_TRANSPORT_CONTENT: ServicePageContent = {
   slug: "van-tai-duong-bo",
@@ -167,11 +196,17 @@ const ROAD_TRANSPORT_CONTENT: ServicePageContent = {
   seoDescription:
     "Hệ thống hơn 5.000 xe tải và container vận chuyển hàng hóa đến 34/34 tỉnh thành và xuyên biên giới. Gửi kiện, gửi lô, gửi hàng nguyên chuyến tối ưu chi phí.",
   heroImageLabel: "Khung ảnh Hero Banner — Dịch vụ vận tải đường bộ (1920 × 420px)",
+  heroImageSrc: "/images/road-freight-hero.png",
+  heroImageAlt: "Dịch vụ vận tải đường bộ VietCargo",
   introSubtitle:
     "Hệ thống hơn 5.000 xe tải & container có khả năng vận chuyển hàng hóa đến 34/34 tỉnh thành và xuyên biên giới (Cross Border)",
   introVariant: "split-packages",
   primaryImageLabel: "Khung ảnh chính — Đội ngũ khai thác & xếp dỡ hàng hóa (4:3)",
+  primaryImageSrc: "/images/road-freight-operations.png",
+  primaryImageAlt: "Đội ngũ khai thác và xếp dỡ hàng hóa VietCargo",
   secondaryImageLabel: "Khung ảnh phụ góc phải — Bãi tập kết xe tải đường dài (1:1)",
+  secondaryImageSrc: "/images/road-freight-yard.png",
+  secondaryImageAlt: "Bãi tập kết xe tải đường dài VietCargo",
   packages: [
     {
       id: "parcel",
@@ -199,6 +234,8 @@ const ROAD_TRANSPORT_CONTENT: ServicePageContent = {
         "Hệ thống vận tải linh hoạt",
       ],
       imageSlotLabel: "Khung ảnh Vận chuyển nội địa — Đoàn xe vận tải tuyến Bắc Nam (16:10)",
+      imageSrc: "/images/road-freight-domestic.png",
+      imageAlt: "Đoàn xe vận tải nội địa tuyến Bắc Nam VietCargo",
       imageHint: "Gắn ảnh thực tế đội xe đường bộ hoặc bãi trung chuyển tại đây",
       imagePosition: "right",
       showRateButton: true,
@@ -214,6 +251,8 @@ const ROAD_TRANSPORT_CONTENT: ServicePageContent = {
         "Tiết kiệm chi phí",
       ],
       imageSlotLabel: "Khung ảnh Vận chuyển quốc tế xuyên biên giới — Bãi container & cửa khẩu (16:10)",
+      imageSrc: "/images/road-freight-cross-border.png",
+      imageAlt: "Vận chuyển quốc tế xuyên biên giới qua bãi container và cửa khẩu",
       imageHint: "Gắn ảnh cảng cạn ICD hoặc xe container cửa khẩu tại đây",
       imagePosition: "left",
       showRateButton: true,
@@ -229,6 +268,8 @@ const RAIL_TRANSPORT_CONTENT: ServicePageContent = {
   seoDescription:
     "Hệ thống đường sắt chuyên tuyến Bắc Nam, có khả năng vận chuyển 900 tấn hàng hóa mỗi ngày đến 34/34 tỉnh thành và xuyên biên giới (Cross Border).",
   heroImageLabel: "Khung ảnh Hero Banner — Dịch vụ vận tải đường sắt (1920 × 420px)",
+  heroImageSrc: "/images/rail-freight-hero.png",
+  heroImageAlt: "Dịch vụ vận tải đường sắt VietCargo",
   introSubtitle:
     "Hệ thống đường sắt chuyên tuyến Bắc Nam, có khả năng vận chuyển 900 tấn hàng hóa mỗi ngày đến 34/34 tỉnh thành và xuyên biên giới (Cross Border)",
   introVariant: "three-cards",
@@ -238,18 +279,24 @@ const RAIL_TRANSPORT_CONTENT: ServicePageContent = {
       title: "12 Chuyến tàu",
       subtitle: "Chuyên tuyến Bắc Nam",
       imageSlotLabel: "Khung ảnh thẻ 1 — Đầu máy & đoàn tàu chuyên tuyến Bắc Nam (16:10)",
+      imageSrc: "/images/rail-freight-locomotive.png",
+      imageAlt: "Đầu máy và đoàn tàu chuyên tuyến Bắc Nam VietCargo",
     },
     {
       id: "wagons",
       title: "50 Toa tàu",
       subtitle: "Chuyên dụng chở hàng",
       imageSlotLabel: "Khung ảnh thẻ 2 — Toa tàu container chuyên dụng chở hàng (16:10)",
+      imageSrc: "/images/rail-freight-wagons.png",
+      imageAlt: "Toa tàu container chuyên dụng chở hàng VietCargo",
     },
     {
       id: "capacity",
       title: "900 tấn hàng",
       subtitle: "Phục vụ mỗi ngày",
       imageSlotLabel: "Khung ảnh thẻ 3 — Kho bãi & năng lực khai thác 900 tấn/ngày (16:10)",
+      imageSrc: "/images/rail-freight-warehouse.png",
+      imageAlt: "Kho bãi và năng lực khai thác 900 tấn mỗi ngày VietCargo",
     },
   ],
   blocks: [
@@ -262,6 +309,8 @@ const RAIL_TRANSPORT_CONTENT: ServicePageContent = {
         "Vận chuyển hàng lẻ",
       ],
       imageSlotLabel: "Khung ảnh Dịch vụ vận chuyển — Đoàn tàu hàng tuyến Bắc Nam (16:10)",
+      imageSrc: "/images/rail-freight-service.png",
+      imageAlt: "Đoàn tàu chở hàng chuyên tuyến Bắc Nam VietCargo",
       imageHint: "Gắn ảnh đoàn tàu chở hàng tuyến Bắc Nam tại đây",
       imagePosition: "right",
       showRateButton: false,
@@ -276,6 +325,8 @@ const RAIL_TRANSPORT_CONTENT: ServicePageContent = {
         "Vận chuyển đa dạng mọi loại hàng hóa",
       ],
       imageSlotLabel: "Khung ảnh Ưu điểm vượt trội — Toa tàu container trên đường ray (16:10)",
+      imageSrc: "/images/rail-freight-advantages.png",
+      imageAlt: "Ưu điểm vượt trội vận tải container đường sắt VietCargo",
       imageHint: "Gắn ảnh toa tàu container đường sắt tại đây",
       imagePosition: "left",
       showRateButton: false,
@@ -291,6 +342,8 @@ const SEA_TRANSPORT_CONTENT: ServicePageContent = {
   seoDescription:
     "Các tuyến đi thẳng thông qua mạng lưới đại lý lâu năm và là đối tác chiến lược với các hãng tàu lớn: COSCO, SITC, CMA - CGM, IAL, EMC.",
   heroImageLabel: "Khung ảnh Hero Banner — Dịch vụ vận tải đường biển (1920 × 420px)",
+  heroImageSrc: "/images/sea-freight-hero.png",
+  heroImageAlt: "Dịch vụ vận tải đường biển VietCargo",
   introSubtitle:
     "Các tuyến đi thẳng thông qua mạng lưới đại lý lâu năm và là đối tác chiến lược với các hãng tàu lớn: COSCO, SITC, CMA - CGM, IAL, EMC",
   introVariant: "two-cards",
@@ -300,12 +353,16 @@ const SEA_TRANSPORT_CONTENT: ServicePageContent = {
       title: "10.000 - 60.000 tấn",
       subtitle: "Tải trọng hàng hoá mỗi ngày",
       imageSlotLabel: "Khung ảnh thẻ 1 — Tàu container cảng biển (10.000 - 60.000 tấn/ngày)",
+      imageSrc: "/images/sea-freight-vessel.png",
+      imageAlt: "Tàu container cảng biển tải trọng 10.000 đến 60.000 tấn mỗi ngày VietCargo",
     },
     {
       id: "monthly-capacity",
       title: "100.000 - 150.000 tấn",
       subtitle: "Công suất mỗi tháng",
       imageSlotLabel: "Khung ảnh thẻ 2 — Cầu cảng & bãi container quốc tế (100.000 - 150.000 tấn/tháng)",
+      imageSrc: "/images/sea-freight-port.png",
+      imageAlt: "Cầu cảng và bãi container quốc tế công suất 100.000 đến 150.000 tấn mỗi tháng VietCargo",
     },
   ],
   blocks: [
@@ -318,6 +375,8 @@ const SEA_TRANSPORT_CONTENT: ServicePageContent = {
         "Thiết kế các gói dịch vụ vận chuyển phù hợp với từng loại hàng hóa...",
       ],
       imageSlotLabel: "Khung ảnh Vận chuyển đường thuỷ nội địa — Tàu chở container trên biển (16:10)",
+      imageSrc: "/images/sea-freight-inland.png",
+      imageAlt: "Dịch vụ vận chuyển đường thuỷ nội địa VietCargo",
       imageHint: "Gắn ảnh tàu container vận chuyển đường thuỷ nội địa tại đây",
       imagePosition: "right",
       showRateButton: true,
@@ -364,6 +423,8 @@ const AIR_TRANSPORT_CONTENT: ServicePageContent = {
   seoDescription:
     "Làm chủ tất cả đường bay nội địa và hơn 220 sân bay Quốc tế lớn. Hoạt động liên tục tại 22 sân bay, đáp ứng 200 tấn hàng hóa/ngày và dịch vụ AOG nhanh chóng.",
   heroImageLabel: "Khung ảnh Hero Banner — Dịch vụ vận tải đường hàng không (1920 × 420px)",
+  heroImageSrc: "/images/air-freight-hero.png",
+  heroImageAlt: "Dịch vụ vận tải đường hàng không VietCargo",
   introSubtitle:
     "Làm chủ tất cả đường bay nội địa và hơn 220 sân bay Quốc tế lớn",
   introVariant: "three-icons",
@@ -392,6 +453,8 @@ const AIR_TRANSPORT_CONTENT: ServicePageContent = {
         "Chuyên tuyến Hà Nội - Đà Nẵng - Hồ Chí Minh - Cần Thơ",
       ],
       imageSlotLabel: "Khung ảnh Vận tải hàng không nội địa — Máy bay khai thác hàng hóa tại sân bay (16:10)",
+      imageSrc: "/images/air-freight-domestic.png",
+      imageAlt: "Dịch vụ vận tải hàng không nội địa VietCargo",
       imageHint: "Gắn ảnh khai thác hàng hóa tại sân bay nội địa tại đây",
       imagePosition: "right",
       showRateButton: true,
@@ -406,6 +469,8 @@ const AIR_TRANSPORT_CONTENT: ServicePageContent = {
         "Dịch vụ AOG nhanh chóng, an toàn tuyệt đối",
       ],
       imageSlotLabel: "Khung ảnh Vận tải hàng không quốc tế — Sân bay quốc tế & máy bay chở hàng (16:10)",
+      imageSrc: "/images/air-freight-international.png",
+      imageAlt: "Vận tải hàng không quốc tế VietCargo",
       imageHint: "Gắn ảnh máy bay cất cánh hoặc ga hàng hóa quốc tế tại đây",
       imagePosition: "left",
       showRateButton: true,
@@ -441,6 +506,8 @@ const OTHER_SERVICES_MAP: Record<string, ServicePageContent> = {
     seoDescription:
       "Tư vấn thủ tục hải quan, áp mã HS, kiểm tra chuyên ngành và thông quan nhanh chóng tại cửa khẩu, cảng biển, sân bay.",
     heroImageLabel: "Khung ảnh Hero Banner — Dịch vụ Hải quan (1920 × 420px)",
+    heroImageSrc: "/images/customs-hero.jpg",
+    heroImageAlt: "Dịch vụ hải quan VietCargo",
     introSubtitle:
       "Hỗ trợ trọn gói thủ tục thông quan xuất nhập khẩu chính ngạch tại cửa khẩu đường bộ, cảng biển và cảng hàng không.",
     introVariant: "split-packages",
@@ -457,6 +524,8 @@ const OTHER_SERVICES_MAP: Record<string, ServicePageContent> = {
     seoDescription:
       "Hệ thống kho tiêu chuẩn tại các trung tâm kinh tế lớn, quản lý nhập xuất tồn theo mã vạch thời gian thực.",
     heroImageLabel: "Khung ảnh Hero Banner — Dịch vụ Kho bãi (1920 × 420px)",
+    heroImageSrc: "/images/warehouse-hero.png",
+    heroImageAlt: "Dịch vụ kho bãi VietCargo",
     introSubtitle:
       "Hệ thống kho phân phối hiện đại tại Hà Nội, Đà Nẵng, TP. Hồ Chí Minh và Cần Thơ đáp ứng lưu trữ ngắn hạn và dài hạn.",
     introVariant: "split-packages",
@@ -473,6 +542,8 @@ const OTHER_SERVICES_MAP: Record<string, ServicePageContent> = {
     seoDescription:
       "Gia cố bao bì, đóng kiện gỗ, dán nhãn mã vạch và phân tuyến tự động theo từng điểm giao.",
     heroImageLabel: "Khung ảnh Hero Banner — Đóng gói & Chia chọn (1920 × 420px)",
+    heroImageSrc: "/images/packing-hero.jpg",
+    heroImageAlt: "Dịch vụ đóng gói và chia chọn hàng hóa VietCargo",
     introSubtitle:
       "Chuẩn hóa quy cách đóng gói theo từng nhóm hàng dễ vỡ, hàng điện tử, hàng cồng kềnh và chia chọn tự động theo tuyến.",
     introVariant: "split-packages",
@@ -489,6 +560,8 @@ const OTHER_SERVICES_MAP: Record<string, ServicePageContent> = {
     seoDescription:
       "Đội ngũ bưu tá giao hàng tận tay người nhận trên toàn quốc, hỗ trợ thu hộ COD và đối soát minh bạch.",
     heroImageLabel: "Khung ảnh Hero Banner — Giao hàng điểm cuối (1920 × 420px)",
+    heroImageSrc: "/images/last-mile-hero.jpg",
+    heroImageAlt: "Dịch vụ giao hàng điểm cuối VietCargo",
     introSubtitle:
       "Mạng lưới bưu tá phủ rộng đến từng xã, phường đảm bảo giao tận tay người nhận đúng hẹn và thu hộ COD chính xác.",
     introVariant: "split-packages",

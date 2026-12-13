@@ -289,7 +289,8 @@ export function RateCalculatorForm({
                     }}
                     disabled={
                       originProvinceId === null ||
-                      calculator.isLoadingOriginDistricts
+                      calculator.isLoadingOriginDistricts ||
+                      calculator.originDistricts.length === 0
                     }
                   >
                     <SelectTrigger
@@ -306,19 +307,29 @@ export function RateCalculatorForm({
                         placeholder={
                           originProvinceId === null
                             ? "Chọn Tỉnh/Thành phố trước"
-                            : "Chọn Quận/Huyện gửi"
+                            : calculator.isLoadingOriginDistricts
+                              ? "Đang tải Quận/Huyện..."
+                              : calculator.originDistricts.length === 0
+                                ? "Chưa có dữ liệu Quận/Huyện"
+                                : "Chọn Quận/Huyện gửi"
                         }
                       />
                     </SelectTrigger>
                     <SelectContent>
-                      {calculator.originDistricts.map((district) => (
-                        <SelectItem
-                          key={district.id}
-                          value={String(district.id)}
-                        >
-                          {district.name}
-                        </SelectItem>
-                      ))}
+                      {calculator.originDistricts.length === 0 ? (
+                        <div className="px-2 py-2 text-sm text-muted-foreground">
+                          Chưa có dữ liệu Quận/Huyện.
+                        </div>
+                      ) : (
+                        calculator.originDistricts.map((district) => (
+                          <SelectItem
+                            key={district.id}
+                            value={String(district.id)}
+                          >
+                            {district.name}
+                          </SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                   <FieldErrorMessage
@@ -404,7 +415,8 @@ export function RateCalculatorForm({
                     }}
                     disabled={
                       destinationProvinceId === null ||
-                      calculator.isLoadingDestinationDistricts
+                      calculator.isLoadingDestinationDistricts ||
+                      calculator.destinationDistricts.length === 0
                     }
                   >
                     <SelectTrigger
@@ -423,19 +435,29 @@ export function RateCalculatorForm({
                         placeholder={
                           destinationProvinceId === null
                             ? "Chọn Tỉnh/Thành phố trước"
-                            : "Chọn Quận/Huyện nhận"
+                            : calculator.isLoadingDestinationDistricts
+                              ? "Đang tải Quận/Huyện..."
+                              : calculator.destinationDistricts.length === 0
+                                ? "Chưa có dữ liệu Quận/Huyện"
+                                : "Chọn Quận/Huyện nhận"
                         }
                       />
                     </SelectTrigger>
                     <SelectContent>
-                      {calculator.destinationDistricts.map((district) => (
-                        <SelectItem
-                          key={district.id}
-                          value={String(district.id)}
-                        >
-                          {district.name}
-                        </SelectItem>
-                      ))}
+                      {calculator.destinationDistricts.length === 0 ? (
+                        <div className="px-2 py-2 text-sm text-muted-foreground">
+                          Chưa có dữ liệu Quận/Huyện.
+                        </div>
+                      ) : (
+                        calculator.destinationDistricts.map((district) => (
+                          <SelectItem
+                            key={district.id}
+                            value={String(district.id)}
+                          >
+                            {district.name}
+                          </SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                   <FieldErrorMessage
