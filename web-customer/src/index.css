@@ -2,42 +2,147 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: 0 0% 100%;
-  --foreground: 240 10% 3.9%;
-  --card: 0 0% 100%;
-  --card-foreground: 240 10% 3.9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 240 10% 3.9%;
-  --primary: 240 5.9% 10%;
-  --primary-foreground: 0 0% 98%;
-  --secondary: 240 4.8% 95.9%;
-  --secondary-foreground: 240 5.9% 10%;
-  --muted: 240 4.8% 95.9%;
-  --muted-foreground: 240 3.8% 46.1%;
-  --accent: 240 4.8% 95.9%;
-  --accent-foreground: 240 5.9% 10%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 0 0% 98%;
-  --border: 240 5.9% 90%;
-  --input: 240 5.9% 90%;
-  --ring: 240 5% 64.9%;
-  --radius: 0.5rem;
+@layer base {
+  :root {
+    --background: 210 40% 98.0392%;
+    --foreground: 214.4681 68.1159% 13.5294%;
+    --card: 0 0% 100%;
+    --card-foreground: 214.4681 68.1159% 13.5294%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 214.4681 68.1159% 13.5294%;
+    --primary: 25.1765 100% 50%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214.4681 68.1159% 13.5294%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 210 40% 96.0784%;
+    --muted-foreground: 215.2941 19.3182% 34.5098%;
+    --accent: 213.3333 36% 95.098%;
+    --accent-foreground: 214.4681 68.1159% 13.5294%;
+    --destructive: 0 72.2222% 50.5882%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214.2857 31.8182% 91.3725%;
+    --input: 212.7273 26.8293% 83.9216%;
+    --ring: 25.1765 100% 50%;
+    --chart-1: 25.1765 100% 50%;
+    --chart-2: 214.4681 68.1159% 13.5294%;
+    --chart-3: 208.3516 60.2649% 29.6078%;
+    --chart-4: 25.9551 100% 65.098%;
+    --chart-5: 215.3846 16.318% 46.8627%;
+    --sidebar: 220 37.5% 96.8627%;
+    --sidebar-foreground: 214.4681 68.1159% 13.5294%;
+    --sidebar-primary: 25.1765 100% 50%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 25.3846 100% 94.902%;
+    --sidebar-accent-foreground: 17.4725 88.3495% 40.3922%;
+    --sidebar-border: 214.2857 31.8182% 91.3725%;
+    --sidebar-ring: 25.1765 100% 50%;
+    --font-sans: DM Sans, sans-serif;
+    --font-serif: Georgia, serif;
+    --font-mono: Menlo, monospace;
+    --radius: 0.5rem;
+    --shadow-x: 2px;
+    --shadow-y: 2px;
+    --shadow-blur: 0px;
+    --shadow-spread: 0px;
+    --shadow-opacity: 0.11;
+    --shadow-color: hsl(20 18% 51% / 0.4);
+    --shadow-2xs: 2px 2px 0px 0px hsl(20 18% 51% / 0.06);
+    --shadow-xs: 2px 2px 0px 0px hsl(20 18% 51% / 0.06);
+    --shadow-sm:
+      2px 2px 0px 0px hsl(20 18% 51% / 0.11),
+      2px 1px 2px -1px hsl(20 18% 51% / 0.11);
+    --shadow:
+      2px 2px 0px 0px hsl(20 18% 51% / 0.11),
+      2px 1px 2px -1px hsl(20 18% 51% / 0.11);
+    --shadow-md:
+      2px 2px 0px 0px hsl(20 18% 51% / 0.11),
+      2px 2px 4px -1px hsl(20 18% 51% / 0.11);
+    --shadow-lg:
+      2px 2px 0px 0px hsl(20 18% 51% / 0.11),
+      2px 4px 6px -1px hsl(20 18% 51% / 0.11);
+    --shadow-xl:
+      2px 2px 0px 0px hsl(20 18% 51% / 0.11),
+      2px 8px 10px -1px hsl(20 18% 51% / 0.11);
+    --shadow-2xl: 2px 2px 0px 0px hsl(20 18% 51% / 0.28);
+    --tracking-normal: 0em;
+    --spacing: 0.25rem;
+  }
+
+  .dark {
+    --background: 215.1724 67.4419% 8.4314%;
+    --foreground: 214.2857 31.8182% 91.3725%;
+    --card: 214.4681 68.1159% 13.5294%;
+    --card-foreground: 210 40% 96.0784%;
+    --popover: 212.8302 63.8554% 16.2745%;
+    --popover-foreground: 210 40% 96.0784%;
+    --primary: 25.1528 100% 55.098%;
+    --primary-foreground: 214.4681 68.1159% 13.5294%;
+    --secondary: 213.6364 53.2258% 24.3137%;
+    --secondary-foreground: 210 40% 96.0784%;
+    --muted: 212.9412 57.3034% 17.451%;
+    --muted-foreground: 215 20.2247% 65.098%;
+    --accent: 214.2857 52.6882% 18.2353%;
+    --accent-foreground: 210 40% 96.0784%;
+    --destructive: 0 84.2365% 60.1961%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214.1538 52% 24.5098%;
+    --input: 213.0769 50% 30.5882%;
+    --ring: 25.1528 100% 55.098%;
+    --chart-1: 25.1528 100% 55.098%;
+    --chart-2: 217.2193 91.2195% 59.8039%;
+    --chart-3: 26.7073 100% 67.8431%;
+    --chart-4: 213.1169 93.9024% 67.8431%;
+    --chart-5: 215 20.2247% 65.098%;
+    --sidebar: 214.7368 67.8571% 10.9804%;
+    --sidebar-foreground: 214.2857 31.8182% 91.3725%;
+    --sidebar-primary: 25.1528 100% 55.098%;
+    --sidebar-primary-foreground: 214.4681 68.1159% 13.5294%;
+    --sidebar-accent: 214.2857 52.6882% 18.2353%;
+    --sidebar-accent-foreground: 25.9551 100% 65.098%;
+    --sidebar-border: 214.1538 52% 24.5098%;
+    --sidebar-ring: 25.1528 100% 55.098%;
+    --font-sans: DM Sans, sans-serif;
+    --font-serif: Georgia, serif;
+    --font-mono: Menlo, monospace;
+    --radius: 0.5rem;
+    --shadow-x: 2px;
+    --shadow-y: 2px;
+    --shadow-blur: 0px;
+    --shadow-spread: 0px;
+    --shadow-opacity: 0.11;
+    --shadow-color: hsl(20 18% 30% / 0.5);
+    --shadow-2xs: 2px 2px 0px 0px hsl(20 18% 30% / 0.06);
+    --shadow-xs: 2px 2px 0px 0px hsl(20 18% 30% / 0.06);
+    --shadow-sm:
+      2px 2px 0px 0px hsl(20 18% 30% / 0.11),
+      2px 1px 2px -1px hsl(20 18% 30% / 0.11);
+    --shadow:
+      2px 2px 0px 0px hsl(20 18% 30% / 0.11),
+      2px 1px 2px -1px hsl(20 18% 30% / 0.11);
+    --shadow-md:
+      2px 2px 0px 0px hsl(20 18% 30% / 0.11),
+      2px 2px 4px -1px hsl(20 18% 30% / 0.11);
+    --shadow-lg:
+      2px 2px 0px 0px hsl(20 18% 30% / 0.11),
+      2px 4px 6px -1px hsl(20 18% 30% / 0.11);
+    --shadow-xl:
+      2px 2px 0px 0px hsl(20 18% 30% / 0.11),
+      2px 8px 10px -1px hsl(20 18% 30% / 0.11);
+    --shadow-2xl: 2px 2px 0px 0px hsl(20 18% 30% / 0.28);
+  }
 }
 
 @layer base {
   * {
     @apply border-border;
   }
-
   body {
-    @apply min-h-screen bg-background font-sans text-foreground antialiased;
+    @apply bg-background text-foreground;
   }
+}
 
-  button,
-  input,
-  select,
-  textarea {
-    @apply font-sans;
-  }
+/* Lock Leaflet internal z-index (400..1000) below app overlays and dialogs */
+.leaflet-container {
+  isolation: isolate;
+  z-index: 0;
 }

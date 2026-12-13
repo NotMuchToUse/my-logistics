@@ -122,7 +122,7 @@ export function BranchMapView({
       {hasTileError && (
         <p
           role="status"
-          className="absolute left-2 top-2 z-[1000] max-w-[calc(100%-1rem)] rounded-md border bg-background/95 p-2 text-xs shadow"
+          className="absolute left-2 top-2 z-10 max-w-[calc(100%-1rem)] rounded-md border bg-background/95 p-2 text-xs shadow"
         >
           Không tải được một số ô bản đồ từ OpenStreetMap. Danh sách và bộ lọc bưu cục vẫn dùng được.
         </p>
