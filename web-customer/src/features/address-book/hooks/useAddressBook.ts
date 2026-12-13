@@ -2,28 +2,28 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import {
-  useCustomerAuthStore,
-  type CustomerAuthState,
-} from "@/core/stores/useCustomerAuthStore";
+import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
 import {
   AddressBookApiError,
   createAddressBookApi,
-  getAddressBookCatalogs,
-  getAddressBookDistricts,
+  getAddressBookProvinces,
   getAddressBookWards,
   type AddressBookCatalogs,
   type AddressBookRecord,
-  type AddressBookResult,
 } from "../api/address-book.api";
 import { createAddressBookSchema } from "../schemas/address-book.schema";
 import type {
-  AddressBookDataSource,
   AddressBookFormInputValues,
   AddressBookFormMode,
   AddressBookFormValues,
+  AddressBookProvince,
   AddressBookTypeFilter,
+  AddressBookWard,
 } from "../types/address-book.types";
+
+/* -------------------------------------------------------------------------- */
+/* Constants & Helpers                                                        */
+/* -------------------------------------------------------------------------- */
 
 const EMPTY_FORM_VALUES: AddressBookFormInputValues = {
   label: "",
@@ -31,65 +31,28 @@ const EMPTY_FORM_VALUES: AddressBookFormInputValues = {
   phone: "",
   address_type: "",
   province_id: "",
-  district_id: "",
   ward_id: "",
   address_line: "",
   is_default: false,
 };
 
-const EMPTY_CATALOGS: AddressBookCatalogs = {
-  provinces: [],
-  districts: [],
-  wards: [],
-};
+const EMPTY_PROVINCES: AddressBookProvince[] = [];
+const EMPTY_WARDS: AddressBookWard[] = [];
 const EMPTY_ADDRESSES: AddressBookRecord[] = [];
 
 const DEFAULT_ADDRESS_NOTICE =
   "Có thể thay đổi địa chỉ mặc định khi tạo hoặc chỉnh sửa địa chỉ.";
-const SESSION_UNAVAILABLE_MESSAGE =
-  "Vui lòng đăng nhập để quản lý sổ địa chỉ.";
 
-interface SessionApi {
-  sessionKey: string;
-  generation: number;
-  api: ReturnType<typeof createAddressBookApi>;
-}
-
-interface AddressListState {
-  sessionKey: string | null;
-  addresses: AddressBookRecord[];
-  isLoading: boolean;
-  error: string | null;
-  source: AddressBookDataSource | null;
-  notice: string | null;
-  backendUnavailable: boolean;
-}
-
-interface AddressCatalogState {
-  sessionKey: string | null;
-  catalogs: AddressBookCatalogs;
-  isLoading: boolean;
-  error: string | null;
-  backendUnavailable: boolean;
-}
-
-const EMPTY_ADDRESS_LIST_STATE: AddressListState = {
-  sessionKey: null,
-  addresses: EMPTY_ADDRESSES,
-  isLoading: false,
-  error: null,
-  source: null,
-  notice: null,
-  backendUnavailable: false,
-};
-
-const EMPTY_ADDRESS_CATALOG_STATE: AddressCatalogState = {
-  sessionKey: null,
-  catalogs: EMPTY_CATALOGS,
-  isLoading: false,
-  error: null,
-  backendUnavailable: false,
-};
+const EDITABLE_FIELDS: ReadonlyArray<keyof AddressBookFormInputValues> = [
+  "label",
+  "contact_name",
+  "phone",
+  "address_type",
+  "province_id",
+  "ward_id",
+  "address_line",
+  "is_default",
+];
 
 function getSessionKey(
   isAuthenticated: boolean,
@@ -101,45 +64,76 @@ function getSessionKey(
     : null;
 }
 
-function getAuthSessionKey(state: CustomerAuthState): string | null {
-  return getSessionKey(
-    state.isAuthenticated,
-    state.user?.public_id ?? null,
-    state.customer?.public_id ?? null,
+function isApiErrorPayload(
+  value: unknown,
+): value is {
+  error: { message: string; details?: Record<string, string[]> };
+} {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "error" in value &&
+    typeof value.error === "object" &&
+    value.error !== null &&
+    "message" in value.error &&
+    typeof value.error.message === "string"
   );
 }
 
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
+function parseErrorInfo(
+  error: unknown,
+  fallback: string,
+): { message: string; fieldErrors: Record<string, string[]> } {
+  if (error instanceof AddressBookApiError) {
+    return {
+      message: error.message,
+      fieldErrors: error.fieldErrors ?? {},
+    };
+  }
+
+  if (isApiErrorPayload(error)) {
+    return {
+      message: error.error.message,
+      fieldErrors: error.error.details ?? {},
+    };
   }
 
   if (
     typeof error === "object" &&
     error !== null &&
-    "error" in error &&
-    typeof error.error === "object" &&
-    error.error !== null &&
-    "message" in error.error &&
-    typeof error.error.message === "string"
+    "response" in error &&
+    typeof error.response === "object" &&
+    error.response !== null &&
+    "data" in error.response &&
+    isApiErrorPayload(error.response.data)
   ) {
-    return error.error.message;
+    return {
+      message: error.response.data.error.message,
+      fieldErrors: error.response.data.error.details ?? {},
+    };
   }
 
-  return "Không thể hoàn tất thao tác. Vui lòng thử lại.";
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return { message: error.message, fieldErrors: {} };
+  }
+
+  return { message: fallback, fieldErrors: {} };
 }
 
-function getSelectedAddressId(id: number): string {
-  return String(id);
+function isEditableField(
+  field: string,
+): field is keyof AddressBookFormInputValues {
+  return (EDITABLE_FIELDS as readonly string[]).includes(field);
 }
 
-function containsAddress(
-  addresses: readonly AddressBookRecord[],
-  addressId: string,
-): boolean {
-  return addresses.some((address) => address.public_id === addressId);
-}
+/* -------------------------------------------------------------------------- */
+/* Hook                                                                       */
+/* -------------------------------------------------------------------------- */
 
+/**
+ * Manages customer address book CRUD, 2-level geography lookup (province -> ward),
+ * filtering, dialog state, and inline form validation.
+ */
 export function useAddressBook() {
   const isAuthenticated = useCustomerAuthStore(
     (state) => state.isAuthenticated,
@@ -155,24 +149,31 @@ export function useAddressBook() {
     userPublicId,
     customerPublicId,
   );
-  const [listState, setListState] = useState<AddressListState>(
-    EMPTY_ADDRESS_LIST_STATE,
-  );
+
+  const api = useMemo(() => createAddressBookApi(), []);
+
+  const [addresses, setAddresses] =
+    useState<AddressBookRecord[]>(EMPTY_ADDRESSES);
   const [addressTypeFilter, setAddressTypeFilter] =
     useState<AddressBookTypeFilter>("all");
-  const [catalogState, setCatalogState] = useState<AddressCatalogState>(
-    EMPTY_ADDRESS_CATALOG_STATE,
-  );
-  const [districts, setDistricts] = useState<
-    AddressBookCatalogs["districts"]
-  >([]);
-  const [wards, setWards] = useState<AddressBookCatalogs["wards"]>([]);
-  const [isLoadingDistricts, setIsLoadingDistricts] = useState(false);
+  const [provinces, setProvinces] =
+    useState<AddressBookProvince[]>(EMPTY_PROVINCES);
+  const [wards, setWards] = useState<AddressBookWard[]>(EMPTY_WARDS);
+  const [loadedWardProvinceId, setLoadedWardProvinceId] = useState<
+    string | null
+  >(null);
+
+  const [isLoadingAddresses, setIsLoadingAddresses] = useState(false);
+  const [isLoadingCatalogs, setIsLoadingCatalogs] = useState(false);
   const [isLoadingWards, setIsLoadingWards] = useState(false);
   const [isSavingAddress, setIsSavingAddress] = useState(false);
   const [isDeletingAddress, setIsDeletingAddress] = useState(false);
+
+  const [listError, setListError] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [geographyError, setGeographyError] = useState<string | null>(null);
   const [operationError, setOperationError] = useState<string | null>(null);
+
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<AddressBookFormMode>({
     mode: "create",
@@ -182,33 +183,15 @@ export function useAddressBook() {
   const [pendingDeleteAddress, setPendingDeleteAddress] =
     useState<AddressBookRecord | null>(null);
 
-  const apiRef = useRef<SessionApi | null>(null);
-  const sessionGenerationRef = useRef(0);
   const listRequestIdRef = useRef(0);
   const catalogRequestIdRef = useRef(0);
-  const districtRequestIdRef = useRef(0);
   const wardRequestIdRef = useRef(0);
-  const formRequestIdRef = useRef(0);
-  const saveRequestIdRef = useRef(0);
-  const deleteRequestIdRef = useRef(0);
   const saveLockRef = useRef(false);
   const deleteLockRef = useRef(false);
 
   const schema = useMemo(
-    () =>
-      createAddressBookSchema(
-        formMode,
-        sessionKey !== null && catalogState.sessionKey === sessionKey
-          ? catalogState.catalogs.provinces
-          : EMPTY_CATALOGS.provinces,
-        sessionKey !== null && catalogState.sessionKey === sessionKey
-          ? catalogState.catalogs.districts
-          : EMPTY_CATALOGS.districts,
-        sessionKey !== null && catalogState.sessionKey === sessionKey
-          ? catalogState.catalogs.wards
-          : EMPTY_CATALOGS.wards,
-      ),
-    [catalogState, formMode, sessionKey],
+    () => createAddressBookSchema(formMode, provinces, wards),
+    [formMode, provinces, wards],
   );
 
   const form = useForm<
@@ -218,614 +201,240 @@ export function useAddressBook() {
   >({
     resolver: zodResolver(schema),
     defaultValues: EMPTY_FORM_VALUES,
-    mode: "onSubmit",
-    reValidateMode: "onChange",
   });
-  const resetFormValues = form.reset;
-  const isFormSubmitted = form.formState.isSubmitted;
+
   const selectedProvinceId = useWatch({
     control: form.control,
     name: "province_id",
-  });
-  const selectedDistrictId = useWatch({
-    control: form.control,
-    name: "district_id",
   });
   const selectedWardId = useWatch({
     control: form.control,
     name: "ward_id",
   });
 
-  const hasCurrentSession =
-    sessionKey !== null && listState.sessionKey === sessionKey;
-  const hasCurrentCatalogs =
-    sessionKey !== null && catalogState.sessionKey === sessionKey;
-  const addresses = hasCurrentSession
-    ? listState.addresses
-    : EMPTY_ADDRESSES;
-  const catalogs = hasCurrentCatalogs
-    ? catalogState.catalogs
-    : EMPTY_CATALOGS;
-  const geographyCatalogs = hasCurrentCatalogs ? catalogs : null;
-  const listError = hasCurrentSession ? listState.error : null;
-  const catalogError = hasCurrentCatalogs ? catalogState.error : null;
-  const isBackendUnavailable =
-    (hasCurrentSession && listState.backendUnavailable) ||
-    (hasCurrentCatalogs && catalogState.backendUnavailable);
-  const isLoadingAddresses =
-    sessionKey !== null &&
-    (!hasCurrentSession || listState.isLoading);
-  const isLoadingCatalogs =
-    sessionKey !== null &&
-    (!hasCurrentCatalogs || catalogState.isLoading);
-  const canMutateAddresses = hasCurrentSession;
-  const canOpenForm =
-    canMutateAddresses &&
-    hasCurrentCatalogs &&
-    !isLoadingCatalogs &&
-    catalogError === null &&
-    catalogs.provinces.length > 0 &&
-    catalogs.districts.length > 0 &&
-    catalogs.wards.length > 0;
-  const formUnavailableMessage = isBackendUnavailable
-    ? "Backend quản lý sổ địa chỉ chưa được kết nối."
-    : catalogError ??
-      listError ??
-      "Danh mục địa chỉ chưa sẵn sàng.";
-
-  const filteredAddresses = useMemo(() => {
-    switch (addressTypeFilter) {
-      case "sender":
-        return addresses.filter(
-          (address) =>
-            address.address_type === "sender" ||
-            address.address_type === "both",
-        );
-      case "receiver":
-        return addresses.filter(
-          (address) =>
-            address.address_type === "receiver" ||
-            address.address_type === "both",
-        );
-      case "both":
-        return addresses.filter((address) => address.address_type === "both");
-      case "all":
-      default:
-        return addresses;
-    }
-  }, [addressTypeFilter, addresses]);
-
-  const apiForCurrentSession = useCallback((): SessionApi | null => {
-    const currentApi = apiRef.current;
-    if (!sessionKey || currentApi?.sessionKey !== sessionKey) {
-      return null;
-    }
-
-    return currentApi;
-  }, [sessionKey]);
-
-  const reloadAddresses = useCallback(async (): Promise<void> => {
-    const currentApi = apiForCurrentSession();
-    if (!currentApi) {
+  const loadAddresses = useCallback(async (): Promise<void> => {
+    if (!sessionKey) {
+      setAddresses(EMPTY_ADDRESSES);
+      setListError(null);
       return;
     }
 
     const requestId = ++listRequestIdRef.current;
-    setListState((currentState) => ({
-      sessionKey: currentApi.sessionKey,
-      addresses:
-        currentState.sessionKey === currentApi.sessionKey
-          ? currentState.addresses
-          : EMPTY_ADDRESSES,
-      isLoading: true,
-      error: null,
-      source:
-        currentState.sessionKey === currentApi.sessionKey
-          ? currentState.source
-          : null,
-      notice:
-        currentState.sessionKey === currentApi.sessionKey
-          ? currentState.notice
-          : null,
-      backendUnavailable: false,
-    }));
-    setOperationError(null);
+    setIsLoadingAddresses(true);
+    setListError(null);
 
     try {
-      const result = await currentApi.api.getAddresses();
-      if (
-        requestId !== listRequestIdRef.current ||
-        apiRef.current !== currentApi
-      ) {
+      const result = await api.getAddresses();
+      if (requestId !== listRequestIdRef.current) {
         return;
       }
-
-      setListState({
-        sessionKey: currentApi.sessionKey,
-        addresses: result.data,
-        isLoading: false,
-        error: null,
-        source: result.source,
-        notice: result.notice,
-        backendUnavailable: false,
-      });
+      setAddresses(result.data);
     } catch (error: unknown) {
-      if (
-        requestId === listRequestIdRef.current &&
-        apiRef.current === currentApi
-      ) {
-        setListState((currentState) => ({
-          ...currentState,
-          sessionKey: currentApi.sessionKey,
-          isLoading: false,
-          error: getErrorMessage(error),
-          backendUnavailable: false,
-        }));
+      if (requestId !== listRequestIdRef.current) {
+        return;
       }
+      const parsed = parseErrorInfo(
+        error,
+        "Không thể tải danh sách địa chỉ. Vui lòng thử lại.",
+      );
+      setListError(parsed.message);
     } finally {
-      if (
-        requestId === listRequestIdRef.current &&
-        apiRef.current === currentApi
-      ) {
-        setListState((currentState) => ({
-          ...currentState,
-          isLoading: false,
-        }));
+      if (requestId === listRequestIdRef.current) {
+        setIsLoadingAddresses(false);
       }
     }
-  }, [apiForCurrentSession]);
+  }, [api, sessionKey]);
 
-  const reloadCatalogs = useCallback(async (): Promise<void> => {
-    const currentApi = apiForCurrentSession();
-    if (!currentApi) {
-      return;
-    }
-
-    const requestId = ++catalogRequestIdRef.current;
-    setCatalogState((currentState) => ({
-      sessionKey: currentApi.sessionKey,
-      catalogs:
-        currentState.sessionKey === currentApi.sessionKey
-          ? currentState.catalogs
-          : EMPTY_CATALOGS,
-      isLoading: true,
-      error: null,
-      backendUnavailable: false,
-    }));
-
-    try {
-      const result = await getAddressBookCatalogs();
-      if (
-        requestId !== catalogRequestIdRef.current ||
-        apiRef.current !== currentApi
-      ) {
+  const loadProvinces = useCallback(
+    async (forceReload = false): Promise<void> => {
+      if (!sessionKey) {
+        setProvinces(EMPTY_PROVINCES);
+        setCatalogError(null);
         return;
       }
 
-      setCatalogState({
-        sessionKey: currentApi.sessionKey,
-        catalogs: result.data,
-        isLoading: false,
-        error: null,
-        backendUnavailable: false,
-      });
-      setGeographyError(null);
-    } catch (error: unknown) {
-      if (
-        requestId === catalogRequestIdRef.current &&
-        apiRef.current === currentApi
-      ) {
-        setCatalogState((currentState) => ({
-          ...currentState,
-          sessionKey: currentApi.sessionKey,
-          isLoading: false,
-          error: getErrorMessage(error),
-          backendUnavailable: false,
-        }));
-      }
-    }
-  }, [apiForCurrentSession]);
-
-  useEffect(() => {
-    return useCustomerAuthStore.subscribe((state, previousState) => {
-      if (getAuthSessionKey(state) === getAuthSessionKey(previousState)) {
-        return;
-      }
-
-      apiRef.current = null;
-      sessionGenerationRef.current += 1;
-      listRequestIdRef.current += 1;
-      catalogRequestIdRef.current += 1;
-      districtRequestIdRef.current += 1;
-      wardRequestIdRef.current += 1;
-      formRequestIdRef.current += 1;
-      saveRequestIdRef.current += 1;
-      deleteRequestIdRef.current += 1;
-      saveLockRef.current = false;
-      deleteLockRef.current = false;
-      setListState(EMPTY_ADDRESS_LIST_STATE);
-      setAddressTypeFilter("all");
-      setCatalogState(EMPTY_ADDRESS_CATALOG_STATE);
-      setDistricts([]);
-      setWards([]);
-      setIsLoadingDistricts(false);
-      setIsLoadingWards(false);
-      setIsSavingAddress(false);
-      setIsDeletingAddress(false);
-      setGeographyError(null);
-      setOperationError(null);
-      setIsFormOpen(false);
-      setFormMode({ mode: "create" });
-      setEditingAddress(null);
-      setPendingDeleteAddress(null);
-      resetFormValues(EMPTY_FORM_VALUES);
-    });
-  }, [resetFormValues]);
-
-  useEffect(() => {
-    const generation = ++sessionGenerationRef.current;
-    let isActive = true;
-    const initialListRequestId = ++listRequestIdRef.current;
-    const initialCatalogRequestId = ++catalogRequestIdRef.current;
-    districtRequestIdRef.current += 1;
-    wardRequestIdRef.current += 1;
-    formRequestIdRef.current += 1;
-    saveRequestIdRef.current += 1;
-    deleteRequestIdRef.current += 1;
-
-    if (!sessionKey) {
-      return () => {
-        isActive = false;
-        if (sessionGenerationRef.current === generation) {
-          sessionGenerationRef.current += 1;
-        }
-      };
-    }
-
-    const currentApi: SessionApi = {
-      sessionKey,
-      generation,
-      api: createAddressBookApi(),
-    };
-    apiRef.current = currentApi;
-
-    async function loadInitialAddresses(): Promise<void> {
-      try {
-        const result = await currentApi.api.getAddresses();
-        if (
-          !isActive ||
-          initialListRequestId !== listRequestIdRef.current ||
-          sessionGenerationRef.current !== generation ||
-          apiRef.current !== currentApi
-        ) {
-          return;
-        }
-
-        setListState({
-          sessionKey,
-          addresses: result.data,
-          isLoading: false,
-          error: null,
-          source: result.source,
-          notice: result.notice,
-          backendUnavailable: false,
-        });
-      } catch (error: unknown) {
-        if (
-          isActive &&
-          initialListRequestId === listRequestIdRef.current &&
-          sessionGenerationRef.current === generation &&
-          apiRef.current === currentApi
-        ) {
-          setListState({
-            sessionKey,
-            addresses: EMPTY_ADDRESSES,
-            isLoading: false,
-            error: getErrorMessage(error),
-            source: null,
-            notice: null,
-            backendUnavailable: false,
-          });
-        }
-      }
-    }
-
-    async function loadInitialCatalogs(): Promise<void> {
-      try {
-        const result = await getAddressBookCatalogs();
-        if (
-          !isActive ||
-          initialCatalogRequestId !== catalogRequestIdRef.current ||
-          sessionGenerationRef.current !== generation ||
-          apiRef.current !== currentApi
-        ) {
-          return;
-        }
-
-        setCatalogState({
-          sessionKey,
-          catalogs: result.data,
-          isLoading: false,
-          error: null,
-          backendUnavailable: false,
-        });
-      } catch (error: unknown) {
-        if (
-          isActive &&
-          initialCatalogRequestId === catalogRequestIdRef.current &&
-          sessionGenerationRef.current === generation &&
-          apiRef.current === currentApi
-        ) {
-          setCatalogState({
-            sessionKey,
-            catalogs: EMPTY_CATALOGS,
-            isLoading: false,
-            error: getErrorMessage(error),
-            backendUnavailable: false,
-          });
-        }
-      }
-    }
-
-    void loadInitialAddresses();
-    void loadInitialCatalogs();
-
-    return () => {
-      isActive = false;
-      if (apiRef.current === currentApi) {
-        apiRef.current = null;
-      }
-      resetFormValues(EMPTY_FORM_VALUES);
-      listRequestIdRef.current += 1;
-      catalogRequestIdRef.current += 1;
-      districtRequestIdRef.current += 1;
-      wardRequestIdRef.current += 1;
-      formRequestIdRef.current += 1;
-      saveRequestIdRef.current += 1;
-      deleteRequestIdRef.current += 1;
-      if (sessionGenerationRef.current === generation) {
-        sessionGenerationRef.current += 1;
-      }
-    };
-  }, [resetFormValues, sessionKey, userPublicId, customerPublicId]);
-
-  const openAddForm = useCallback((): void => {
-    if (!canOpenForm) {
-      setOperationError(formUnavailableMessage);
-      toast.error(formUnavailableMessage);
-      return;
-    }
-
-    formRequestIdRef.current += 1;
-    districtRequestIdRef.current += 1;
-    wardRequestIdRef.current += 1;
-    setDistricts([]);
-    setWards([]);
-    setIsLoadingDistricts(false);
-    setIsLoadingWards(false);
-    setGeographyError(null);
-    setOperationError(null);
-    setEditingAddress(null);
-    setFormMode({ mode: "create" });
-    form.reset(EMPTY_FORM_VALUES);
-    setIsFormOpen(true);
-  }, [canOpenForm, form, formUnavailableMessage]);
-
-  const closeForm = useCallback((): void => {
-    formRequestIdRef.current += 1;
-    districtRequestIdRef.current += 1;
-    wardRequestIdRef.current += 1;
-    setIsFormOpen(false);
-    setFormMode({ mode: "create" });
-    setEditingAddress(null);
-    setDistricts([]);
-    setWards([]);
-    setIsLoadingDistricts(false);
-    setIsLoadingWards(false);
-    setGeographyError(null);
-    setOperationError(null);
-    form.reset(EMPTY_FORM_VALUES);
-  }, [form]);
-
-  const openEditForm = useCallback(
-    async (addressId: string): Promise<void> => {
-      const currentApi = apiForCurrentSession();
-      const address = addresses.find((item) => item.public_id === addressId);
-      if (!currentApi || !canOpenForm || !address) {
-        const message = !currentApi
-          ? SESSION_UNAVAILABLE_MESSAGE
-          : !canOpenForm
-            ? formUnavailableMessage
-            : "Không tìm thấy địa chỉ cần chỉnh sửa trong phiên hiện tại.";
-        setOperationError(message);
-        toast.error(message);
-        return;
-      }
-
-      const requestId = ++formRequestIdRef.current;
-      districtRequestIdRef.current += 1;
-      wardRequestIdRef.current += 1;
-      setOperationError(null);
-      setGeographyError(null);
-      setEditingAddress(address);
-      setFormMode({
-        mode: "edit",
-        public_id: address.public_id ?? "",
-      });
-      form.reset({
-        label: address.label,
-        contact_name: address.contact_name,
-        phone: "",
-        address_type: address.address_type,
-        province_id: getSelectedAddressId(address.province_id),
-        district_id: getSelectedAddressId(address.district_id),
-        ward_id: getSelectedAddressId(address.ward_id),
-        address_line: address.address_line,
-        is_default: address.is_default,
-      });
-      setDistricts([]);
-      setWards([]);
-      setIsLoadingDistricts(true);
-      setIsLoadingWards(true);
-      setIsFormOpen(true);
+      const requestId = ++catalogRequestIdRef.current;
+      setIsLoadingCatalogs(true);
+      setCatalogError(null);
 
       try {
-        const [districtResult, wardResult] = await Promise.all([
-          getAddressBookDistricts(getSelectedAddressId(address.province_id)),
-          getAddressBookWards(getSelectedAddressId(address.district_id)),
-        ]);
-        if (
-          requestId !== formRequestIdRef.current ||
-          apiRef.current !== currentApi
-        ) {
+        const result = await getAddressBookProvinces(forceReload);
+        if (requestId !== catalogRequestIdRef.current) {
           return;
         }
-
-        setDistricts(districtResult.data);
-        setWards(wardResult.data);
+        setProvinces(result.data);
       } catch (error: unknown) {
-        if (
-          requestId === formRequestIdRef.current &&
-          apiRef.current === currentApi
-        ) {
-          setGeographyError(getErrorMessage(error));
+        if (requestId !== catalogRequestIdRef.current) {
+          return;
         }
+        const parsed = parseErrorInfo(
+          error,
+          "Không thể tải danh mục Tỉnh/Thành phố. Vui lòng thử lại.",
+        );
+        setCatalogError(parsed.message);
       } finally {
-        if (
-          requestId === formRequestIdRef.current &&
-          apiRef.current === currentApi
-        ) {
-          setIsLoadingDistricts(false);
+        if (requestId === catalogRequestIdRef.current) {
+          setIsLoadingCatalogs(false);
+        }
+      }
+    },
+    [sessionKey],
+  );
+
+  const loadWardsForProvince = useCallback(
+    async (provinceId: string, forceReload = false): Promise<void> => {
+      const normalizedId = provinceId.trim();
+      const requestId = ++wardRequestIdRef.current;
+
+      if (!normalizedId) {
+        setWards(EMPTY_WARDS);
+        setLoadedWardProvinceId(null);
+        setIsLoadingWards(false);
+        setGeographyError(null);
+        return;
+      }
+
+      setIsLoadingWards(true);
+      setGeographyError(null);
+
+      try {
+        const result = await getAddressBookWards(normalizedId, forceReload);
+        if (requestId !== wardRequestIdRef.current) {
+          return;
+        }
+        setWards(result.data);
+        setLoadedWardProvinceId(normalizedId);
+      } catch (error: unknown) {
+        if (requestId !== wardRequestIdRef.current) {
+          return;
+        }
+        setWards(EMPTY_WARDS);
+        setLoadedWardProvinceId(null);
+        const parsed = parseErrorInfo(
+          error,
+          "Không thể tải danh sách Phường/Xã cho Tỉnh/Thành phố đã chọn.",
+        );
+        setGeographyError(parsed.message);
+      } finally {
+        if (requestId === wardRequestIdRef.current) {
           setIsLoadingWards(false);
         }
       }
     },
-    [
-      addresses,
-      apiForCurrentSession,
-      canOpenForm,
-      form,
-      formUnavailableMessage,
-    ],
+    [],
   );
 
+  useEffect(() => {
+    if (!sessionKey) {
+      setAddresses(EMPTY_ADDRESSES);
+      setProvinces(EMPTY_PROVINCES);
+      setWards(EMPTY_WARDS);
+      setLoadedWardProvinceId(null);
+      setIsFormOpen(false);
+      setEditingAddress(null);
+      setPendingDeleteAddress(null);
+      return;
+    }
+
+    void loadAddresses();
+    void loadProvinces(false);
+  }, [sessionKey, loadAddresses, loadProvinces]);
+
+  const reloadAddresses = useCallback(async (): Promise<void> => {
+    await loadAddresses();
+  }, [loadAddresses]);
+
+  const reloadCatalogs = useCallback(async (): Promise<void> => {
+    await loadProvinces(true);
+    const currentProvinceId = form.getValues("province_id");
+    if (currentProvinceId) {
+      await loadWardsForProvince(currentProvinceId, true);
+    }
+  }, [form, loadProvinces, loadWardsForProvince]);
+
+  const openAddForm = useCallback((): void => {
+    wardRequestIdRef.current += 1;
+    setFormMode({ mode: "create" });
+    setEditingAddress(null);
+    setOperationError(null);
+    setGeographyError(null);
+    setWards(EMPTY_WARDS);
+    setLoadedWardProvinceId(null);
+    setIsLoadingWards(false);
+    form.reset(EMPTY_FORM_VALUES);
+    setIsFormOpen(true);
+
+    if (provinces.length === 0 && !isLoadingCatalogs) {
+      void loadProvinces(false);
+    }
+  }, [form, isLoadingCatalogs, loadProvinces, provinces.length]);
+
+  const openEditForm = useCallback(
+    (addressId: string): void => {
+      const target = addresses.find((item) => item.public_id === addressId);
+      if (!target) {
+        toast.error("Không tìm thấy địa chỉ cần chỉnh sửa.");
+        return;
+      }
+
+      const nextProvinceId = String(target.province_id);
+      const nextWardId = String(target.ward_id);
+
+      setFormMode({ mode: "edit", public_id: target.public_id });
+      setEditingAddress(target);
+      setOperationError(null);
+      setGeographyError(null);
+      form.reset({
+        label: target.label,
+        contact_name: target.contact_name,
+        phone: "",
+        address_type: target.address_type,
+        province_id: nextProvinceId,
+        ward_id: nextWardId,
+        address_line: target.address_line,
+        is_default: target.is_default,
+      });
+      setIsFormOpen(true);
+
+      if (provinces.length === 0 && !isLoadingCatalogs) {
+        void loadProvinces(false);
+      }
+      void loadWardsForProvince(nextProvinceId, false);
+    },
+    [addresses, form, isLoadingCatalogs, loadProvinces, loadWardsForProvince, provinces.length],
+  );
+
+  const closeForm = useCallback((): void => {
+    if (saveLockRef.current) {
+      return;
+    }
+    wardRequestIdRef.current += 1;
+    setIsFormOpen(false);
+    setEditingAddress(null);
+    setOperationError(null);
+    setGeographyError(null);
+    setIsLoadingWards(false);
+  }, []);
+
   const handleProvinceChange = useCallback(
-    async (provinceId: string): Promise<void> => {
+    (provinceId: string): void => {
       form.setValue("province_id", provinceId, {
         shouldDirty: true,
         shouldTouch: true,
+        shouldValidate: false,
       });
-      form.setValue("district_id", "", { shouldDirty: true });
-      form.setValue("ward_id", "", { shouldDirty: true });
-      setDistricts([]);
-      setWards([]);
-      const requestId = ++districtRequestIdRef.current;
-      wardRequestIdRef.current += 1;
-      setIsLoadingWards(false);
-      const currentApi = apiForCurrentSession();
-      setGeographyError(null);
-
-      if (isFormSubmitted) {
-        void form.trigger(["province_id", "district_id", "ward_id"]);
-      }
-
-      if (!provinceId) {
-        setIsLoadingDistricts(false);
-        return;
-      }
-
-      if (!currentApi) {
-        setIsLoadingDistricts(false);
-        return;
-      }
-
-      setIsLoadingDistricts(true);
-      try {
-        const result = await getAddressBookDistricts(provinceId);
-        if (
-          requestId === districtRequestIdRef.current &&
-          apiRef.current === currentApi
-        ) {
-          setDistricts(result.data);
-        }
-      } catch (error: unknown) {
-        if (
-          requestId === districtRequestIdRef.current &&
-          apiRef.current === currentApi
-        ) {
-          setGeographyError(getErrorMessage(error));
-        }
-      } finally {
-        if (
-          requestId === districtRequestIdRef.current &&
-          apiRef.current === currentApi
-        ) {
-          setIsLoadingDistricts(false);
-        }
-      }
-    },
-    [
-      apiForCurrentSession,
-      form,
-      isFormSubmitted,
-    ],
-  );
-
-  const handleDistrictChange = useCallback(
-    async (districtId: string): Promise<void> => {
-      form.setValue("district_id", districtId, {
+      form.setValue("ward_id", "", {
         shouldDirty: true,
-        shouldTouch: true,
+        shouldTouch: false,
+        shouldValidate: false,
       });
-      form.setValue("ward_id", "", { shouldDirty: true });
-      setWards([]);
-      const requestId = ++wardRequestIdRef.current;
-      const currentApi = apiForCurrentSession();
-      setGeographyError(null);
-      if (isFormSubmitted) {
-        void form.trigger(["district_id", "ward_id"]);
-      }
-
-      if (!districtId) {
-        setIsLoadingWards(false);
-        return;
-      }
-
-      if (!currentApi) {
-        setIsLoadingWards(false);
-        return;
-      }
-
-      setIsLoadingWards(true);
-      try {
-        const result = await getAddressBookWards(districtId);
-        if (
-          requestId === wardRequestIdRef.current &&
-          apiRef.current === currentApi
-        ) {
-          setWards(result.data);
-        }
-      } catch (error: unknown) {
-        if (
-          requestId === wardRequestIdRef.current &&
-          apiRef.current === currentApi
-        ) {
-          setGeographyError(getErrorMessage(error));
-        }
-      } finally {
-        if (
-          requestId === wardRequestIdRef.current &&
-          apiRef.current === currentApi
-        ) {
-          setIsLoadingWards(false);
-        }
-      }
+      form.clearErrors(["province_id", "ward_id"]);
+      setOperationError(null);
+      setWards(EMPTY_WARDS);
+      setLoadedWardProvinceId(null);
+      void loadWardsForProvince(provinceId, false);
     },
-    [
-      apiForCurrentSession,
-      form,
-      isFormSubmitted,
-    ],
+    [form, loadWardsForProvince],
   );
 
   const handleWardChange = useCallback(
@@ -833,315 +442,164 @@ export function useAddressBook() {
       form.setValue("ward_id", wardId, {
         shouldDirty: true,
         shouldTouch: true,
-        shouldValidate: isFormSubmitted,
+        shouldValidate: false,
       });
-    },
-    [form, isFormSubmitted],
-  );
-
-  const closeFormAfterSuccess = useCallback((): void => {
-    formRequestIdRef.current += 1;
-    districtRequestIdRef.current += 1;
-    wardRequestIdRef.current += 1;
-    setIsFormOpen(false);
-    setFormMode({ mode: "create" });
-    setEditingAddress(null);
-    setDistricts([]);
-    setWards([]);
-    setIsLoadingDistricts(false);
-    setIsLoadingWards(false);
-    setGeographyError(null);
-    setOperationError(null);
-    form.reset(EMPTY_FORM_VALUES);
-  }, [form]);
-
-  const submitAddressValues = useCallback(
-    async (values: AddressBookFormValues): Promise<void> => {
-      if (saveLockRef.current) {
-        return;
-      }
-
-      const currentApi = apiForCurrentSession();
-      if (!currentApi || !canOpenForm) {
-        const message = currentApi
-          ? formUnavailableMessage
-          : SESSION_UNAVAILABLE_MESSAGE;
-        setOperationError(message);
-        toast.error(message);
-        return;
-      }
-
-      if (formMode.mode === "edit" && !editingAddress) {
-        const message = "Không tìm thấy địa chỉ cần chỉnh sửa.";
-        setOperationError(message);
-        toast.error(message);
-        return;
-      }
-
-      saveLockRef.current = true;
-      const requestId = ++saveRequestIdRef.current;
-      const formRequestId = formRequestIdRef.current;
-      setIsSavingAddress(true);
+      form.clearErrors("ward_id");
       setOperationError(null);
-
-      try {
-        let result: AddressBookResult<AddressBookRecord>;
-        if (formMode.mode === "create") {
-          result = await currentApi.api.createAddress(values);
-        } else if (editingAddress) {
-          result = await currentApi.api.updateAddress(
-            editingAddress.public_id,
-            values,
-          );
-        } else {
-          throw new AddressBookApiError(
-            "Không tìm thấy địa chỉ cần chỉnh sửa.",
-            "NOT_FOUND",
-          );
-        }
-
-        if (
-          requestId !== saveRequestIdRef.current ||
-          apiRef.current !== currentApi
-        ) {
-          return;
-        }
-
-        listRequestIdRef.current += 1;
-        setListState((currentState) => {
-          if (currentState.sessionKey !== currentApi.sessionKey) {
-            return currentState;
-          }
-
-          const nextAddresses =
-            formMode.mode === "create"
-              ? [...currentState.addresses, result.data]
-              : currentState.addresses.map((address) =>
-                  address.public_id === result.data.public_id
-                    ? result.data
-                    : address,
-                );
-
-          return {
-            ...currentState,
-            addresses: nextAddresses,
-            isLoading: false,
-            error: null,
-            source: result.source,
-            notice: result.notice,
-            backendUnavailable: false,
-          };
-        });
-        if (formRequestId === formRequestIdRef.current) {
-          setOperationError(null);
-        }
-        toast.success("Đã lưu địa chỉ.");
-
-        if (formRequestId === formRequestIdRef.current) {
-          closeFormAfterSuccess();
-        }
-      } catch (error: unknown) {
-        if (
-          requestId === saveRequestIdRef.current &&
-          apiRef.current === currentApi &&
-          formRequestId === formRequestIdRef.current
-        ) {
-          const message = getErrorMessage(error);
-          setOperationError(message);
-          toast.error(message);
-        }
-      } finally {
-        if (requestId === saveRequestIdRef.current) {
-          saveLockRef.current = false;
-          if (apiRef.current === currentApi) {
-            setIsSavingAddress(false);
-          }
-        }
-      }
     },
-    [
-      apiForCurrentSession,
-      canOpenForm,
-      closeFormAfterSuccess,
-      editingAddress,
-      formUnavailableMessage,
-      formMode,
-    ],
+    [form],
   );
 
-  const submitForm = (event: React.FormEvent<HTMLFormElement>): void => {
-    void form.handleSubmit(submitAddressValues)(event);
-  };
+  const submitForm = form.handleSubmit(async (values) => {
+    if (saveLockRef.current || !sessionKey) {
+      return;
+    }
+
+    saveLockRef.current = true;
+    setIsSavingAddress(true);
+    setOperationError(null);
+
+    try {
+      if (formMode.mode === "create") {
+        await api.createAddress(values);
+        toast.success("Đã thêm địa chỉ mới.");
+      } else {
+        await api.updateAddress(formMode.public_id, values);
+        toast.success("Đã cập nhật địa chỉ.");
+      }
+
+      saveLockRef.current = false;
+      setIsSavingAddress(false);
+      setIsFormOpen(false);
+      setEditingAddress(null);
+      await loadAddresses();
+    } catch (error: unknown) {
+      const parsed = parseErrorInfo(
+        error,
+        "Không thể lưu địa chỉ. Vui lòng kiểm tra lại thông tin.",
+      );
+      for (const [field, messages] of Object.entries(parsed.fieldErrors)) {
+        const message = messages[0];
+        if (message && isEditableField(field)) {
+          form.setError(field, { type: "server", message });
+        }
+      }
+      setOperationError(parsed.message);
+    } finally {
+      saveLockRef.current = false;
+      setIsSavingAddress(false);
+    }
+  });
 
   const requestDeleteAddress = useCallback(
     (addressId: string): void => {
-      if (deleteLockRef.current) {
+      const target = addresses.find((item) => item.public_id === addressId);
+      if (!target || target.is_default) {
         return;
       }
-
-      const currentApi = apiForCurrentSession();
-      const address = addresses.find((item) => item.public_id === addressId);
-      if (!address) {
-        const message = "Không tìm thấy địa chỉ cần xóa trong phiên hiện tại.";
-        setOperationError(message);
-        toast.error(message);
-        return;
-      }
-
-      if (!currentApi || !canMutateAddresses) {
-        const message = currentApi
-          ? "Backend quản lý sổ địa chỉ chưa được kết nối."
-          : SESSION_UNAVAILABLE_MESSAGE;
-        setOperationError(message);
-        toast.error(message);
-        return;
-      }
-
-      setOperationError(null);
-      setPendingDeleteAddress(address);
+      setPendingDeleteAddress(target);
     },
-    [addresses, apiForCurrentSession, canMutateAddresses],
+    [addresses],
   );
 
   const cancelDeleteAddress = useCallback((): void => {
     if (deleteLockRef.current) {
       return;
     }
-
     setPendingDeleteAddress(null);
-    setOperationError(null);
   }, []);
 
   const confirmDeleteAddress = useCallback(async (): Promise<void> => {
-    if (deleteLockRef.current || !pendingDeleteAddress) {
-      return;
-    }
-
-    const currentApi = apiForCurrentSession();
-    if (!currentApi || !canMutateAddresses) {
-      const message = currentApi
-        ? "Backend quản lý sổ địa chỉ chưa được kết nối."
-        : SESSION_UNAVAILABLE_MESSAGE;
-      setOperationError(message);
-      toast.error(message);
-      return;
-    }
-
-    if (!containsAddress(addresses, pendingDeleteAddress.public_id)) {
-      const message = "Địa chỉ không còn tồn tại trong phiên hiện tại.";
-      setOperationError(message);
-      toast.error(message);
-      setPendingDeleteAddress(null);
+    if (!pendingDeleteAddress || deleteLockRef.current) {
       return;
     }
 
     deleteLockRef.current = true;
-    const requestId = ++deleteRequestIdRef.current;
     setIsDeletingAddress(true);
-    setOperationError(null);
+    setListError(null);
 
     try {
-      const result = await currentApi.api.deleteAddress(
-        pendingDeleteAddress.public_id,
-      );
-      if (
-        requestId !== deleteRequestIdRef.current ||
-        apiRef.current !== currentApi
-      ) {
-        return;
-      }
-
-      listRequestIdRef.current += 1;
-      setListState((currentState) =>
-        currentState.sessionKey === currentApi.sessionKey
-          ? {
-              ...currentState,
-              addresses: currentState.addresses.filter(
-                (address) => address.public_id !== result.data.public_id,
-              ),
-              isLoading: false,
-              error: null,
-              source: result.source,
-              notice: result.notice,
-              backendUnavailable: false,
-            }
-          : currentState,
-      );
-      setPendingDeleteAddress(null);
-      setOperationError(null);
+      await api.deleteAddress(pendingDeleteAddress.public_id);
       toast.success("Đã xóa địa chỉ.");
+      setPendingDeleteAddress(null);
+      await loadAddresses();
     } catch (error: unknown) {
-      if (
-        requestId === deleteRequestIdRef.current &&
-        apiRef.current === currentApi
-      ) {
-        const message = getErrorMessage(error);
-        setOperationError(message);
-        toast.error(message);
-      }
+      const parsed = parseErrorInfo(
+        error,
+        "Không thể xóa địa chỉ. Vui lòng thử lại.",
+      );
+      toast.error(parsed.message);
     } finally {
-      if (requestId === deleteRequestIdRef.current) {
-        deleteLockRef.current = false;
-        if (apiRef.current === currentApi) {
-          setIsDeletingAddress(false);
-        }
-      }
+      deleteLockRef.current = false;
+      setIsDeletingAddress(false);
     }
-  }, [
-    addresses,
-    apiForCurrentSession,
-    canMutateAddresses,
-    pendingDeleteAddress,
-  ]);
+  }, [api, loadAddresses, pendingDeleteAddress]);
 
-  const canDeleteAddress = useCallback(
-    (_address: AddressBookRecord): boolean => canMutateAddresses,
-    [canMutateAddresses],
-  );
-  const canChangeAddressType = useCallback(
-    (_address: AddressBookRecord): boolean => canMutateAddresses,
-    [canMutateAddresses],
+  const filteredAddresses = useMemo(() => {
+    if (addressTypeFilter === "all") {
+      return addresses;
+    }
+    if (addressTypeFilter === "sender") {
+      return addresses.filter(
+        (item) =>
+          item.address_type === "sender" || item.address_type === "both",
+      );
+    }
+    if (addressTypeFilter === "receiver") {
+      return addresses.filter(
+        (item) =>
+          item.address_type === "receiver" || item.address_type === "both",
+      );
+    }
+    return addresses.filter((item) => item.address_type === addressTypeFilter);
+  }, [addressTypeFilter, addresses]);
+
+  const geographyCatalogs = useMemo<AddressBookCatalogs | null>(
+    () => (sessionKey ? { provinces } : null),
+    [provinces, sessionKey],
   );
 
   const isEditingGeographyUnavailable =
-    isFormOpen &&
     formMode.mode === "edit" &&
+    editingAddress !== null &&
     !isLoadingCatalogs &&
-    (!catalogs.provinces.some(
-      (province) => String(province.id) === selectedProvinceId,
+    provinces.length > 0 &&
+    !isLoadingWards &&
+    loadedWardProvinceId === selectedProvinceId &&
+    (!provinces.some(
+      (province) =>
+        String(province.id) === selectedProvinceId && province.is_active === 1,
     ) ||
-      !catalogs.districts.some(
-        (district) =>
-          String(district.id) === selectedDistrictId &&
-          String(district.province_id) === selectedProvinceId,
-      ) ||
-      !catalogs.wards.some(
+      !wards.some(
         (ward) =>
           String(ward.id) === selectedWardId &&
-          String(ward.district_id) === selectedDistrictId,
+          String(ward.province_id) === selectedProvinceId &&
+          ward.is_active === 1,
       ));
 
   const isAddressListEmpty =
-    hasCurrentSession &&
+    Boolean(sessionKey) &&
     !isLoadingAddresses &&
     listError === null &&
     addresses.length === 0;
+
   const isCatalogEmpty =
-    hasCurrentCatalogs &&
+    Boolean(sessionKey) &&
     !isLoadingCatalogs &&
-    (catalogs.provinces.length === 0 ||
-      catalogs.districts.length === 0 ||
-      catalogs.wards.length === 0);
+    catalogError === null &&
+    provinces.length === 0;
+
   const hasNoFilteredAddresses =
     addresses.length > 0 && filteredAddresses.length === 0;
+
+  const canOpenForm = Boolean(sessionKey);
 
   return {
     addresses,
     filteredAddresses,
     addressTypeFilter,
     setAddressTypeFilter,
-    provinces: catalogs.provinces,
-    districts,
+    provinces,
     wards,
     geographyCatalogs,
     form,
@@ -1153,7 +611,6 @@ export function useAddressBook() {
     pendingDeleteAddress,
     isLoadingAddresses,
     isLoadingCatalogs,
-    isLoadingDistricts,
     isLoadingWards,
     isSavingAddress,
     isDeletingAddress,
@@ -1162,7 +619,7 @@ export function useAddressBook() {
     catalogError,
     geographyError,
     operationError,
-    isBackendUnavailable,
+    isBackendUnavailable: false,
     isAddressListEmpty,
     isCatalogEmpty,
     hasNoFilteredAddresses,
@@ -1170,8 +627,10 @@ export function useAddressBook() {
     capabilities: {
       canCreateAddress: canOpenForm,
       canEditAddress: canOpenForm,
-      canDeleteAddress,
-      canChangeAddressType,
+      canDeleteAddress: (address: AddressBookRecord) =>
+        canOpenForm && !address.is_default,
+      canChangeAddressType: (address: AddressBookRecord) =>
+        canOpenForm && !address.is_default,
       defaultAddressNotice: DEFAULT_ADDRESS_NOTICE,
     },
     reloadAddresses,
@@ -1180,7 +639,6 @@ export function useAddressBook() {
     openEditForm,
     closeForm,
     handleProvinceChange,
-    handleDistrictChange,
     handleWardChange,
     submitForm,
     requestDeleteAddress,

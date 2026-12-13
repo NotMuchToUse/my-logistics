@@ -48,9 +48,9 @@ interface RateCalculatorFormProps {
 
 const defaultValues: DefaultValues<RateCalculatorFormInput> = {
   originProvinceId: "",
-  originDistrictId: "",
+  originWardId: "",
   destinationProvinceId: "",
-  destinationDistrictId: "",
+  destinationWardId: "",
   actualWeightGram: "",
   lengthCm: "",
   widthCm: "",
@@ -110,12 +110,12 @@ export function RateCalculatorForm({
   const schema = useMemo(
     () =>
       createRateCalculatorSchema(calculator.provinces, [
-        ...calculator.originDistricts,
-        ...calculator.destinationDistricts,
+        ...calculator.originWards,
+        ...calculator.destinationWards,
       ]),
     [
-      calculator.destinationDistricts,
-      calculator.originDistricts,
+      calculator.destinationWards,
+      calculator.originWards,
       calculator.provinces,
     ],
   );
@@ -215,7 +215,7 @@ export function RateCalculatorForm({
             </CardTitle>
           </div>
           <CardDescription>
-            Chọn Tỉnh/Thành phố trước để tải danh sách Quận/Huyện tương ứng.
+            Chọn Tỉnh/Thành phố trước để tải danh sách Phường/Xã/Đặc khu tương ứng.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -233,7 +233,7 @@ export function RateCalculatorForm({
                       void calculator.handleOriginProvinceChange(
                         getSelectedId(value),
                         () =>
-                          setValue("originDistrictId", "", {
+                          setValue("originWardId", "", {
                             shouldDirty: true,
                             shouldValidate: isSubmitted,
                           }),
@@ -277,10 +277,10 @@ export function RateCalculatorForm({
 
             <Controller
               control={control}
-              name="originDistrictId"
+              name="originWardId"
               render={({ field, fieldState }) => (
                 <div className="space-y-2">
-                  <Label htmlFor="originDistrictId">Quận/Huyện gửi</Label>
+                  <Label htmlFor="originWardId">Phường/Xã gửi</Label>
                   <Select
                     value={getSelectValue(field.value)}
                     onValueChange={(value) => {
@@ -289,17 +289,17 @@ export function RateCalculatorForm({
                     }}
                     disabled={
                       originProvinceId === null ||
-                      calculator.isLoadingOriginDistricts ||
-                      calculator.originDistricts.length === 0
+                      calculator.isLoadingOriginWards ||
+                      calculator.originWards.length === 0
                     }
                   >
                     <SelectTrigger
-                      id="originDistrictId"
+                      id="originWardId"
                       ref={field.ref}
                       name={field.name}
                       aria-invalid={Boolean(fieldState.error)}
                       aria-describedby={
-                        fieldState.error ? "originDistrictId-error" : undefined
+                        fieldState.error ? "originWardId-error" : undefined
                       }
                       onBlur={field.onBlur}
                     >
@@ -307,33 +307,30 @@ export function RateCalculatorForm({
                         placeholder={
                           originProvinceId === null
                             ? "Chọn Tỉnh/Thành phố trước"
-                            : calculator.isLoadingOriginDistricts
-                              ? "Đang tải Quận/Huyện..."
-                              : calculator.originDistricts.length === 0
-                                ? "Chưa có dữ liệu Quận/Huyện"
-                                : "Chọn Quận/Huyện gửi"
+                            : calculator.isLoadingOriginWards
+                              ? "Đang tải Phường/Xã..."
+                              : calculator.originWards.length === 0
+                                ? "Chưa có dữ liệu Phường/Xã"
+                                : "Chọn Phường/Xã gửi"
                         }
                       />
                     </SelectTrigger>
                     <SelectContent>
-                      {calculator.originDistricts.length === 0 ? (
+                      {calculator.originWards.length === 0 ? (
                         <div className="px-2 py-2 text-sm text-muted-foreground">
-                          Chưa có dữ liệu Quận/Huyện.
+                          Chưa có dữ liệu Phường/Xã.
                         </div>
                       ) : (
-                        calculator.originDistricts.map((district) => (
-                          <SelectItem
-                            key={district.id}
-                            value={String(district.id)}
-                          >
-                            {district.name}
+                        calculator.originWards.map((ward) => (
+                          <SelectItem key={ward.id} value={String(ward.id)}>
+                            {ward.name}
                           </SelectItem>
                         ))
                       )}
                     </SelectContent>
                   </Select>
                   <FieldErrorMessage
-                    id="originDistrictId-error"
+                    id="originWardId-error"
                     message={fieldState.error?.message}
                   />
                 </div>
@@ -355,7 +352,7 @@ export function RateCalculatorForm({
                       void calculator.handleDestinationProvinceChange(
                         getSelectedId(value),
                         () =>
-                          setValue("destinationDistrictId", "", {
+                          setValue("destinationWardId", "", {
                             shouldDirty: true,
                             shouldValidate: isSubmitted,
                           }),
@@ -401,12 +398,10 @@ export function RateCalculatorForm({
 
             <Controller
               control={control}
-              name="destinationDistrictId"
+              name="destinationWardId"
               render={({ field, fieldState }) => (
                 <div className="space-y-2">
-                  <Label htmlFor="destinationDistrictId">
-                    Quận/Huyện nhận
-                  </Label>
+                  <Label htmlFor="destinationWardId">Phường/Xã nhận</Label>
                   <Select
                     value={getSelectValue(field.value)}
                     onValueChange={(value) => {
@@ -415,18 +410,18 @@ export function RateCalculatorForm({
                     }}
                     disabled={
                       destinationProvinceId === null ||
-                      calculator.isLoadingDestinationDistricts ||
-                      calculator.destinationDistricts.length === 0
+                      calculator.isLoadingDestinationWards ||
+                      calculator.destinationWards.length === 0
                     }
                   >
                     <SelectTrigger
-                      id="destinationDistrictId"
+                      id="destinationWardId"
                       ref={field.ref}
                       name={field.name}
                       aria-invalid={Boolean(fieldState.error)}
                       aria-describedby={
                         fieldState.error
-                          ? "destinationDistrictId-error"
+                          ? "destinationWardId-error"
                           : undefined
                       }
                       onBlur={field.onBlur}
@@ -435,33 +430,30 @@ export function RateCalculatorForm({
                         placeholder={
                           destinationProvinceId === null
                             ? "Chọn Tỉnh/Thành phố trước"
-                            : calculator.isLoadingDestinationDistricts
-                              ? "Đang tải Quận/Huyện..."
-                              : calculator.destinationDistricts.length === 0
-                                ? "Chưa có dữ liệu Quận/Huyện"
-                                : "Chọn Quận/Huyện nhận"
+                            : calculator.isLoadingDestinationWards
+                              ? "Đang tải Phường/Xã..."
+                              : calculator.destinationWards.length === 0
+                                ? "Chưa có dữ liệu Phường/Xã"
+                                : "Chọn Phường/Xã nhận"
                         }
                       />
                     </SelectTrigger>
                     <SelectContent>
-                      {calculator.destinationDistricts.length === 0 ? (
+                      {calculator.destinationWards.length === 0 ? (
                         <div className="px-2 py-2 text-sm text-muted-foreground">
-                          Chưa có dữ liệu Quận/Huyện.
+                          Chưa có dữ liệu Phường/Xã.
                         </div>
                       ) : (
-                        calculator.destinationDistricts.map((district) => (
-                          <SelectItem
-                            key={district.id}
-                            value={String(district.id)}
-                          >
-                            {district.name}
+                        calculator.destinationWards.map((ward) => (
+                          <SelectItem key={ward.id} value={String(ward.id)}>
+                            {ward.name}
                           </SelectItem>
                         ))
                       )}
                     </SelectContent>
                   </Select>
                   <FieldErrorMessage
-                    id="destinationDistrictId-error"
+                    id="destinationWardId-error"
                     message={fieldState.error?.message}
                   />
                 </div>

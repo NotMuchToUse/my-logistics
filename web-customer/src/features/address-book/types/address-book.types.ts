@@ -23,7 +23,7 @@ export interface AddressBookDistrict {
 
 export interface AddressBookWard {
   id: number;
-  district_id: number;
+  province_id: number;
   code: string;
   name: string;
   is_active: AddressBookActiveFlag;
@@ -35,7 +35,6 @@ export interface AddressBookFormValues {
   phone: string;
   address_type: AddressType;
   province_id: AddressBookSelectId;
-  district_id: AddressBookSelectId;
   ward_id: AddressBookSelectId;
   address_line: string;
   is_default: boolean;

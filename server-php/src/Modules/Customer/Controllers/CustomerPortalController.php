@@ -28,7 +28,7 @@ final class CustomerPortalController extends BaseController
     {
         $body = $request->jsonBody();
         $errors = [];
-        foreach (['contact_name', 'phone', 'province_id', 'district_id', 'ward_id', 'address_line'] as $field) {
+        foreach (['contact_name', 'phone', 'province_id', 'ward_id', 'address_line'] as $field) {
             if (!isset($body[$field]) || trim((string) $body[$field]) === '') {
                 $errors[$field] = ["Trường {$field} là bắt buộc."];
             }

@@ -129,6 +129,11 @@ final class CustomerPortalRepository
                 throw new ApiException('422_VALIDATION_ERROR', 'address_type không hợp lệ.', [], 422);
             }
 
+            $provinceId = (int) $data['province_id'];
+            $wardId = (int) $data['ward_id'];
+            $districtId = $this->normalizeOptionalId($data['district_id'] ?? null);
+            $this->assertValidProvinceWard($provinceId, $wardId);
+
             if ($isDefault === 1) {
                 $reset = $this->pdo->prepare('UPDATE customer_addresses SET is_default = 0 WHERE customer_id = :customer_id');
                 $reset->execute([':customer_id' => $customerId]);
@@ -157,9 +162,9 @@ final class CustomerPortalRepository
                 ':phone_encrypted' => Crypto::encrypt($phone),
                 ':phone_hash' => Crypto::hashPhone($phone),
                 ':phone_masked' => Crypto::maskPhone($phone),
-                ':province_id' => (int) $data['province_id'],
-                ':district_id' => (int) $data['district_id'],
-                ':ward_id' => (int) $data['ward_id'],
+                ':province_id' => $provinceId,
+                ':district_id' => $districtId,
+                ':ward_id' => $wardId,
                 ':address_line' => trim((string) $data['address_line']),
                 ':latitude' => isset($data['latitude']) && $data['latitude'] !== '' ? (float) $data['latitude'] : null,
                 ':longitude' => isset($data['longitude']) && $data['longitude'] !== '' ? (float) $data['longitude'] : null,
@@ -212,11 +217,26 @@ final class CustomerPortalRepository
                 $params[':phone_hash'] = Crypto::hashPhone($phone);
                 $params[':phone_masked'] = Crypto::maskPhone($phone);
             }
-            foreach (['province_id', 'district_id', 'ward_id'] as $geoField) {
-                if (array_key_exists($geoField, $data)) {
-                    $sets[] = "{$geoField} = :{$geoField}";
-                    $params[":{$geoField}"] = (int) $data[$geoField];
-                }
+            $hasProvinceChange = array_key_exists('province_id', $data);
+            $hasWardChange = array_key_exists('ward_id', $data);
+            if ($hasProvinceChange || $hasWardChange) {
+                $targetProvinceId = $hasProvinceChange ? (int) $data['province_id'] : (int) $existing['province_id'];
+                $targetWardId = $hasWardChange ? (int) $data['ward_id'] : (int) $existing['ward_id'];
+                $this->assertValidProvinceWard($targetProvinceId, $targetWardId);
+            }
+            if ($hasProvinceChange) {
+                $sets[] = 'province_id = :province_id';
+                $params[':province_id'] = (int) $data['province_id'];
+            }
+            if ($hasWardChange) {
+                $sets[] = 'ward_id = :ward_id';
+                $params[':ward_id'] = (int) $data['ward_id'];
+            }
+            if (array_key_exists('district_id', $data)) {
+                $sets[] = 'district_id = :district_id';
+                $params[':district_id'] = $this->normalizeOptionalId($data['district_id']);
+            } elseif ($hasProvinceChange || $hasWardChange) {
+                $sets[] = 'district_id = NULL';
             }
             if (array_key_exists('address_line', $data)) {
                 $sets[] = 'address_line = :address_line';
@@ -322,7 +342,7 @@ final class CustomerPortalRepository
                 $senderPhoneHash = (string) $addr['phone_hash'];
                 $senderPhoneMasked = (string) $addr['phone_masked'];
                 $provinceId = (int) $addr['province_id'];
-                $districtId = (int) $addr['district_id'];
+                $districtId = $this->normalizeOptionalId($addr['district_id'] ?? null);
                 $wardId = (int) $addr['ward_id'];
                 $pickupAddress = (string) $addr['address_line'];
                 $latitude = $addr['latitude'] !== null ? (float) $addr['latitude'] : null;
@@ -331,11 +351,11 @@ final class CustomerPortalRepository
                 $phone = trim((string) ($data['sender_phone'] ?? ''));
                 $senderName = trim((string) ($data['sender_name'] ?? ''));
                 $provinceId = (int) ($data['province_id'] ?? 0);
-                $districtId = (int) ($data['district_id'] ?? 0);
+                $districtId = $this->normalizeOptionalId($data['district_id'] ?? null);
                 $wardId = (int) ($data['ward_id'] ?? 0);
                 $pickupAddress = trim((string) ($data['pickup_address'] ?? ''));
 
-                if ($senderName === '' || $phone === '' || $provinceId < 1 || $districtId < 1 || $wardId < 1 || $pickupAddress === '') {
+                if ($senderName === '' || $phone === '' || $provinceId < 1 || $wardId < 1 || $pickupAddress === '') {
                     throw new ApiException('422_VALIDATION_ERROR', 'Vui lòng cung cấp đủ thông tin địa chỉ lấy hàng hoặc chọn address_public_id.', [], 422);
                 }
 
@@ -467,7 +487,48 @@ final class CustomerPortalRepository
         });
     }
 
-    private function resolveNearestBranchId(?int $requestedBranchId, int $provinceId, int $districtId): int
+    private function normalizeOptionalId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        $id = (int) $value;
+        return $id > 0 ? $id : null;
+    }
+
+    private function assertValidProvinceWard(int $provinceId, int $wardId): void
+    {
+        if ($provinceId < 1 || $wardId < 1) {
+            throw new ApiException(
+                '422_VALIDATION_ERROR',
+                'Dữ liệu địa giới hành chính không hợp lệ.',
+                ['ward_id' => ['Vui lòng chọn Tỉnh/Thành phố và Phường/Xã hợp lệ.']],
+                422,
+            );
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT 1
+             FROM wards w
+             INNER JOIN provinces p ON p.id = w.province_id
+             WHERE w.id = :ward_id
+               AND w.province_id = :province_id
+               AND w.is_active = 1
+               AND p.is_active = 1
+             LIMIT 1'
+        );
+        $stmt->execute([':ward_id' => $wardId, ':province_id' => $provinceId]);
+        if ($stmt->fetchColumn() === false) {
+            throw new ApiException(
+                '422_VALIDATION_ERROR',
+                'Phường/Xã không thuộc Tỉnh/Thành phố đã chọn hoặc đã ngừng hoạt động.',
+                ['ward_id' => ['Phường/Xã không hợp lệ với Tỉnh/Thành phố đã chọn.']],
+                422,
+            );
+        }
+    }
+
+    private function resolveNearestBranchId(?int $requestedBranchId, int $provinceId, ?int $districtId): int
     {
         if ($requestedBranchId !== null && $requestedBranchId > 0) {
             $stmt = $this->pdo->prepare('SELECT id FROM branches WHERE id = :id AND is_active = 1 AND deleted_at IS NULL LIMIT 1');
@@ -479,15 +540,28 @@ final class CustomerPortalRepository
             return (int) $found;
         }
 
-        $stmt = $this->pdo->prepare(
-            'SELECT id FROM branches
-             WHERE is_active = 1 AND deleted_at IS NULL
-             ORDER BY
-                CASE WHEN district_id = :district_id THEN 0 WHEN province_id = :province_id THEN 1 ELSE 2 END ASC,
-                id ASC
-             LIMIT 1'
-        );
-        $stmt->execute([':district_id' => $districtId, ':province_id' => $provinceId]);
+        if ($districtId !== null && $districtId > 0) {
+            $stmt = $this->pdo->prepare(
+                'SELECT id FROM branches
+                 WHERE is_active = 1 AND deleted_at IS NULL
+                 ORDER BY
+                    CASE WHEN district_id = :district_id THEN 0 WHEN province_id = :province_id THEN 1 ELSE 2 END ASC,
+                    id ASC
+                 LIMIT 1'
+            );
+            $stmt->execute([':district_id' => $districtId, ':province_id' => $provinceId]);
+        } else {
+            $stmt = $this->pdo->prepare(
+                'SELECT id FROM branches
+                 WHERE is_active = 1 AND deleted_at IS NULL
+                 ORDER BY
+                    CASE WHEN province_id = :province_id THEN 0 ELSE 1 END ASC,
+                    id ASC
+                 LIMIT 1'
+            );
+            $stmt->execute([':province_id' => $provinceId]);
+        }
+
         $branchId = $stmt->fetchColumn();
         if ($branchId === false) {
             throw new ApiException('500_INTERNAL_ERROR', 'Hệ thống chưa có chi nhánh/bưu cục hoạt động để tiếp nhận yêu cầu.');
@@ -555,7 +629,7 @@ final class CustomerPortalRepository
             'phone_masked' => $row['phone_masked'],
             'province_id' => (int) $row['province_id'],
             'province_name' => $row['province_name'] ?? null,
-            'district_id' => (int) $row['district_id'],
+            'district_id' => $row['district_id'] !== null ? (int) $row['district_id'] : null,
             'district_name' => $row['district_name'] ?? null,
             'ward_id' => (int) $row['ward_id'],
             'ward_name' => $row['ward_name'] ?? null,
@@ -585,7 +659,7 @@ final class CustomerPortalRepository
             'sender_phone' => !empty($row['sender_phone_encrypted']) ? Crypto::decrypt((string) $row['sender_phone_encrypted']) : null,
             'sender_phone_masked' => $row['sender_phone_masked'],
             'province_id' => (int) $row['province_id'],
-            'district_id' => (int) $row['district_id'],
+            'district_id' => $row['district_id'] !== null ? (int) $row['district_id'] : null,
             'ward_id' => (int) $row['ward_id'],
             'pickup_address' => $row['pickup_address'],
             'latitude' => $row['latitude'] !== null ? (float) $row['latitude'] : null,

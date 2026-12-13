@@ -366,7 +366,7 @@ final class PublicPortalRepository
         $autoRows = $autoStmt->fetchAll(PDO::FETCH_ASSOC);
 
         if ($recipientDistrictId > 0) {
-            $distStmt = $this->pdo->prepare('SELECT is_remote FROM districts WHERE id = :id LIMIT 1');
+            $distStmt = $this->pdo->prepare('SELECT is_remote_area FROM districts WHERE id = :id LIMIT 1');
             $distStmt->execute([':id' => $recipientDistrictId]);
             if ((int) $distStmt->fetchColumn() === 1) {
                 $remStmt = $this->pdo->query("SELECT id FROM surcharges WHERE code = 'REMOTE_AREA' AND is_active = 1 AND deleted_at IS NULL LIMIT 1");

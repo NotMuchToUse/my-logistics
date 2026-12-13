@@ -1,12 +1,12 @@
 import { z } from "zod";
 import type {
-  District,
   Province,
   RateCalculatorFormValues,
+  Ward,
 } from "../types/rate-calculator.types";
 
 type ProvinceField = "originProvinceId" | "destinationProvinceId";
-type DistrictField = "originDistrictId" | "destinationDistrictId";
+type WardField = "originWardId" | "destinationWardId";
 
 function positiveNumberField(label: string, integer = false) {
   const numberSchema = z
@@ -41,7 +41,7 @@ function positiveNumberField(label: string, integer = false) {
 
 export function createRateCalculatorSchema(
   provinces: readonly Province[],
-  districts: readonly District[],
+  wards: readonly Ward[],
 ) {
   const schema = z
     .object({
@@ -49,12 +49,12 @@ export function createRateCalculatorSchema(
         "Tỉnh/Thành phố gửi",
         true,
       ),
-      originDistrictId: positiveNumberField("Quận/Huyện gửi", true),
+      originWardId: positiveNumberField("Phường/Xã gửi", true),
       destinationProvinceId: positiveNumberField(
         "Tỉnh/Thành phố nhận",
         true,
       ),
-      destinationDistrictId: positiveNumberField("Quận/Huyện nhận", true),
+      destinationWardId: positiveNumberField("Phường/Xã nhận", true),
       actualWeightGram: positiveNumberField("Trọng lượng thực"),
       lengthCm: positiveNumberField("Chiều dài"),
       widthCm: positiveNumberField("Chiều rộng"),
@@ -67,9 +67,9 @@ export function createRateCalculatorSchema(
     .superRefine((values, context) => {
       function validateAddress(
         provinceId: number,
-        districtId: number,
+        wardId: number,
         provinceField: ProvinceField,
-        districtField: DistrictField,
+        wardField: WardField,
       ): void {
         const provinceExists = provinces.some(
           (province) => province.id === provinceId && province.is_active === 1,
@@ -83,39 +83,39 @@ export function createRateCalculatorSchema(
           });
         }
 
-        const district = districts.find(
-          (item) => item.id === districtId && item.is_active === 1,
+        const ward = wards.find(
+          (item) => item.id === wardId && item.is_active === 1,
         );
 
-        if (!district) {
+        if (!ward) {
           context.addIssue({
             code: "custom",
-            path: [districtField],
-            message: "Vui lòng chọn Quận/Huyện hợp lệ.",
+            path: [wardField],
+            message: "Vui lòng chọn Phường/Xã hợp lệ.",
           });
           return;
         }
 
-        if (district.province_id !== provinceId) {
+        if (ward.province_id !== provinceId) {
           context.addIssue({
             code: "custom",
-            path: [districtField],
-            message: "Quận/Huyện không thuộc Tỉnh/Thành phố đã chọn.",
+            path: [wardField],
+            message: "Phường/Xã không thuộc Tỉnh/Thành phố đã chọn.",
           });
         }
       }
 
       validateAddress(
         values.originProvinceId,
-        values.originDistrictId,
+        values.originWardId,
         "originProvinceId",
-        "originDistrictId",
+        "originWardId",
       );
       validateAddress(
         values.destinationProvinceId,
-        values.destinationDistrictId,
+        values.destinationWardId,
         "destinationProvinceId",
-        "destinationDistrictId",
+        "destinationWardId",
       );
     });
 

@@ -7,18 +7,13 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/EmptyState";
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
-import type { AddressBookCatalogs } from "../api/address-book.api";
-import type { AddressBookRecord } from "../api/address-book.api";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type {
+  AddressBookCatalogs,
+  AddressBookRecord,
+} from "../api/address-book.api";
 import type { AddressBookTypeFilter } from "../types/address-book.types";
 import type { useAddressBook } from "../hooks/useAddressBook";
 import { AddressCard, type AddressCardGeographyNames } from "./AddressCard";
@@ -47,23 +42,8 @@ type AddressBookListState = Pick<
 export interface AddressListProps {
   addressBook: AddressBookListState;
   geographyCatalogs: AddressBookCatalogs | null;
+  embedded?: boolean;
 }
-
-interface CatalogItemWithId {
-  id: number;
-}
-
-interface GeographyIndexes {
-  provinces: ReadonlyMap<string, AddressBookCatalogs["provinces"][number]>;
-  districts: ReadonlyMap<string, AddressBookCatalogs["districts"][number]>;
-  wards: ReadonlyMap<string, AddressBookCatalogs["wards"][number]>;
-}
-
-const EMPTY_CATALOGS: AddressBookCatalogs = {
-  provinces: [],
-  districts: [],
-  wards: [],
-};
 
 const FILTER_LABELS: Record<AddressBookTypeFilter, string> = {
   all: "Tất cả",
@@ -72,78 +52,14 @@ const FILTER_LABELS: Record<AddressBookTypeFilter, string> = {
   both: "Gửi và nhận",
 };
 
-function getIdentifierKey(identifier: number | string): string | null {
-  if (typeof identifier === "string") {
-    return identifier.length > 0 ? identifier : null;
-  }
-
-  return Number.isSafeInteger(identifier) ? String(identifier) : null;
-}
-
-function createIdentifierIndex<T extends CatalogItemWithId>(
-  items: readonly T[],
-): ReadonlyMap<string, T> {
-  const index = new Map<string, T>();
-
-  for (const item of items) {
-    const key = getIdentifierKey(item.id);
-    if (key !== null) {
-      index.set(key, item);
-    }
-  }
-
-  return index;
-}
-
-function createGeographyIndexes(
-  catalogs: AddressBookCatalogs,
-): GeographyIndexes {
-  return {
-    provinces: createIdentifierIndex(catalogs.provinces),
-    districts: createIdentifierIndex(catalogs.districts),
-    wards: createIdentifierIndex(catalogs.wards),
-  };
-}
-
 function resolveAddressGeography(
   address: AddressBookRecord,
-  indexes: GeographyIndexes,
+  provinceMap: ReadonlyMap<number, string>,
 ): AddressCardGeographyNames {
-  const provinceId = getIdentifierKey(address.province_id);
-  const districtId = getIdentifierKey(address.district_id);
-  const wardId = getIdentifierKey(address.ward_id);
-  const province =
-    provinceId === null ? undefined : indexes.provinces.get(provinceId);
-  const district =
-    districtId === null ? undefined : indexes.districts.get(districtId);
-  const ward = wardId === null ? undefined : indexes.wards.get(wardId);
-
-  const districtBelongsToProvince =
-    provinceId !== null &&
-    district !== undefined &&
-    getIdentifierKey(district.province_id) === provinceId;
-  const wardBelongsToDistrict =
-    districtId !== null &&
-    ward !== undefined &&
-    getIdentifierKey(ward.district_id) === districtId;
-
   return {
     province:
-      province?.is_active === 1
-        ? province.name
-        : null,
-    district:
-      province?.is_active === 1 &&
-      district?.is_active === 1 &&
-      districtBelongsToProvince
-        ? district.name
-        : null,
-    ward:
-      district?.is_active === 1 &&
-      ward?.is_active === 1 &&
-      wardBelongsToDistrict
-        ? ward.name
-        : null,
+      address.province_name ?? provinceMap.get(address.province_id) ?? null,
+    ward: address.ward_name ?? null,
   };
 }
 
@@ -163,9 +79,14 @@ function getActionUnavailableMessage(
   );
 }
 
+/**
+ * Renders the customer address list with filter tabs and 2-level geography labels.
+ * Hides its outer heading when embedded inside the AccountDashboardDialog sub-modal.
+ */
 export function AddressList({
   addressBook,
   geographyCatalogs,
+  embedded = false,
 }: AddressListProps) {
   const addButtonHelpId = useId();
   const {
@@ -187,18 +108,21 @@ export function AddressList({
     openEditForm,
     requestDeleteAddress,
   } = addressBook;
-  const catalogs = geographyCatalogs ?? EMPTY_CATALOGS;
-  const geographyIndexes = useMemo(
-    () => createGeographyIndexes(catalogs),
-    [catalogs],
-  );
+
+  const provinceMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const province of geographyCatalogs?.provinces ?? []) {
+      map.set(province.id, province.name);
+    }
+    return map;
+  }, [geographyCatalogs]);
+
   const actionUnavailableMessage = getActionUnavailableMessage(
     isBackendUnavailable,
     catalogError,
     listError,
   );
-  const isAddDisabled =
-    !capabilities.canCreateAddress || isBackendUnavailable;
+  const isAddDisabled = !capabilities.canCreateAddress || isBackendUnavailable;
   const isInitialLoading = isLoadingAddresses && addresses.length === 0;
   const activeFilterLabel = FILTER_LABELS[addressTypeFilter];
 
@@ -221,79 +145,87 @@ export function AddressList({
     );
   }
 
-  return (
-    <section className="min-w-0 space-y-6" aria-labelledby="address-list-title">
-      <header className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-1">
-          <h1
-            id="address-list-title"
-            className="break-words text-2xl font-semibold tracking-tight sm:text-3xl"
-          >
-            Sổ địa chỉ
-          </h1>
-          <p className="text-sm text-muted-foreground sm:text-base">
-            Quản lý địa chỉ gửi và nhận hàng của bạn.
-          </p>
-        </div>
+  const addButton = (
+    <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
+      <Button
+        type="button"
+        disabled={isAddDisabled}
+        aria-describedby={isAddDisabled ? addButtonHelpId : undefined}
+        onClick={openAddForm}
+      >
+        <Plus className="h-4 w-4" aria-hidden="true" />
+        Thêm địa chỉ
+      </Button>
+      {isAddDisabled && (
+        <p
+          id={addButtonHelpId}
+          className="max-w-xs text-xs text-muted-foreground sm:text-right"
+        >
+          {actionUnavailableMessage}
+        </p>
+      )}
+    </div>
+  );
 
-        <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-          <Button
-            type="button"
-            disabled={isAddDisabled}
-            aria-describedby={isAddDisabled ? addButtonHelpId : undefined}
-            onClick={openAddForm}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Thêm địa chỉ
-          </Button>
-          {isAddDisabled && (
-            <p
-              id={addButtonHelpId}
-              className="max-w-xs text-xs text-muted-foreground sm:text-right"
+  return (
+    <section
+      className="min-w-0 space-y-5"
+      aria-label={embedded ? "Danh sách sổ địa chỉ" : undefined}
+      aria-labelledby={embedded ? undefined : "address-list-title"}
+    >
+      {!embedded && (
+        <header className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <h1
+              id="address-list-title"
+              className="break-words text-2xl font-semibold tracking-tight sm:text-3xl"
             >
-              {actionUnavailableMessage}
+              Sổ địa chỉ
+            </h1>
+            <p className="text-sm text-muted-foreground sm:text-base">
+              Quản lý địa chỉ gửi và nhận hàng của bạn.
             </p>
-          )}
-        </div>
-      </header>
+          </div>
+          {addButton}
+        </header>
+      )}
 
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-2">
-          <SlidersHorizontal
-            className="h-4 w-4 shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Tabs
-            value={addressTypeFilter === "both" ? "" : addressTypeFilter}
-            onValueChange={handleFilterChange}
-          >
-            <TabsList
-              className="grid h-auto w-full grid-cols-3 sm:w-auto"
-              aria-label="Lọc loại địa chỉ"
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <SlidersHorizontal
+              className="h-4 w-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Tabs
+              value={addressTypeFilter === "both" ? "" : addressTypeFilter}
+              onValueChange={handleFilterChange}
             >
-              <TabsTrigger className="min-w-0 px-2" value="all">
-                Tất cả
-              </TabsTrigger>
-              <TabsTrigger className="min-w-0 px-2" value="sender">
-                Gửi hàng
-              </TabsTrigger>
-              <TabsTrigger className="min-w-0 px-2" value="receiver">
-                Nhận hàng
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
+              <TabsList
+                className="grid h-auto w-full grid-cols-3 sm:w-auto"
+                aria-label="Lọc loại địa chỉ"
+              >
+                <TabsTrigger className="min-w-0 px-3" value="all">
+                  Tất cả
+                </TabsTrigger>
+                <TabsTrigger className="min-w-0 px-3" value="sender">
+                  Gửi hàng
+                </TabsTrigger>
+                <TabsTrigger className="min-w-0 px-3" value="receiver">
+                  Nhận hàng
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
 
-        <div className="space-y-1 text-sm text-muted-foreground sm:text-right">
-          <p aria-live="polite">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
             {addresses.length > 0
               ? `Đang hiển thị ${filteredAddresses.length} / ${addresses.length} địa chỉ`
               : `Bộ lọc: ${activeFilterLabel}`}
           </p>
-          {addressTypeFilter === "both" && (
-            <p role="status">Đang áp dụng bộ lọc: {activeFilterLabel}</p>
-          )}
         </div>
+
+        {embedded && addButton}
       </div>
 
       {catalogError && !listError && (
@@ -306,16 +238,13 @@ export function AddressList({
             aria-hidden="true"
           />
           <p>
-            Chưa tải được danh mục địa giới: {catalogError}. Một số tên địa giới
-            có thể chưa khả dụng.
+            Chưa tải được danh mục Tỉnh/Thành phố: {catalogError}. Bạn vẫn có
+            thể xem danh sách địa chỉ đã lưu.
           </p>
         </div>
       )}
 
-      <div
-        className="min-w-0 space-y-4"
-        aria-busy={isLoadingAddresses}
-      >
+      <div className="min-w-0 space-y-4" aria-busy={isLoadingAddresses}>
         {isLoadingAddresses && addresses.length > 0 && !listError && (
           <p
             className="flex items-center gap-2 text-sm text-muted-foreground"
@@ -338,11 +267,7 @@ export function AddressList({
                   aria-hidden="true"
                 />
                 <div className="min-w-0 space-y-1">
-                  <h2 className="font-semibold">
-                    {isBackendUnavailable
-                      ? "Backend chưa được kết nối"
-                      : "Chưa thể tải sổ địa chỉ"}
-                  </h2>
+                  <h2 className="font-semibold">Chưa thể tải sổ địa chỉ</h2>
                   <p className="break-words text-sm text-muted-foreground">
                     {listError}
                   </p>
@@ -352,9 +277,7 @@ export function AddressList({
                 type="button"
                 variant="outline"
                 disabled={isLoadingAddresses}
-                onClick={() => {
-                  void reloadAddresses();
-                }}
+                onClick={() => void reloadAddresses()}
               >
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 Thử tải lại
@@ -394,15 +317,12 @@ export function AddressList({
             }
           />
         ) : filteredAddresses.length > 0 ? (
-          <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
             {filteredAddresses.map((address) => (
               <AddressCard
                 key={address.public_id}
                 address={address}
-                geography={resolveAddressGeography(
-                  address,
-                  geographyIndexes,
-                )}
+                geography={resolveAddressGeography(address, provinceMap)}
                 canEdit={capabilities.canEditAddress}
                 canDelete={capabilities.canDeleteAddress(address)}
                 actionUnavailableMessage={actionUnavailableMessage}

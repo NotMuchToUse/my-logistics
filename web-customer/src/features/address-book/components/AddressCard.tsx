@@ -30,7 +30,6 @@ const UNAVAILABLE_GEOGRAPHY_LABEL = "Địa giới chưa khả dụng";
 
 export interface AddressCardGeographyNames {
   province: string | null;
-  district: string | null;
   ward: string | null;
 }
 
@@ -46,8 +45,11 @@ export interface AddressCardProps {
   onRequestDelete: (addressId: string) => void;
 }
 
-function getGeographyLabel(name: string | null): string {
-  return name?.trim() || UNAVAILABLE_GEOGRAPHY_LABEL;
+function formatGeographyLine(geography: AddressCardGeographyNames): string {
+  const parts = [geography.ward?.trim(), geography.province?.trim()].filter(
+    (part): part is string => Boolean(part && part.length > 0),
+  );
+  return parts.length > 0 ? parts.join(", ") : UNAVAILABLE_GEOGRAPHY_LABEL;
 }
 
 export function AddressCard({
@@ -130,9 +132,7 @@ export function AddressCard({
             <address className="min-w-0 break-words not-italic leading-relaxed">
               <p>{address.address_line}</p>
               <p className="mt-1 text-muted-foreground">
-                {getGeographyLabel(geography.province)} -{" "}
-                {getGeographyLabel(geography.district)} -{" "}
-                {getGeographyLabel(geography.ward)}
+                {formatGeographyLine(geography)}
               </p>
             </address>
           </div>
@@ -146,9 +146,7 @@ export function AddressCard({
             className="min-w-0 flex-1 sm:flex-none"
             disabled={!canEdit || isBusy}
             aria-label={`Sửa địa chỉ: ${label}`}
-            aria-describedby={
-              !canEdit || isBusy ? actionHelpId : undefined
-            }
+            aria-describedby={!canEdit || isBusy ? actionHelpId : undefined}
             onClick={() => {
               void onEdit(address.public_id);
             }}
@@ -171,9 +169,7 @@ export function AddressCard({
             className="min-w-0 flex-1 sm:flex-none"
             disabled={!canRunDelete}
             aria-label={`Yêu cầu xóa địa chỉ: ${label}`}
-            aria-describedby={
-              !canRunDelete ? actionHelpId : undefined
-            }
+            aria-describedby={!canRunDelete ? actionHelpId : undefined}
             onClick={() => onRequestDelete(address.public_id)}
           >
             {isDeleting ? (
@@ -186,7 +182,6 @@ export function AddressCard({
             )}
             Xóa
           </Button>
-
         </div>
 
         {actionHelpMessage && (

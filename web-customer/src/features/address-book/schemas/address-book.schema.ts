@@ -1,7 +1,5 @@
 import { z } from "zod";
 import type {
-  AddressBookDistrict,
-  AddressBookFormInputValues,
   AddressBookFormMode,
   AddressBookFormValues,
   AddressBookProvince,
@@ -9,19 +7,14 @@ import type {
 } from "../types/address-book.types";
 
 type CatalogId = number | string;
+
 type ProvinceCatalogItem = Omit<AddressBookProvince, "id"> & {
   id: CatalogId;
 };
-type DistrictCatalogItem = Omit<
-  AddressBookDistrict,
-  "id" | "province_id"
-> & {
+
+type WardCatalogItem = Omit<AddressBookWard, "id" | "province_id"> & {
   id: CatalogId;
   province_id: CatalogId;
-};
-type WardCatalogItem = Omit<AddressBookWard, "id" | "district_id"> & {
-  id: CatalogId;
-  district_id: CatalogId;
 };
 
 function getCatalogIdKey(id: CatalogId): string | null {
@@ -45,32 +38,27 @@ function addFieldIssue(
 }
 
 const addressTypeSchema = z
-  .union([
-    z.enum(["sender", "receiver", "both"]),
-    z.literal(""),
-  ])
+  .union([z.enum(["sender", "receiver", "both"]), z.literal("")])
   .pipe(
-    z.enum(
-      ["sender", "receiver", "both"],
-      "Vui lòng chọn loại địa chỉ.",
-    ),
+    z.enum(["sender", "receiver", "both"], "Vui lòng chọn loại địa chỉ."),
   );
 
+/**
+ * Builds the 2-level address validation schema (province -> ward).
+ * Input: form mode and active province/ward catalogs for the selected province.
+ * Output: Zod schema returning validated AddressBookFormValues.
+ */
 export function createAddressBookSchema(
   mode: AddressBookFormMode,
   provinces: readonly ProvinceCatalogItem[],
-  districts: readonly DistrictCatalogItem[],
   wards: readonly WardCatalogItem[],
 ) {
   const phoneSchema =
     mode.mode === "create"
-      ? z
-          .string()
-          .trim()
-          .min(1, "Vui lòng nhập số điện thoại.")
+      ? z.string().trim().min(1, "Vui lòng nhập số điện thoại.")
       : z.string().trim();
 
-  const schema = z
+  return z
     .object({
       label: z.string().trim(),
       contact_name: z
@@ -86,7 +74,6 @@ export function createAddressBookSchema(
         .string()
         .trim()
         .min(1, "Vui lòng chọn Tỉnh/Thành phố."),
-      district_id: z.string().trim().min(1, "Vui lòng chọn Quận/Huyện."),
       ward_id: z.string().trim().min(1, "Vui lòng chọn Phường/Xã."),
       address_line: z
         .string()
@@ -95,21 +82,11 @@ export function createAddressBookSchema(
       is_default: z.boolean("Trạng thái mặc định phải là boolean."),
     })
     .superRefine((values, context) => {
-      const provinceId = values.province_id;
-      const districtId = values.district_id;
-      const wardId = values.ward_id;
+      const { province_id: provinceId, ward_id: wardId } = values;
 
       const province =
         provinceId.length > 0
-          ? provinces.find(
-              (item) => getCatalogIdKey(item.id) === provinceId,
-            )
-          : undefined;
-      const district =
-        districtId.length > 0
-          ? districts.find(
-              (item) => getCatalogIdKey(item.id) === districtId,
-            )
+          ? provinces.find((item) => getCatalogIdKey(item.id) === provinceId)
           : undefined;
       const ward =
         wardId.length > 0
@@ -117,32 +94,13 @@ export function createAddressBookSchema(
           : undefined;
 
       const isProvinceAvailable = province?.is_active === 1;
-      const isDistrictAvailable = district?.is_active === 1;
       const isWardAvailable = ward?.is_active === 1;
 
       if (provinceId.length > 0 && !isProvinceAvailable) {
         addFieldIssue(
           context,
           "province_id",
-          "Địa chỉ đã chọn không còn khả dụng.",
-        );
-      }
-
-      if (districtId.length > 0 && !isDistrictAvailable) {
-        addFieldIssue(
-          context,
-          "district_id",
-          "Địa chỉ đã chọn không còn khả dụng.",
-        );
-      } else if (
-        isProvinceAvailable &&
-        isDistrictAvailable &&
-        getCatalogIdKey(district.province_id) !== provinceId
-      ) {
-        addFieldIssue(
-          context,
-          "district_id",
-          "Quận/Huyện không thuộc Tỉnh/Thành phố đã chọn.",
+          "Tỉnh/Thành phố đã chọn không còn khả dụng.",
         );
       }
 
@@ -150,23 +108,18 @@ export function createAddressBookSchema(
         addFieldIssue(
           context,
           "ward_id",
-          "Địa chỉ đã chọn không còn khả dụng.",
+          "Phường/Xã đã chọn không còn khả dụng.",
         );
       } else if (
-        isDistrictAvailable &&
+        isProvinceAvailable &&
         isWardAvailable &&
-        getCatalogIdKey(ward.district_id) !== districtId
+        getCatalogIdKey(ward.province_id) !== provinceId
       ) {
         addFieldIssue(
           context,
           "ward_id",
-          "Phường/Xã không thuộc Quận/Huyện đã chọn.",
+          "Phường/Xã không thuộc Tỉnh/Thành phố đã chọn.",
         );
       }
     });
-
-  return schema satisfies z.ZodType<
-    AddressBookFormValues,
-    AddressBookFormInputValues
-  >;
 }

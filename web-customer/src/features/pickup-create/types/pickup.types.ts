@@ -6,7 +6,7 @@ export interface PickupAddress {
   phone_masked: string;
   address_detail: string;
   province_id: number;
-  district_id: number;
+  district_id: number | null;
 }
 
 export interface DropoffBranch {

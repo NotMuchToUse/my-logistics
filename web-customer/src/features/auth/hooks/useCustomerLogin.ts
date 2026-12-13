@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useCustomerAuthStore } from "@/core/stores/useCustomerAuthStore";
+import { useAccountDashboardStore } from "@/features/account-dashboard/stores/useAccountDashboardStore";
 import { loginApi } from "@/features/auth/api/auth.api";
 import type { LoginCredentials } from "@/features/auth/types/auth.types";
 
@@ -14,7 +15,8 @@ export function useCustomerLogin() {
       customer: response.data.customer ?? null,
       token: response.data.access_token,
     });
-    navigate("/customer/shipments", { replace: true });
+    useAccountDashboardStore.getState().openDashboard("overview");
+    navigate("/", { replace: true });
   }
 
   return { login };
