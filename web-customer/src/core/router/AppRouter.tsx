@@ -46,6 +46,12 @@ const ArticleDetailPage = lazy(() =>
   })),
 );
 
+const ContactPage = lazy(() =>
+  import("@/features/contact/pages/ContactPage").then((module) => ({
+    default: module.ContactPage,
+  })),
+);
+
 function PageLoading() {
   return (
     <p
@@ -161,6 +167,7 @@ export function AppRouter() {
           <Route path="rate-calculator" element={<RateCalculatorPage />} />
           <Route path="articles" element={<ArticlesListPage />} />
           <Route path="articles/:slug" element={<ArticleDetailPage />} />
+          <Route path="contact" element={<ContactPage />} />
           <Route path="login" element={<AuthPage />} />
           <Route path="register" element={<AuthPage />} />
           <Route path="customer" element={<CustomerPopupRedirect />} />
