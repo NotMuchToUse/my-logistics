@@ -187,12 +187,18 @@ export function PublicLayout() {
             >
               Bài viết
             </NavLink>
-            <a
-              href="#lien-he-footer"
-              className="hidden whitespace-nowrap px-3.5 py-6 text-[15px] font-medium text-muted-foreground transition-colors hover:text-foreground 2xl:inline-block 2xl:px-4 2xl:text-base"
+            <NavLink
+              to="/contact"
+              className={({ isActive }) =>
+                `relative hidden whitespace-nowrap px-3.5 py-6 text-[15px] font-medium transition-colors 2xl:inline-block 2xl:px-4 2xl:text-base ${
+                  isActive
+                    ? "text-foreground after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                }`
+              }
             >
               Liên hệ
-            </a>
+            </NavLink>
           </nav>
 
           <div className="hidden shrink-0 items-center gap-2 md:flex">
